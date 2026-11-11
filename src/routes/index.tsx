@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   MapPin,
   ShoppingCart,
-  ShieldCheck,
   QrCode,
   CreditCard,
   MessageCircle,
@@ -39,7 +38,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "E-Commerce e Delivery de bebidas geladas com trava +18, Checkout Pix/Cartão, Rastreamento PostGIS e Geofencing de 500m via WhatsApp.",
+          "Delivery de bebidas geladas com entrega rápida, Pix ou Cartão.",
       },
       {
         property: "og:title",
@@ -291,9 +290,6 @@ function Index() {
                 <span className="rounded-full bg-accent/15 px-2 py-0.5 font-bold text-accent">
                   ⚡ {selectedZone.tempoMin}
                 </span>
-                <span className="hidden items-center gap-1 text-emerald-400 md:inline-flex">
-                  <ShieldCheck className="h-3.5 w-3.5" /> TLS 1.3 & LGPD
-                </span>
               </div>
             </div>
           </div>
@@ -312,7 +308,7 @@ function Index() {
               onClick={() => setActiveTab("entregador")}
               className="rounded-xl bg-accent px-3.5 py-1.5 text-xs font-extrabold text-accent-foreground"
             >
-              Simular Rota & Geofence 500m →
+              Acompanhar Entrega →
             </button>
           </div>
         </div>
@@ -405,7 +401,7 @@ function Index() {
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary/15 px-4 py-2 text-xs font-bold text-primary transition hover:bg-primary hover:text-primary-foreground sm:w-auto"
                 >
                   <Truck className="h-4 w-4" />
-                  Acompanhar / Geofence 500m
+                  Acompanhar Entrega
                 </button>
               </div>
             </section>
@@ -581,7 +577,7 @@ function Index() {
                   Finalizar Pedido
                 </h2>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
-                  Checkout Seguro TLS 1.3 • Entrega Expressa (+18)
+                  Entrega Expressa (+18)
                 </p>
               </div>
               <button
@@ -636,7 +632,7 @@ function Index() {
                 {/* Customer & Delivery Data */}
                 <div className="space-y-3 border-t pt-4 text-xs">
                   <p className="font-bold tracking-wider text-muted-foreground uppercase">
-                    1. Dados para Entrega & Alerta Geofence 500m
+                    1. Dados para Entrega
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -754,9 +750,9 @@ function Index() {
                   {paymentMethod === "CARTAO_CREDITO" && (
                     <div className="rounded-2xl border bg-background p-3.5 space-y-2">
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>Gateway Stripe / Mercado Pago</span>
+                        <span>Cartão de Crédito</span>
                         <span className="inline-flex items-center gap-1 text-emerald-400">
-                          <Lock className="h-3 w-3" /> Tokenizado TLS 1.3
+                          <Lock className="h-3 w-3" /> Pagamento Seguro
                         </span>
                       </div>
                       <input

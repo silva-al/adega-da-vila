@@ -1,4 +1,4 @@
-import { ShieldAlert, Lock, CheckCircle2, Ban } from "lucide-react";
+import { ShieldAlert, CheckCircle2, Ban } from "lucide-react";
 import { useState } from "react";
 
 interface AgeVerificationModalProps {
@@ -58,11 +58,6 @@ export default function AgeVerificationModal({
           >
             NÃO TENHO 18 ANOS
           </button>
-        </div>
-
-        <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-          <Lock className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Ambiente protegido • Criptografia TLS 1.3 & Compliance LGPD</span>
         </div>
       </div>
     </div>
