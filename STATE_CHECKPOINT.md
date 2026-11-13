@@ -1,12 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 01:36 (-03:00)  
+**Última atualização:** 2026-11-13 01:42 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Card `Brindar & Combos` destacado em dourado na grade de categorias** em `src/routes/index.tsx`:
-  - Card de categoria **Brindar & Combos** agora usa cor diferenciada (gradiente dourado `from-amber-400 via-yellow-500 to-amber-600` com selo preto `COMBO`) e abre diretamente a tela VIP de Combos (`cat === "Combos"`), limpando qualquer busca ativa.
-- **Tela VIP exclusiva para Combos ("Brindar com os Amigos") + Card Combo em Grandes Marcas** em `src/routes/index.tsx`.
+- **Card `Brindar & Combos` ("Categoria Especial") seguindo o modelo enviado** em `src/routes/index.tsx`:
+  - Card de 2 linhas (`col-span-2 row-span-2`) em fundo escuro (`#120f0a`) com borda dourada, selo `CATEGORIA ESPECIAL`, ícone de taça (`Wine`), 3 garrafas em destaque, linha divisória dourada, título **Brindar & Combos** em dourado e subtítulo **Combinações especiais para brindar**.
+  - Ao clicar, abre diretamente a tela VIP de Combos (`cat === "Combos"`).
 
 ## Arquivos alterados nesta etapa
 - `src/routes/index.tsx`
