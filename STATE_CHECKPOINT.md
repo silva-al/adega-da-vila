@@ -4,6 +4,7 @@
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Paradas A, B, C no Google Maps (`Entregar todas as rotas`)** em `src/routes/motoboy.tsx` (`1dcddbc`): cada entrega é convertida para o padrão de endereço do Google (`Rua X, 182 - Bairro, Cidade - UF, 00000-000`), sem complemento nem a palavra `CEP`, para o app do Maps reconhecer cada parada (Entrega 1 = A, Entrega 2 = B, Entrega 3 = C).
 - **Correção do F5 no `/motoboy` (pedido aceito voltando para Novos + entrega "fantasma" aparecendo)** em `src/lib/store.ts`:
   - Pedido demo `ped-9841` (status `EM_ROTA`) não é mais renderizado no servidor nem lido do `localStorage` antigo quando o Supabase está configurado.
   - Ações do motoboy (`EM_ROTA`, `PROXIMO_500M`, `ENTREGUE`, `CANCELADO`) ficam salvas em `localStorage` (`adega_da_vila_pending_mutations_v1`) até o Supabase confirmar; após recarregar, o status local é mantido e reenviado automaticamente caso a requisição tenha sido interrompida.
