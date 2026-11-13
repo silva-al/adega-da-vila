@@ -350,7 +350,7 @@ function Index() {
   const [cityUf, setCityUf] = useState("");
   const numberInputRef = useRef<HTMLInputElement>(null);
 
-  const [cart, setCart] = useState<Record<number, number>>({ 1: 2, 11: 1 });
+  const [cart, setCart] = useState<Record<number, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
 
