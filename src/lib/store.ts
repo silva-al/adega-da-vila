@@ -20,6 +20,8 @@ export interface Usuario {
   endereco: string;
   lat: number;
   lng: number;
+  /** true = coordenada do GPS do celular do cliente (porta da casa) */
+  localizacaoPrecisa?: boolean;
   criadoEm: string;
 }
 
@@ -2078,6 +2080,7 @@ export function createNewOrder(params: {
   frete: number;
   itens: OrderItem[];
   distanciaKm: number;
+  localizacaoPrecisa?: boolean;
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
   const id = `ped-${Date.now()}`;
@@ -2090,6 +2093,7 @@ export function createNewOrder(params: {
     endereco: params.endereco,
     lat: params.lat,
     lng: params.lng,
+    localizacaoPrecisa: Boolean(params.localizacaoPrecisa),
     criadoEm: new Date().toISOString(),
   };
 
@@ -2118,6 +2122,33 @@ export function createNewOrder(params: {
   syncInsertOrderToSupabase(newOrder);
 
   return newOrder;
+}
+
+export function updateOrderClienteCoords(
+  orderId: string,
+  lat: number,
+  lng: number,
+  localizacaoPrecisa: boolean,
+) {
+  let updatedCliente: Usuario | undefined;
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) => {
+      if (o.id !== orderId) return o;
+      // Nunca troca uma coordenada de GPS do cliente por uma aproximada
+      if (o.cliente.localizacaoPrecisa && !localizacaoPrecisa) return o;
+      updatedCliente = { ...o.cliente, lat, lng, localizacaoPrecisa };
+      return { ...o, cliente: updatedCliente };
+    }),
+  }));
+  if (!updatedCliente || !supabase) return;
+  void supabase
+    .from("orders")
+    .update({ cliente: updatedCliente, updated_at: new Date().toISOString() })
+    .eq("id", orderId)
+    .then(({ error }) => {
+      if (error) console.error("Erro ao salvar coordenadas do pedido:", error.message);
+    });
 }
 
 export function acceptOrderForDelivery(orderId: string) {

@@ -24,6 +24,7 @@ import {
   useStore,
   type Pedido,
 } from "@/lib/store";
+import { geocodeAppAddress } from "@/lib/geocode";
 
 export const Route = createFileRoute("/motoboy")({
   head: () => ({
@@ -57,6 +58,14 @@ function stripComplementForMaps(address: string): string {
 }
 
 function getMapsDestination(order: Pedido): string {
+  // GPS do celular do cliente no momento do pedido = porta da casa (precisão máxima)
+  if (
+    order.cliente.localizacaoPrecisa &&
+    Number.isFinite(order.cliente.lat) &&
+    Number.isFinite(order.cliente.lng)
+  ) {
+    return `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
+  }
   const rawAddr = order.cliente.endereco?.trim();
   if (rawAddr && rawAddr.includes("•")) {
     // Formato do app: "Rua X, 182 (Casa B) • Bairro - Cidade/UF • CEP 00000-000"
@@ -124,6 +133,9 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 type CoordsMap = Record<string, { lat: number; lng: number }>;
 
 function getOrderCoords(order: Pedido, geocodedCoords: CoordsMap): { lat: number; lng: number } {
+  if (order.cliente.localizacaoPrecisa) {
+    return { lat: order.cliente.lat, lng: order.cliente.lng };
+  }
   return geocodedCoords[order.id] ?? { lat: order.cliente.lat, lng: order.cliente.lng };
 }
 
@@ -231,6 +243,7 @@ function MotoboyPage() {
         o.status !== "ENTREGUE" &&
         o.status !== "CANCELADO" &&
         !attemptedGeocodeRef.current.has(o.id) &&
+        !o.cliente.localizacaoPrecisa &&
         Boolean(o.cliente.endereco?.trim()),
     );
     if (pendingToGeocode.length === 0) return;
@@ -240,24 +253,9 @@ function MotoboyPage() {
       for (const order of pendingToGeocode) {
         if (cancelled) break;
         attemptedGeocodeRef.current.add(order.id);
-        const query = stripComplementForMaps(order.cliente.endereco).replace(/\bCEP\s*\d{5}-?\d{3}\b/gi, "").trim();
-        if (!query) continue;
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(query)}`,
-          );
-          if (!res.ok) continue;
-          const data: Array<{ lat?: string; lon?: string }> = await res.json();
-          const first = data[0];
-          if (first?.lat && first?.lon) {
-            const lat = Number.parseFloat(first.lat);
-            const lng = Number.parseFloat(first.lon);
-            if (Number.isFinite(lat) && Number.isFinite(lng) && !cancelled) {
-              setGeocodedCoords((prev) => ({ ...prev, [order.id]: { lat, lng } }));
-            }
-          }
-        } catch {
-          // Mantém distância da zona caso a API de geocodificação falhe
+        const geo = await geocodeAppAddress(order.cliente.endereco);
+        if (geo && !cancelled) {
+          setGeocodedCoords((prev) => ({ ...prev, [order.id]: { lat: geo.lat, lng: geo.lng } }));
         }
       }
     })();

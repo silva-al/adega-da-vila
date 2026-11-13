@@ -35,11 +35,13 @@ import {
   DEFAULT_DELIVERY_ZONE,
   brl,
   createNewOrder,
+  updateOrderClienteCoords,
   useStore,
   type PaymentMethod,
   type Pedido,
   type Product,
 } from "@/lib/store";
+import { geocodeAppAddress } from "@/lib/geocode";
 
 function playProximityAlertSound() {
   if (typeof window === "undefined") return;
@@ -399,6 +401,56 @@ function Index() {
   const [cepError, setCepError] = useState<string | null>(null);
   const [street, setStreet] = useState("");
   const [addressNumber, setAddressNumber] = useState("");
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
+    null,
+  );
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
+
+  const captureCustomerLocation = () => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGpsStatus("error");
+      return;
+    }
+    setGpsStatus("loading");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy),
+        });
+        setGpsStatus("ok");
+      },
+      () => setGpsStatus("error"),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    );
+  };
+
+  const gpsLocationBlock = (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={captureCustomerLocation}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-extrabold transition ${
+          gpsStatus === "ok"
+            ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+            : "border-primary/50 bg-primary/10 text-primary hover:brightness-110"
+        }`}
+      >
+        <MapPin className="h-4 w-4" />
+        {gpsStatus === "loading"
+          ? "Pegando sua localização..."
+          : gpsStatus === "ok"
+            ? `Localização exata salva (±${gpsCoords?.accuracy ?? 0}m) • toque para atualizar`
+            : "Estou em casa: usar minha localização exata (GPS)"}
+      </button>
+      <p className="text-[10px] text-muted-foreground">
+        {gpsStatus === "error"
+          ? "Não foi possível pegar o GPS. Ative a localização do celular e tente de novo."
+          : "Recomendado: o motoboy chega direto na sua porta, mesmo se o número não aparecer no mapa."}
+      </p>
+    </div>
+  );
   const [complement, setComplement] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [cityUf, setCityUf] = useState("");
@@ -410,6 +462,14 @@ function Index() {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
   const hasRestoredViewRef = useRef(false);
+
+  // Ao abrir o carrinho, já captura a localização exata do celular do cliente
+  useEffect(() => {
+    if ((cartOpen || addressModalOpen) && gpsStatus === "idle") {
+      captureCustomerLocation();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartOpen, addressModalOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1058,6 +1118,14 @@ function Index() {
   const handleFinalizeOrder = () => {
     if (items.length === 0 && comboCart.length === 0) return;
 
+    if (street.trim() && !addressNumber.trim()) {
+      window.alert("Informe o número da casa para o motoboy encontrar o endereço certinho.");
+      setTimeout(() => numberInputRef.current?.focus(), 50);
+      return;
+    }
+
+    const preciseGps = gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
+
     const allOrderItems = [
       ...items.map((i) => ({
         productId: i.id,
@@ -1079,14 +1147,37 @@ function Index() {
       nome: customerName,
       telefone: customerPhone,
       endereco: customAddress.trim() || selectedZone.label,
-      lat: selectedZone.lat,
-      lng: selectedZone.lng,
+      lat: preciseGps ? preciseGps.lat : selectedZone.lat,
+      lng: preciseGps ? preciseGps.lng : selectedZone.lng,
+      localizacaoPrecisa: Boolean(preciseGps),
       metodoPgto: paymentMethod,
       subtotal,
       frete: fee,
       distanciaKm: selectedZone.distanciaKm,
       itens: allOrderItems,
     });
+
+    if (!preciseGps) {
+      const orderId = newOrder.id;
+      // 1) Aproximação imediata pelo número da casa (OpenStreetMap)
+      void geocodeAppAddress(newOrder.cliente.endereco).then((geo) => {
+        if (geo) updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
+      });
+      // 2) Localização exata do celular de onde o pedido foi feito (substitui a aproximada)
+      if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (pos.coords.accuracy <= 150) {
+              updateOrderClienteCoords(orderId, pos.coords.latitude, pos.coords.longitude, true);
+            }
+          },
+          () => {
+            // sem permissão: fica com a coordenada pelo número da casa
+          },
+          { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 },
+        );
+      }
+    }
 
     if (paymentMethod === "WHATSAPP") {
       const lines = allOrderItems
@@ -2522,6 +2613,7 @@ function Index() {
                       placeholder="Cidade / UF"
                       className="w-full rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
                     />
+                    {gpsLocationBlock}
                   </div>
                 </div>
 
@@ -2832,6 +2924,8 @@ function Index() {
                 placeholder="Cidade / UF"
                 className="w-full rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
               />
+
+              {gpsLocationBlock}
 
               <button
                 type="button"

@@ -4,6 +4,11 @@
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Precisão máxima de localização da entrega (GPS do cliente)** em `src/lib/geocode.ts` (novo), `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`:
+  - Ao abrir o carrinho/endereço, o app pede o GPS do celular do cliente (`enableHighAccuracy`) e salva `lat/lng` no pedido com `cliente.localizacaoPrecisa = true` (precisão ≤ 150m). Botão "Estou em casa: usar minha localização exata (GPS)" para atualizar manualmente.
+  - Se o GPS não estiver pronto ao finalizar, o pedido é atualizado depois (`updateOrderClienteCoords`), e enquanto isso usa geocodificação pelo número da casa (Nominatim estruturado: número + rua + cidade + CEP).
+  - Número da casa passou a ser obrigatório para finalizar.
+  - `/motoboy`: quando o pedido tem GPS do cliente, o Google Maps recebe as coordenadas exatas (`lat,lng`) como parada; distância, ordenação e aviso de 500m também usam essa coordenada.
 - **Paradas A, B, C no Google Maps (`Entregar todas as rotas`)** em `src/routes/motoboy.tsx` (`1dcddbc`): cada entrega é convertida para o padrão de endereço do Google (`Rua X, 182 - Bairro, Cidade - UF, 00000-000`), sem complemento nem a palavra `CEP`, para o app do Maps reconhecer cada parada (Entrega 1 = A, Entrega 2 = B, Entrega 3 = C).
 - **Correção do F5 no `/motoboy` (pedido aceito voltando para Novos + entrega "fantasma" aparecendo)** em `src/lib/store.ts`:
   - Pedido demo `ped-9841` (status `EM_ROTA`) não é mais renderizado no servidor nem lido do `localStorage` antigo quando o Supabase está configurado.
