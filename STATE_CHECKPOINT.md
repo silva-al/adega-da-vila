@@ -1,13 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 02:17 (-03:00)  
+**Última atualização:** 2026-11-13 02:27 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Múltiplas corridas + Rota Otimizada por GPS (mais perto → mais longe) em `/motoboy`** em `src/routes/motoboy.tsx`:
-  - Clicar em **Aceitar Corrida** mantém o motoboy na aba **Novos** para aceitar quantos pedidos quiser, exibindo um banner com a contagem na rota e atalhos **Ver Rota** e **Abrir Maps**.
-  - `navigator.geolocation.watchPosition` acompanha o GPS do aparelho em tempo real (com fallback para a posição base) e `sortOrdersNearestToFarthest` ordena as paradas da mais próxima para a mais distante (`1ª Parada • Mais próxima`, `2ª Parada`, etc.), além de gerar rota completa com múltiplas paradas (`buildMultiStopMapsUrl`) sem complemento no endereço.
-  - Ao clicar em **Confirmar Entregue e Iniciar Próxima Rota**, o sistema mantém na aba **Em Rota** e já abre automaticamente a rota do próximo pedido mais próximo no Google Maps até finalizar todas as paradas.
+- **Botão "Entregar todas as rotas" + ordenação a partir da Adega + limpeza reforçada de complemento no Maps (`/motoboy`)** em `src/routes/motoboy.tsx`:
+  - Adicionado botão principal **Entregar todas as rotas** no topo da aba **Em Rota**, traçando todas as paradas no Google Maps da mais próxima da Adega (`ADEGA_ORIGIN`) até a mais distante.
+  - Reforçado `stripComplementForMaps` para remover complementos entre parênteses (`(Casa)`, `(Apto ...)`) e também após vírgula/traço (`- Casa`, `, Apto ...`, `Bloco`, `Fundos`, etc.) antes de abrir o Maps.
+  - Ao confirmar uma entrega, o app atualiza automaticamente para a próxima rota da fila e já abre o Maps.
 - **Remoção do complemento apenas na rota do Google Maps (`/motoboy`)** em `src/routes/motoboy.tsx`.
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 

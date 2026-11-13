@@ -38,12 +38,16 @@ export const Route = createFileRoute("/motoboy")({
   component: MotoboyPage,
 });
 
+const ADEGA_ORIGIN = { lat: -22.8742, lng: -47.2138 };
+
 function stripComplementForMaps(address: string): string {
   return address
     .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s*[-–,]\s*(casa|apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|lote|quadra|sala|loja|andar)\b[^•,]*/gi, "")
     .replace(/\s*•\s*/g, ", ")
     .replace(/\s{2,}/g, " ")
     .replace(/,\s*,+/g, ",")
+    .replace(/^,\s*|,\s*$/g, "")
     .trim();
 }
 
@@ -58,10 +62,7 @@ function buildMapsDirectionsUrl(order: Pedido): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 
-function buildMultiStopMapsUrl(
-  stops: Pedido[],
-  origin: { lat: number; lng: number },
-): string {
+function buildMultiStopMapsUrl(stops: Pedido[]): string {
   const first = stops[0];
   if (!first) return "";
   if (stops.length === 1) return buildMapsDirectionsUrl(first);
@@ -73,7 +74,7 @@ function buildMultiStopMapsUrl(
     .slice(0, -1)
     .map((s) => encodeURIComponent(getMapsDestination(s)))
     .join("|");
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -156,17 +157,14 @@ function MotoboyPage() {
     }
     return {
       novos: n,
-      emRota: sortOrdersNearestToFarthest(r, driverGps),
+      emRota: sortOrdersNearestToFarthest(r, ADEGA_ORIGIN),
       entregues: e,
     };
-  }, [orders, driverGps]);
+  }, [orders]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
-  const fullRouteMapsUrl = useMemo(
-    () => buildMultiStopMapsUrl(emRota, driverGps),
-    [emRota, driverGps],
-  );
+  const fullRouteMapsUrl = useMemo(() => buildMultiStopMapsUrl(emRota), [emRota]);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -309,17 +307,15 @@ function MotoboyPage() {
         )}
 
         {tab === "em_rota" && emRota.length > 0 && (
-          <div className="rounded-2xl border border-sky-500/35 bg-sky-500/10 p-3.5 text-xs">
+          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="font-extrabold text-sky-300">
-                  Rota Otimizada ({emRota.length}{" "}
-                  {emRota.length === 1 ? "parada" : "paradas"} • mais perto → mais longe)
+                <p className="font-extrabold text-emerald-300">
+                  Rotas da Adega ({emRota.length}{" "}
+                  {emRota.length === 1 ? "entrega" : "entregas"} • mais perto → mais longe)
                 </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {driverGps.live
-                    ? "GPS do aparelho ativo: paradas ordenadas pela sua posição atual."
-                    : "Ordenado pela posição base. Ao confirmar entregue, a próxima rota já abre."}
+                  Ordenado da entrega mais próxima da adega até a mais longe. Ao concluir uma, a próxima rota já abre.
                 </p>
               </div>
               <span
@@ -329,20 +325,18 @@ function MotoboyPage() {
                     : "bg-muted text-muted-foreground"
                 }`}
               >
-                {driverGps.live ? "GPS Ao Vivo" : "GPS Base"}
+                {driverGps.live ? "GPS Ao Vivo" : "GPS Adega"}
               </span>
             </div>
-            {emRota.length > 1 && (
-              <a
-                href={fullRouteMapsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 py-2.5 text-xs font-black text-white shadow transition hover:brightness-110"
-              >
-                <Navigation className="h-4 w-4" />
-                <span>Traçar Rota Completa no Maps ({emRota.length} paradas)</span>
-              </a>
-            )}
+            <a
+              href={fullRouteMapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-black text-black shadow-md transition hover:brightness-110 active:scale-95"
+            >
+              <Navigation className="h-4 w-4" />
+              <span>Entregar todas as rotas</span>
+            </a>
           </div>
         )}
 
@@ -568,7 +562,7 @@ function MotoboyPage() {
                         onClick={() => {
                           const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
-                          const nextStop = sortOrdersNearestToFarthest(remaining, driverGps)[0];
+                          const nextStop = sortOrdersNearestToFarthest(remaining, ADEGA_ORIGIN)[0];
                           if (nextStop) {
                             notify(
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
