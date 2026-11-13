@@ -12,7 +12,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   acceptOrderForDelivery,
   brl,
@@ -47,13 +47,68 @@ function stripComplementForMaps(address: string): string {
     .trim();
 }
 
-function buildMapsDirectionsUrl(order: Pedido): string {
+function getMapsDestination(order: Pedido): string {
   const rawAddr = order.cliente.endereco?.trim();
   const cleanAddr = rawAddr ? stripComplementForMaps(rawAddr) : "";
-  const destination = cleanAddr
-    ? cleanAddr
-    : `${order.cliente.lat},${order.cliente.lng}`;
+  return cleanAddr || `${order.cliente.lat},${order.cliente.lng}`;
+}
+
+function buildMapsDirectionsUrl(order: Pedido): string {
+  const destination = getMapsDestination(order);
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+}
+
+function buildMultiStopMapsUrl(
+  stops: Pedido[],
+  origin: { lat: number; lng: number },
+): string {
+  if (stops.length === 0) return "";
+  if (stops.length === 1) return buildMapsDirectionsUrl(stops[0]);
+  const limited = stops.slice(0, 10);
+  const destination = getMapsDestination(limited[limited.length - 1]);
+  const waypoints = limited
+    .slice(0, -1)
+    .map((s) => encodeURIComponent(getMapsDestination(s)))
+    .join("|");
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
+}
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function sortOrdersNearestToFarthest(
+  list: Pedido[],
+  origin: { lat: number; lng: number },
+): Pedido[] {
+  if (list.length <= 1) return list;
+  const remaining = [...list];
+  const ordered: Pedido[] = [];
+  let current = { lat: origin.lat, lng: origin.lng };
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const o = remaining[i];
+      const d = haversineMeters(current.lat, current.lng, o.cliente.lat, o.cliente.lng);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const [chosen] = remaining.splice(bestIdx, 1);
+    ordered.push(chosen);
+    current = { lat: chosen.cliente.lat, lng: chosen.cliente.lng };
+  }
+  return ordered;
 }
 
 function MotoboyPage() {
@@ -61,6 +116,29 @@ function MotoboyPage() {
   const [tab, setTab] = useState<"novos" | "em_rota" | "entregues">("novos");
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [driverGps, setDriverGps] = useState<{ lat: number; lng: number; live: boolean }>({
+    lat: driver.lat,
+    lng: driver.lng,
+    live: false,
+  });
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setDriverGps({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          live: true,
+        });
+      },
+      () => {
+        // Mantém coordenadas base caso o GPS não esteja autorizado
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
 
   const { novos, emRota, entregues } = useMemo(() => {
     const n: Pedido[] = [];
@@ -71,11 +149,19 @@ function MotoboyPage() {
       else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
       else e.push(o);
     }
-    return { novos: n, emRota: r, entregues: e };
-  }, [orders]);
+    return {
+      novos: n,
+      emRota: sortOrdersNearestToFarthest(r, driverGps),
+      entregues: e,
+    };
+  }, [orders, driverGps]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
+  const fullRouteMapsUrl = useMemo(
+    () => buildMultiStopMapsUrl(emRota, driverGps),
+    [emRota, driverGps],
+  );
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -185,6 +271,76 @@ function MotoboyPage() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+        {tab === "novos" && emRota.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-extrabold text-amber-300">
+                {emRota.length}{" "}
+                {emRota.length === 1 ? "corrida aceita na rota" : "corridas aceitas na rota"}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Você pode aceitar mais pedidos abaixo ou iniciar sua rota ordenada por GPS.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTab("em_rota")}
+                className="rounded-xl border border-amber-500/40 bg-background px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary"
+              >
+                Ver Rota ({emRota.length})
+              </button>
+              <a
+                href={fullRouteMapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-extrabold text-black transition hover:brightness-110"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                <span>Abrir Maps</span>
+              </a>
+            </div>
+          </div>
+        )}
+
+        {tab === "em_rota" && emRota.length > 0 && (
+          <div className="rounded-2xl border border-sky-500/35 bg-sky-500/10 p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="font-extrabold text-sky-300">
+                  Rota Otimizada ({emRota.length}{" "}
+                  {emRota.length === 1 ? "parada" : "paradas"} • mais perto → mais longe)
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {driverGps.live
+                    ? "GPS do aparelho ativo: paradas ordenadas pela sua posição atual."
+                    : "Ordenado pela posição base. Ao confirmar entregue, a próxima rota já abre."}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                  driverGps.live
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {driverGps.live ? "GPS Ao Vivo" : "GPS Base"}
+              </span>
+            </div>
+            {emRota.length > 1 && (
+              <a
+                href={fullRouteMapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-sky-500 py-2.5 text-xs font-black text-white shadow transition hover:brightness-110"
+              >
+                <Navigation className="h-4 w-4" />
+                <span>Traçar Rota Completa no Maps ({emRota.length} paradas)</span>
+              </a>
+            )}
+          </div>
+        )}
+
         {tab === "entregues" && cancelledCount > 0 && (
           <div className="flex items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs">
             <span className="font-bold text-destructive">
@@ -219,13 +375,16 @@ function MotoboyPage() {
             </p>
           </div>
         ) : (
-          activeList.map((order) => {
+          activeList.map((order, index) => {
             const mapsUrl = buildMapsDirectionsUrl(order);
             const isNew = order.status === "PENDENTE" || order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
             const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
+            const gpsMeters = Math.round(
+              haversineMeters(driverGps.lat, driverGps.lng, order.cliente.lat, order.cliente.lng),
+            );
 
             return (
               <article
@@ -233,16 +392,29 @@ function MotoboyPage() {
                 className={`rounded-3xl border bg-card p-4 shadow-sm transition ${
                   isNew
                     ? "border-primary/60 ring-1 ring-primary/20"
-                    : isActive
-                      ? "border-amber-500/40"
-                      : "border-border/60 opacity-90"
+                    : isActive && index === 0
+                      ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
+                      : isActive
+                        ? "border-amber-500/40"
+                        : "border-border/60 opacity-90"
                 }`}
               >
                 {/* Cabeçalho do pedido */}
                 <div className="flex items-start justify-between gap-2 border-b pb-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-black text-primary">{order.codigo}</span>
+                      {tab === "em_rota" && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                            index === 0
+                              ? "bg-emerald-500 text-black"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {index === 0 ? "1ª Parada • Mais próxima" : `${index + 1}ª Parada`}
+                        </span>
+                      )}
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
                           isNew
@@ -290,9 +462,10 @@ function MotoboyPage() {
                         {order.cliente.endereco}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        Distância: {order.distanciaMetros >= 1000
-                          ? `${(order.distanciaMetros / 1000).toFixed(1)} km`
-                          : `${order.distanciaMetros} m`}{" "}
+                        GPS até você:{" "}
+                        {gpsMeters >= 1000
+                          ? `${(gpsMeters / 1000).toFixed(1)} km`
+                          : `${gpsMeters} m`}{" "}
                         • Frete {brl(order.frete)}
                       </p>
                     </div>
@@ -324,8 +497,9 @@ function MotoboyPage() {
                         type="button"
                         onClick={() => {
                           acceptOrderForDelivery(order.id);
-                          setTab("em_rota");
-                          notify(`Pedido ${order.codigo} aceito! Rota liberada no Maps.`);
+                          notify(
+                            `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`,
+                          );
                         }}
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-extrabold text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
                       >
@@ -387,14 +561,33 @@ function MotoboyPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
-                          setTab("entregues");
-                          notify(`Entrega ${order.codigo} finalizada!`);
+                          if (remaining.length > 0) {
+                            const nextStop = sortOrdersNearestToFarthest(remaining, driverGps)[0];
+                            notify(
+                              `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
+                            );
+                            window.open(
+                              buildMapsDirectionsUrl(nextStop),
+                              "_blank",
+                              "noopener,noreferrer",
+                            );
+                          } else {
+                            setTab("entregues");
+                            notify(
+                              `Entrega ${order.codigo} concluída! Todas as corridas da rota foram finalizadas.`,
+                            );
+                          }
                         }}
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-black shadow transition hover:brightness-110 active:scale-95"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        <span>Confirmar Entrega (Entregue)</span>
+                        <span>
+                          {emRota.length > 1
+                            ? "Confirmar Entregue e Iniciar Próxima Rota"
+                            : "Confirmar Entrega (Entregue)"}
+                        </span>
                       </button>
                     </>
                   )}
