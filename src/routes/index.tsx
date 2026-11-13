@@ -64,6 +64,10 @@ export const Route = createFileRoute("/")({
 const AGE_STORAGE_KEY = "adega_age_verified_18";
 const CART_STORAGE_KEY = "adega_cart_v1";
 const ADDRESS_STORAGE_KEY = "adega_address_v1";
+const ADEGA_ADDRESS_LABEL = "Rua Agnaldo Roberto Zanre, 550 — Parque São Miguel, Hortolândia";
+const ADEGA_MAPS_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+  "Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP",
+)}`;
 
 type NavState = {
   cat: string;
@@ -838,21 +842,22 @@ function Index() {
                 </button>
               </div>
 
-              {/* Desktop Address Selector (CEP) */}
-              <button
-                type="button"
-                onClick={() => setAddressModalOpen(true)}
+              {/* Desktop Store Location -> Opens Google Maps directions to Adega */}
+              <a
+                href={ADEGA_MAPS_URL}
+                target="_blank"
+                rel="noreferrer"
                 className="hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full border bg-card px-3.5 py-1.5 text-left transition hover:border-primary md:flex md:max-w-sm"
-                title="Informar CEP e localização exata"
+                title="Abrir rota no Google Maps até a Adega da Vila"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
                   <span className="truncate text-xs font-semibold text-foreground">
-                    {customAddress || selectedZone.label}
+                    {ADEGA_ADDRESS_LABEL}
                   </span>
                 </span>
-                <span className="shrink-0 text-[10px] font-bold text-primary">CEP</span>
-              </button>
+                <span className="shrink-0 text-[10px] font-bold text-primary">Maps</span>
+              </a>
             </div>
 
             {/* Right Actions */}
@@ -877,23 +882,25 @@ function Index() {
             </div>
           </div>
 
-          {/* Mobile Address Bar + Search Bar */}
+          {/* Mobile Store Location (opens Maps) + Search Bar */}
           <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <button
-              type="button"
-              onClick={() => setAddressModalOpen(true)}
+            <a
+              href={ADEGA_MAPS_URL}
+              target="_blank"
+              rel="noreferrer"
               className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-1.5 text-left text-xs transition hover:border-primary md:hidden"
+              title="Abrir rota no Google Maps até a Adega da Vila"
             >
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
                 <span className="truncate font-semibold text-foreground">
-                  {customAddress || selectedZone.label}
+                  {ADEGA_ADDRESS_LABEL}
                 </span>
               </span>
               <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                 ⚡ {selectedZone.tempoMin}
               </span>
-            </button>
+            </a>
 
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1262,7 +1269,14 @@ function Index() {
               <p className="font-bold text-foreground">
                 Adega da Vila • Comércio Varejista de Bebidas
               </p>
-              <p>Rua Agnaldo Roberto Zanre, 550 — Parque São Miguel, Hortolândia</p>
+              <a
+                href={ADEGA_MAPS_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="block transition hover:text-primary hover:underline"
+              >
+                {ADEGA_ADDRESS_LABEL}
+              </a>
             </div>
           </div>
           <a
