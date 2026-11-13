@@ -63,7 +63,19 @@ export const Route = createFileRoute("/")({
 
 const AGE_STORAGE_KEY = "adega_age_verified_18";
 const CART_STORAGE_KEY = "adega_cart_v1";
+const COMBO_CART_STORAGE_KEY = "adega_combo_cart_v1";
 const ADDRESS_STORAGE_KEY = "adega_address_v1";
+const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
+
+interface ComboCartItem {
+  uid: string;
+  productId: number;
+  name: string;
+  image: string;
+  price: number;
+  qty: number;
+  details: string;
+}
 const ADEGA_ADDRESS_LABEL = "Rua Agnaldo Roberto Zanre, 550 — Parque São Miguel, Hortolândia";
 const ADEGA_MAPS_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
   "Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP",
@@ -199,7 +211,7 @@ function ProductCard({
         )}
 
         <div className={`mt-auto ${compact ? "pt-1.5" : "pt-3"}`}>
-          <div className="mb-1.5 flex items-baseline gap-1.5">
+          <div className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className={`font-extrabold text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
@@ -209,6 +221,16 @@ function ProductCard({
               </span>
             )}
           </div>
+          {p.comboPrice != null && (
+            <button
+              type="button"
+              onClick={() => onSelect?.(p)}
+              className="mb-1.5 inline-flex w-full items-center justify-between rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-extrabold text-primary transition hover:bg-primary/20"
+            >
+              <span>{p.comboLabel ?? "Combo"}</span>
+              <span>{brl(p.comboPrice)}</span>
+            </button>
+          )}
 
           {qty > 0 ? (
             <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 p-0.5">
@@ -351,8 +373,16 @@ function Index() {
   const numberInputRef = useRef<HTMLInputElement>(null);
 
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [comboCart, setComboCart] = useState<ComboCartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [purchaseMode, setPurchaseMode] = useState<"bottle" | "combo">("bottle");
+  const [iceFlavors, setIceFlavors] = useState<Record<string, number>>({
+    "Gelo de Coco": 4,
+    Melancia: 0,
+    Tropical: 0,
+    Morango: 0,
+  });
 
   // Checkout state
   const [customerName, setCustomerName] = useState("Carlos Eduardo");
@@ -405,6 +435,11 @@ function Index() {
       if (savedCart) {
         const parsed = JSON.parse(savedCart);
         if (parsed && typeof parsed === "object") setCart(parsed);
+      }
+      const savedComboCart = window.localStorage.getItem(COMBO_CART_STORAGE_KEY);
+      if (savedComboCart) {
+        const parsedCombo = JSON.parse(savedComboCart);
+        if (Array.isArray(parsedCombo)) setComboCart(parsedCombo);
       }
     } catch {
       // ignore
@@ -511,10 +546,22 @@ function Index() {
     if (!didHydrateNavRef.current) return;
     try {
       window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(COMBO_CART_STORAGE_KEY, JSON.stringify(comboCart));
     } catch {
       // ignore
     }
-  }, [cart]);
+  }, [cart, comboCart]);
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+    setPurchaseMode(selectedProduct.comboPrice != null ? "combo" : "bottle");
+    setIceFlavors({
+      "Gelo de Coco": 4,
+      Melancia: 0,
+      Tropical: 0,
+      Morango: 0,
+    });
+  }, [selectedProduct]);
 
   useEffect(() => {
     if (!didHydrateNavRef.current) return;
@@ -639,8 +686,10 @@ function Index() {
         cat === "Todas" ||
         (cat === "Conveniência"
           ? convenienciaCats.has(p.cat) || p.id === 11
-          : p.cat === cat ||
-            (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+          : cat === "Combos"
+            ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
+            : p.cat === cat ||
+              (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       const matchesSearch =
         !search.trim() ||
@@ -709,8 +758,11 @@ function Index() {
     [cart],
   );
 
-  const count = items.reduce((s, i) => s + i.qty, 0);
-  const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
+  const count =
+    items.reduce((s, i) => s + i.qty, 0) + comboCart.reduce((s, c) => s + c.qty, 0);
+  const subtotal =
+    items.reduce((s, i) => s + i.qty * i.price, 0) +
+    comboCart.reduce((s, c) => s + c.qty * c.price, 0);
   const fee = selectedZone.frete;
   const total = subtotal + fee;
 
@@ -754,7 +806,44 @@ function Index() {
       return n;
     });
 
-  const clearCart = () => setCart({});
+  const clearCart = () => {
+    setCart({});
+    setComboCart([]);
+  };
+
+  const addComboToCart = (product: Product, details: string) => {
+    if (product.comboPrice == null) return;
+    const price = product.comboPrice;
+    const label = `${product.comboLabel ?? "Combo"} ${product.name}`;
+    setComboCart((prev) => {
+      const idx = prev.findIndex((c) => c.productId === product.id && c.details === details);
+      if (idx >= 0) {
+        return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + 1 } : c));
+      }
+      return [
+        ...prev,
+        {
+          uid: `${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId: product.id,
+          name: label,
+          image: product.image,
+          price,
+          qty: 1,
+          details,
+        },
+      ];
+    });
+  };
+
+  const changeComboQty = (uid: string, delta: number) =>
+    setComboCart((prev) =>
+      prev
+        .map((c) => (c.uid === uid ? { ...c, qty: c.qty + delta } : c))
+        .filter((c) => c.qty > 0),
+    );
+
+  const removeComboFromCart = (uid: string) =>
+    setComboCart((prev) => prev.filter((c) => c.uid !== uid));
 
   const formatCep = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 8);
@@ -833,7 +922,24 @@ function Index() {
   };
 
   const handleFinalizeOrder = () => {
-    if (items.length === 0) return;
+    if (items.length === 0 && comboCart.length === 0) return;
+
+    const allOrderItems = [
+      ...items.map((i) => ({
+        productId: i.id,
+        name: i.name,
+        price: i.price,
+        qty: i.qty,
+        emoji: i.emoji,
+      })),
+      ...comboCart.map((c) => ({
+        productId: c.productId,
+        name: `${c.name} (${c.details})`,
+        price: c.price,
+        qty: c.qty,
+        emoji: "🥃",
+      })),
+    ];
 
     const newOrder = createNewOrder({
       nome: customerName,
@@ -845,17 +951,13 @@ function Index() {
       subtotal,
       frete: fee,
       distanciaKm: selectedZone.distanciaKm,
-      itens: items.map((i) => ({
-        productId: i.id,
-        name: i.name,
-        price: i.price,
-        qty: i.qty,
-        emoji: i.emoji,
-      })),
+      itens: allOrderItems,
     });
 
     if (paymentMethod === "WHATSAPP") {
-      const lines = items.map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`).join("\n");
+      const lines = allOrderItems
+        .map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`)
+        .join("\n");
       const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\nCliente: ${customerName}\n\n${lines}\n\nFrete (${selectedZone.distanciaKm}km): ${brl(fee)}\n*Total: ${brl(total)}*\n📍 Entrega: ${customAddress || selectedZone.label}`;
       window.open(
         `https://wa.me/${customerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`,
@@ -864,6 +966,7 @@ function Index() {
     }
 
     setCart({});
+    setComboCart([]);
     setCartOpen(false);
     setOrderSuccessToast(
       `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
@@ -1261,43 +1364,186 @@ function Index() {
 
                 <div className="mt-2 flex items-baseline gap-2 sm:mt-3">
                   <span className="text-xl font-extrabold text-foreground sm:text-2xl">
-                    {brl(selectedProduct.price)}
+                    {brl(
+                      selectedProduct.comboPrice != null && purchaseMode === "combo"
+                        ? selectedProduct.comboPrice
+                        : selectedProduct.price,
+                    )}
                   </span>
-                  {selectedProduct.originalPrice && (
+                  {selectedProduct.originalPrice && purchaseMode === "bottle" && (
                     <span className="text-xs text-muted-foreground line-through sm:text-sm">
                       {brl(selectedProduct.originalPrice)}
                     </span>
                   )}
                 </div>
 
-                <div className="mt-2.5 sm:mt-3.5">
-                  {(cart[selectedProduct.id] ?? 0) > 0 ? (
-                    <div className="inline-flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-1">
-                      <button
-                        onClick={() => change(selectedProduct.id, -1)}
-                        className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground"
-                      >
-                        −
-                      </button>
-                      <span className="min-w-5 text-center text-sm font-extrabold text-primary">
-                        {cart[selectedProduct.id]}
+                {selectedProduct.comboPrice != null && (
+                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseMode("bottle")}
+                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
+                        purchaseMode === "bottle"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "bg-background text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span className="block">Só a Garrafa</span>
+                      <span className="text-xs font-extrabold">{brl(selectedProduct.price)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPurchaseMode("combo")}
+                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
+                        purchaseMode === "combo"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "bg-background text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span className="block">{selectedProduct.comboLabel ?? "Combo"}</span>
+                      <span className="text-xs font-extrabold">
+                        {brl(selectedProduct.comboPrice)}
                       </span>
+                    </button>
+                  </div>
+                )}
+
+                {selectedProduct.comboPrice != null && purchaseMode === "combo" ? (
+                  (() => {
+                    const totalIce = Object.values(iceFlavors).reduce((s, n) => s + n, 0);
+                    const updateIce = (flavor: string, delta: number) => {
+                      setIceFlavors((prev) => {
+                        const cur = prev[flavor] ?? 0;
+                        const nextTotal = totalIce + delta;
+                        if (cur + delta < 0 || nextTotal > 4) return prev;
+                        return { ...prev, [flavor]: cur + delta };
+                      });
+                    };
+                    const applyPreset = (preset: Record<string, number>) => setIceFlavors(preset);
+                    const iceSummary = ICE_FLAVORS.filter((f) => (iceFlavors[f] ?? 0) > 0)
+                      .map((f) => `${iceFlavors[f]}x ${f}`)
+                      .join(", ");
+                    return (
+                      <div className="mt-2.5 space-y-2 rounded-xl border border-primary/30 bg-background/70 p-2.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-extrabold text-primary">
+                            4x Red Bull + 4x Gelos Saborizados
+                          </span>
+                          <span
+                            className={`font-bold ${
+                              totalIce === 4 ? "text-emerald-400" : "text-amber-400"
+                            }`}
+                          >
+                            {totalIce}/4 gelos
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              applyPreset({ "Gelo de Coco": 4, Melancia: 0, Tropical: 0, Morango: 0 })
+                            }
+                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                          >
+                            4x Coco
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              applyPreset({ "Gelo de Coco": 0, Melancia: 4, Tropical: 0, Morango: 0 })
+                            }
+                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                          >
+                            4x Melancia
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              applyPreset({ "Gelo de Coco": 1, Melancia: 1, Tropical: 1, Morango: 1 })
+                            }
+                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                          >
+                            1 de cada
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {ICE_FLAVORS.map((flavor) => {
+                            const q = iceFlavors[flavor] ?? 0;
+                            return (
+                              <div
+                                key={flavor}
+                                className="flex items-center justify-between rounded-lg border bg-card px-2 py-1 text-[11px]"
+                              >
+                                <span className="truncate font-semibold">{flavor}</span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateIce(flavor, -1)}
+                                    disabled={q === 0}
+                                    className="grid h-5 w-5 place-items-center rounded bg-secondary font-bold disabled:opacity-30"
+                                  >
+                                    −
+                                  </button>
+                                  <span className="w-3 text-center font-bold">{q}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateIce(flavor, 1)}
+                                    disabled={totalIce >= 4}
+                                    className="grid h-5 w-5 place-items-center rounded bg-primary font-bold text-primary-foreground disabled:opacity-30"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={totalIce !== 4}
+                          onClick={() => {
+                            addComboToCart(selectedProduct, `4x Red Bull + Gelos: ${iceSummary}`);
+                            closeOverlay(() => setSelectedProduct(null));
+                          }}
+                          className="w-full rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 disabled:opacity-40"
+                        >
+                          {totalIce === 4
+                            ? `+ Adicionar Combo (${brl(selectedProduct.comboPrice)})`
+                            : `Escolha mais ${4 - totalIce} gelo(s)`}
+                        </button>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="mt-2.5 sm:mt-3.5">
+                    {(cart[selectedProduct.id] ?? 0) > 0 ? (
+                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-1">
+                        <button
+                          onClick={() => change(selectedProduct.id, -1)}
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground"
+                        >
+                          −
+                        </button>
+                        <span className="min-w-5 text-center text-sm font-extrabold text-primary">
+                          {cart[selectedProduct.id]}
+                        </span>
+                        <button
+                          onClick={() => change(selectedProduct.id, 1)}
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         onClick={() => change(selectedProduct.id, 1)}
-                        className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
+                        className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
                       >
-                        +
+                        + Adicionar à Sacola
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => change(selectedProduct.id, 1)}
-                      className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
-                    >
-                      + Adicionar à Sacola
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1500,7 +1746,7 @@ function Index() {
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {items.length > 0 && (
+                {(items.length > 0 || comboCart.length > 0) && (
                   <button
                     type="button"
                     onClick={clearCart}
@@ -1521,7 +1767,7 @@ function Index() {
               </div>
             </div>
 
-            {items.length === 0 ? (
+            {items.length === 0 && comboCart.length === 0 ? (
               <p className="py-12 text-center text-muted-foreground">
                 Sua sacola está vazia. Adicione bebidas geladas para continuar!
               </p>
@@ -1529,6 +1775,49 @@ function Index() {
               <div className="flex flex-1 flex-col justify-between space-y-5">
                 {/* Cart Items List */}
                 <ul className="max-h-52 space-y-2.5 overflow-auto pr-1">
+                  {comboCart.map((c) => (
+                    <li
+                      key={c.uid}
+                      className="flex items-center gap-3 rounded-xl border border-primary/35 bg-background p-2.5"
+                    >
+                      <img
+                        src={c.image}
+                        alt={c.name}
+                        className="h-12 w-12 shrink-0 rounded-lg bg-white object-contain p-0.5"
+                      />
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className="truncate font-semibold leading-tight text-primary">
+                          {c.name}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">{c.details}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {brl(c.price)} • Subtotal {brl(c.price * c.qty)}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => changeComboQty(c.uid, -1)}
+                        className="h-7 w-7 rounded-full bg-secondary font-bold"
+                      >
+                        −
+                      </button>
+                      <span className="w-4 text-center text-sm font-bold">{c.qty}</span>
+                      <button
+                        onClick={() => changeComboQty(c.uid, 1)}
+                        className="h-7 w-7 rounded-full bg-primary font-bold text-primary-foreground"
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeComboFromCart(c.uid)}
+                        aria-label={`Excluir ${c.name} do carrinho`}
+                        title="Excluir combo"
+                        className="ml-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/15 hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
                   {items.map((i) => (
                     <li
                       key={i.id}
