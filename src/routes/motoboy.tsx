@@ -19,7 +19,6 @@ import {
   cancelOrderDelivery,
   clearCancelledOrders,
   deleteOrder,
-  resetActiveDeliveriesOriginToAdega,
   resetGeofenceCacheForOrder,
   updateActiveDeliveriesDriverLocation,
   updateOrderDistance,
@@ -101,8 +100,6 @@ function MotoboyPage() {
     "idle" | "active" | "standby_far" | "error"
   >("idle");
   const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
-  const [driverDistanceFromAdegaKm, setDriverDistanceFromAdegaKm] = useState<number | null>(null);
-  const [manualGpsEnabled, setManualGpsEnabled] = useState(false);
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
   const departedFromAdegaRef = useRef(false);
   const attemptedGeocodeRef = useRef<Set<string>>(new Set());
@@ -191,10 +188,6 @@ function MotoboyPage() {
     ) {
       departedFromAdegaRef.current = false;
       setDriverGpsStatus("idle");
-      setDriverDistanceFromAdegaKm(null);
-      if (emRota.length === 0 && manualGpsEnabled) {
-        setManualGpsEnabled(false);
-      }
       return;
     }
 
@@ -208,18 +201,16 @@ function MotoboyPage() {
           ADEGA_ORIGIN.lat,
           ADEGA_ORIGIN.lng,
         );
-        setDriverDistanceFromAdegaKm(Number((distFromAdega / 1000).toFixed(1)));
         setDriverGpsAccuracy(Math.round(pos.coords.accuracy));
 
         if (distFromAdega <= 450) {
           departedFromAdegaRef.current = true;
         }
 
-        // Só transmite o GPS do aparelho se o motoboy realmente estiver saindo da Adega (<= 450m),
-        // já tiver partido da Adega nesta rota, ou ativado manualmente "Usar meu GPS agora".
-        // Evita que abrir o painel em casa/fora da loja sobrescreva a origem da Adega ou acione <500m.
-        const shouldBroadcast = departedFromAdegaRef.current || manualGpsEnabled;
-        if (!shouldBroadcast) {
+        // Só transmite o GPS do aparelho automaticamente quando o motoboy estiver na Adega (<= 450m)
+        // ou já tiver partido da Adega nesta rota.
+        // Evita que abrir o painel fora da loja sobrescreva a origem da Adega ou acione <500m.
+        if (!departedFromAdegaRef.current) {
           setDriverGpsStatus("standby_far");
           return;
         }
@@ -265,7 +256,7 @@ function MotoboyPage() {
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [emRota, geocodedCoords, gpsRetryCount, manualGpsEnabled]);
+  }, [emRota, geocodedCoords, gpsRetryCount]);
 
   return (
     <div className="min-h-screen bg-background pb-12 text-foreground">
@@ -370,79 +361,32 @@ function MotoboyPage() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
-        {emRota.length > 0 && (
+        {emRota.length > 0 && driverGpsStatus !== "standby_far" && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold ${
               driverGpsStatus === "active"
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                : driverGpsStatus === "standby_far"
-                  ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                  : driverGpsStatus === "error"
-                    ? "border-destructive/40 bg-destructive/10 text-destructive"
-                    : "border-sky-500/35 bg-sky-500/10 text-sky-300"
+                : driverGpsStatus === "error"
+                  ? "border-destructive/40 bg-destructive/10 text-destructive"
+                  : "border-sky-500/35 bg-sky-500/10 text-sky-300"
             }`}
           >
             <span className="min-w-0 flex-1">
               {driverGpsStatus === "active"
                 ? `📡 GPS ao vivo transmitindo para os clientes${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} • aviso 500m automático`
-                : driverGpsStatus === "standby_far"
-                  ? `🏪 Saída fixada na Adega da Vila (aparelho a ${driverDistanceFromAdegaKm ?? "?"} km da loja — GPS local em espera)`
-                  : driverGpsStatus === "error"
-                    ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
-                    : "📡 Conectando GPS do motoboy..."}
+                : driverGpsStatus === "error"
+                  ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
+                  : "📡 Conectando GPS do motoboy..."}
             </span>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              {driverGpsStatus === "standby_far" &&
-                emRota.some(
-                  (o) => Boolean(o.entregador?.gpsAtualizadoEm) || o.status === "PROXIMO_500M",
-                ) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetActiveDeliveriesOriginToAdega();
-                      notify("Origem da entrega retornada para a Adega da Vila!");
-                    }}
-                    className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-black transition hover:brightness-110"
-                  >
-                    Fixar saída na Adega
-                  </button>
-                )}
-              {driverGpsStatus === "standby_far" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualGpsEnabled(true);
-                    notify("GPS ao vivo do seu aparelho ativado para esta rota.");
-                  }}
-                  className="rounded-lg border border-amber-400/50 bg-background/80 px-2.5 py-1 text-[10px] font-black text-amber-200 transition hover:bg-background"
-                >
-                  Usar meu GPS agora
-                </button>
-              )}
-              {driverGpsStatus === "active" && manualGpsEnabled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setManualGpsEnabled(false);
-                    departedFromAdegaRef.current = false;
-                    resetActiveDeliveriesOriginToAdega();
-                    notify("GPS local pausado — moto fixada saindo da Adega da Vila.");
-                  }}
-                  className="rounded-lg border border-emerald-400/40 bg-background/80 px-2.5 py-1 text-[10px] font-black text-emerald-200 transition hover:bg-background"
-                >
-                  Voltar saída p/ Adega
-                </button>
-              )}
-              {driverGpsStatus === "error" && (
-                <button
-                  type="button"
-                  onClick={() => setGpsRetryCount((c) => c + 1)}
-                  className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
-                >
-                  Ativar GPS
-                </button>
-              )}
-            </div>
+            {driverGpsStatus === "error" && (
+              <button
+                type="button"
+                onClick={() => setGpsRetryCount((c) => c + 1)}
+                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
+              >
+                Ativar GPS
+              </button>
+            )}
           </div>
         )}
 

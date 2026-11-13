@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:01 (-03:00)  
+**Última atualização:** 2026-11-13 18:04 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Saída automática da Adega sem banner/botões manuais no `/motoboy` (`src/routes/motoboy.tsx`)**:
+  - Removido o banner de espera (`standby_far`: *"Saída fixada na Adega da Vila..."*) e os botões manuais **Fixar saída na Adega**, **Usar meu GPS agora** e **Voltar saída p/ Adega** (junto com `manualGpsEnabled` e `driverDistanceFromAdegaKm`), mantendo a saída da Adega da Vila e a ativação do GPS ao vivo totalmente automáticas.
+- **Saída automática da Adega sem banner/botões manuais no `/motoboy` (`src/routes/motoboy.tsx`)**:
+  - Removido o banner de espera (`standby_far`: *"Saída fixada na Adega da Vila..."*) e os botões manuais **Fixar saída na Adega**, **Usar meu GPS agora** e **Voltar saída p/ Adega** (junto com `manualGpsEnabled` e `driverDistanceFromAdegaKm`), mantendo a saída da Adega da Vila e a ativação do GPS ao vivo totalmente automáticas.
 - **Opção de cancelar pedido na tela Meus Pedidos (`src/routes/index.tsx`)**:
   - Adicionado botão **Cancelar pedido** com confirmação inline (`Confirmar cancelamento deste pedido?` → `Não` / `Sim, cancelar`) para pedidos ativos (`status !== "ENTREGUE" && status !== "CANCELADO"`), chamando `cancelOrderDelivery(o.id)` (que atualiza estado local e sincroniza `CANCELADO` no Supabase) e limpando `pinnedOrderId` quando aplicável.
   - Badge de status `CANCELADO` atualizado para estilo destrutivo (`bg-destructive/15 text-destructive` com ícone `XCircle` e texto `"Pedido cancelado"`).
