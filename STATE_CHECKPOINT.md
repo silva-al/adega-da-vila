@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:27 (-03:00)  
+**Última atualização:** 2026-11-13 14:35 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção do F5 no `/motoboy` (pedido aceito voltando para Novos + entrega "fantasma" aparecendo)** em `src/lib/store.ts`:
+  - Pedido demo `ped-9841` (status `EM_ROTA`) não é mais renderizado no servidor nem lido do `localStorage` antigo quando o Supabase está configurado.
+  - Ações do motoboy (`EM_ROTA`, `PROXIMO_500M`, `ENTREGUE`, `CANCELADO`) ficam salvas em `localStorage` (`adega_da_vila_pending_mutations_v1`) até o Supabase confirmar; após recarregar, o status local é mantido e reenviado automaticamente caso a requisição tenha sido interrompida.
+  - Aceitar/cancelar agora faz `update` só do status daquele pedido (com `upsert` completo apenas se o pedido ainda não existir no banco), sem regravar pedidos inteiros a partir de cópias locais antigas.
 - **Persistência da página/aba ao atualizar o navegador** em `src/routes/motoboy.tsx` e `src/routes/index.tsx`:
   - `/motoboy`: aba ativa (`novos`, `em_rota`, `entregues`) sincronizada com `?aba=` na URL e `localStorage` (`adega_motoboy_tab`) de forma segura para SSR, mantendo o motoboy exatamente na mesma aba ao dar F5/atualizar.
   - `/`: categoria (`cat`), marca (`selectedBrand`), aba de combos (`comboTab`) e gaveta *Meus Pedidos* (`ordersOpen`) preservados em `sessionStorage` (`adega_home_view_state`) ao atualizar a página.

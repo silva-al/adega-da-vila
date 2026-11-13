@@ -1636,10 +1636,12 @@ interface StoreState {
 
 const STORAGE_KEY = "adega_da_vila_state_v1";
 
+const DEMO_ORDER_IDS = new Set(INITIAL_ORDERS.map((o) => o.id));
+
 function loadInitialState(): StoreState {
   if (typeof window === "undefined") {
     return {
-      orders: INITIAL_ORDERS,
+      orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
       driver: DEFAULT_DRIVER,
       whatsappLogs: [],
       redisCache: {},
@@ -1648,7 +1650,12 @@ function loadInitialState(): StoreState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return JSON.parse(raw) as StoreState;
+      const parsed = JSON.parse(raw) as StoreState;
+      if (isSupabaseConfigured && Array.isArray(parsed.orders)) {
+        // Nunca exibe pedidos demo quando o Supabase é a fonte oficial
+        parsed.orders = parsed.orders.filter((o) => !DEMO_ORDER_IDS.has(o.id));
+      }
+      return parsed;
     }
   } catch {
     // ignore storage errors
@@ -1753,7 +1760,59 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
 }
 
 let supabaseInitialized = false;
-const localMutationAt: Record<string, number> = {};
+
+// Ações do motoboy pendentes de confirmação no Supabase. Persistidas no
+// localStorage para sobreviver a um F5 feito antes da requisição terminar.
+const PENDING_MUTATIONS_KEY = "adega_da_vila_pending_mutations_v1";
+const PENDING_MUTATION_TTL_MS = 10 * 60_000;
+
+interface PendingMutation {
+  status: OrderStatus;
+  at: number;
+}
+
+function loadPendingMutations(): Record<string, PendingMutation> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(PENDING_MUTATIONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, PendingMutation>;
+    const now = Date.now();
+    const result: Record<string, PendingMutation> = {};
+    for (const [id, m] of Object.entries(parsed)) {
+      if (m && typeof m.at === "number" && now - m.at < PENDING_MUTATION_TTL_MS) {
+        result[id] = m;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+const pendingMutations: Record<string, PendingMutation> = loadPendingMutations();
+
+function savePendingMutations() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PENDING_MUTATIONS_KEY, JSON.stringify(pendingMutations));
+  } catch {
+    // ignore
+  }
+}
+
+function markPendingMutation(orderId: string, status: OrderStatus) {
+  pendingMutations[orderId] = { status, at: Date.now() };
+  savePendingMutations();
+}
+
+function clearPendingMutation(orderId: string, confirmedStatus: OrderStatus) {
+  const pending = pendingMutations[orderId];
+  if (pending && pending.status === confirmedStatus) {
+    delete pendingMutations[orderId];
+    savePendingMutations();
+  }
+}
 
 const STATUS_RANK: Record<OrderStatus, number> = {
   PENDENTE: 1,
@@ -1764,13 +1823,29 @@ const STATUS_RANK: Record<OrderStatus, number> = {
   CANCELADO: 6,
 };
 
-function mergeIncomingOrder(local: Pedido, incoming: Pedido): Pedido {
-  const mutatedAt = localMutationAt[local.id] ?? 0;
-  const recentlyMutated = Date.now() - mutatedAt < 15_000;
-  if (recentlyMutated && STATUS_RANK[incoming.status] < STATUS_RANK[local.status]) {
-    return local;
+function mergeIncomingOrder(local: Pedido | undefined, incoming: Pedido): Pedido {
+  const pending = pendingMutations[incoming.id];
+  if (pending) {
+    if (Date.now() - pending.at >= PENDING_MUTATION_TTL_MS) {
+      delete pendingMutations[incoming.id];
+      savePendingMutations();
+    } else if (STATUS_RANK[incoming.status] < STATUS_RANK[pending.status]) {
+      // Banco ainda não recebeu a ação do motoboy: mantém o status local
+      return { ...(local ?? incoming), status: pending.status };
+    } else {
+      clearPendingMutation(incoming.id, pending.status);
+    }
   }
   return incoming;
+}
+
+function resendPendingMutations(remote: Pedido[]) {
+  for (const order of remote) {
+    const pending = pendingMutations[order.id];
+    if (pending && STATUS_RANK[order.status] < STATUS_RANK[pending.status]) {
+      syncUpdateOrderInSupabase(order.id, { status: pending.status });
+    }
+  }
 }
 
 function initSupabaseRealtime() {
@@ -1791,19 +1866,18 @@ function initSupabaseRealtime() {
       setState((prev) => {
         const localById = new Map(prev.orders.map((o) => [o.id, o]));
         for (const o of prev.orders) {
-          if (!remoteIds.has(o.id)) {
+          if (!remoteIds.has(o.id) && !DEMO_ORDER_IDS.has(o.id)) {
             const createdMs = Date.parse(o.criadoEm);
             if (Number.isFinite(createdMs) && now - createdMs < 60_000) {
               missingRecentLocal.push(o);
             }
           }
         }
-        const mergedRemote = mapped.map((r) => {
-          const local = localById.get(r.id);
-          return local ? mergeIncomingOrder(local, r) : r;
-        });
+        const mergedRemote = mapped.map((r) => mergeIncomingOrder(localById.get(r.id), r));
         return { ...prev, orders: [...missingRecentLocal, ...mergedRemote] };
       });
+
+      resendPendingMutations(mapped);
 
       for (const localOrder of missingRecentLocal) {
         syncInsertOrderToSupabase(localOrder);
@@ -1827,7 +1901,7 @@ function initSupabaseRealtime() {
                 ),
               };
             }
-            return { ...prev, orders: [incoming, ...prev.orders] };
+            return { ...prev, orders: [mergeIncomingOrder(undefined, incoming), ...prev.orders] };
           });
         } else if (payload.eventType === "UPDATE" && payload.new) {
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
@@ -1863,14 +1937,25 @@ function syncInsertOrderToSupabase(order: Pedido) {
 function syncUpdateOrderInSupabase(
   orderId: string,
   patch: Partial<Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence">>,
+  fallbackFullOrder?: Pedido,
 ) {
   if (!supabase) return;
   void supabase
     .from("orders")
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq("id", orderId)
-    .then(({ error }) => {
-      if (error) console.error("Erro ao atualizar pedido no Supabase:", error.message);
+    .select("id")
+    .then(({ data, error }) => {
+      if (error) {
+        console.error("Erro ao atualizar pedido no Supabase:", error.message);
+        return;
+      }
+      if ((!data || data.length === 0) && fallbackFullOrder) {
+        // Pedido ainda não existia no banco (inserção em trânsito): grava completo
+        syncInsertOrderToSupabase(fallbackFullOrder);
+        return;
+      }
+      if (patch.status) clearPendingMutation(orderId, patch.status);
     });
 }
 
@@ -1955,7 +2040,7 @@ export function updateOrderDistance(
   const clamped = Math.max(0, newDistanceMeters);
   const nextStatus: OrderStatus =
     clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
-  localMutationAt[orderId] = Date.now();
+  markPendingMutation(orderId, nextStatus);
 
   setState((prev) => ({
     ...prev,
@@ -2036,7 +2121,6 @@ export function createNewOrder(params: {
 }
 
 export function acceptOrderForDelivery(orderId: string) {
-  localMutationAt[orderId] = Date.now();
   let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
@@ -2048,15 +2132,13 @@ export function acceptOrderForDelivery(orderId: string) {
       return o;
     }),
   }));
-  if (updatedOrder) {
-    syncInsertOrderToSupabase(updatedOrder);
-  } else {
-    syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" });
-  }
+  if (!updatedOrder) return;
+  markPendingMutation(orderId, "EM_ROTA");
+  // Atualiza só o status deste pedido (nunca regrava outros pedidos)
+  syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" }, updatedOrder);
 }
 
 export function cancelOrderDelivery(orderId: string) {
-  localMutationAt[orderId] = Date.now();
   let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
@@ -2068,11 +2150,8 @@ export function cancelOrderDelivery(orderId: string) {
       return o;
     }),
   }));
-  if (updatedOrder) {
-    syncInsertOrderToSupabase(updatedOrder);
-  } else {
-    syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" });
-  }
+  markPendingMutation(orderId, "CANCELADO");
+  syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" }, updatedOrder);
 }
 
 export function deleteOrder(orderId: string) {
@@ -2093,6 +2172,7 @@ export function clearCancelledOrders() {
 
 export function resetGeofenceCacheForOrder(orderId: string) {
   const cacheKey = `geofence_notified:${orderId}`;
+  markPendingMutation(orderId, "EM_ROTA");
   setState((prev) => {
     const nextCache = { ...prev.redisCache };
     delete nextCache[cacheKey];
