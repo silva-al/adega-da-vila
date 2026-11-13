@@ -1753,6 +1753,25 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
 }
 
 let supabaseInitialized = false;
+const localMutationAt: Record<string, number> = {};
+
+const STATUS_RANK: Record<OrderStatus, number> = {
+  PENDENTE: 1,
+  PREPARANDO: 2,
+  EM_ROTA: 3,
+  PROXIMO_500M: 4,
+  ENTREGUE: 5,
+  CANCELADO: 6,
+};
+
+function mergeIncomingOrder(local: Pedido, incoming: Pedido): Pedido {
+  const mutatedAt = localMutationAt[local.id] ?? 0;
+  const recentlyMutated = Date.now() - mutatedAt < 15_000;
+  if (recentlyMutated && STATUS_RANK[incoming.status] < STATUS_RANK[local.status]) {
+    return local;
+  }
+  return incoming;
+}
 
 function initSupabaseRealtime() {
   if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
@@ -1770,6 +1789,7 @@ function initSupabaseRealtime() {
       const missingRecentLocal: Pedido[] = [];
 
       setState((prev) => {
+        const localById = new Map(prev.orders.map((o) => [o.id, o]));
         for (const o of prev.orders) {
           if (!remoteIds.has(o.id)) {
             const createdMs = Date.parse(o.criadoEm);
@@ -1778,7 +1798,11 @@ function initSupabaseRealtime() {
             }
           }
         }
-        return { ...prev, orders: [...missingRecentLocal, ...mapped] };
+        const mergedRemote = mapped.map((r) => {
+          const local = localById.get(r.id);
+          return local ? mergeIncomingOrder(local, r) : r;
+        });
+        return { ...prev, orders: [...missingRecentLocal, ...mergedRemote] };
       });
 
       for (const localOrder of missingRecentLocal) {
@@ -1798,7 +1822,9 @@ function initSupabaseRealtime() {
             if (prev.orders.some((o) => o.id === incoming.id)) {
               return {
                 ...prev,
-                orders: prev.orders.map((o) => (o.id === incoming.id ? incoming : o)),
+                orders: prev.orders.map((o) =>
+                  o.id === incoming.id ? mergeIncomingOrder(o, incoming) : o,
+                ),
               };
             }
             return { ...prev, orders: [incoming, ...prev.orders] };
@@ -1807,7 +1833,9 @@ function initSupabaseRealtime() {
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
           setState((prev) => ({
             ...prev,
-            orders: prev.orders.map((o) => (o.id === updated.id ? updated : o)),
+            orders: prev.orders.map((o) =>
+              o.id === updated.id ? mergeIncomingOrder(o, updated) : o,
+            ),
           }));
         } else if (payload.eventType === "DELETE" && payload.old) {
           const deletedId = (payload.old as { id?: string }).id;
@@ -1840,7 +1868,10 @@ function syncUpdateOrderInSupabase(
   void supabase
     .from("orders")
     .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("id", orderId);
+    .eq("id", orderId)
+    .then(({ error }) => {
+      if (error) console.error("Erro ao atualizar pedido no Supabase:", error.message);
+    });
 }
 
 function syncDeleteOrderInSupabase(orderId: string) {
@@ -1924,6 +1955,7 @@ export function updateOrderDistance(
   const clamped = Math.max(0, newDistanceMeters);
   const nextStatus: OrderStatus =
     clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
+  localMutationAt[orderId] = Date.now();
 
   setState((prev) => ({
     ...prev,
@@ -2004,25 +2036,43 @@ export function createNewOrder(params: {
 }
 
 export function acceptOrderForDelivery(orderId: string) {
+  localMutationAt[orderId] = Date.now();
+  let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) =>
-      o.id === orderId && (o.status === "PENDENTE" || o.status === "PREPARANDO")
-        ? { ...o, status: "EM_ROTA" }
-        : o,
-    ),
+    orders: prev.orders.map((o) => {
+      if (o.id === orderId && (o.status === "PENDENTE" || o.status === "PREPARANDO")) {
+        updatedOrder = { ...o, status: "EM_ROTA" };
+        return updatedOrder;
+      }
+      return o;
+    }),
   }));
-  syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" });
+  if (updatedOrder) {
+    syncInsertOrderToSupabase(updatedOrder);
+  } else {
+    syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" });
+  }
 }
 
 export function cancelOrderDelivery(orderId: string) {
+  localMutationAt[orderId] = Date.now();
+  let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) =>
-      o.id === orderId ? { ...o, status: "CANCELADO" } : o,
-    ),
+    orders: prev.orders.map((o) => {
+      if (o.id === orderId) {
+        updatedOrder = { ...o, status: "CANCELADO" };
+        return updatedOrder;
+      }
+      return o;
+    }),
   }));
-  syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" });
+  if (updatedOrder) {
+    syncInsertOrderToSupabase(updatedOrder);
+  } else {
+    syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" });
+  }
 }
 
 export function deleteOrder(orderId: string) {

@@ -1,10 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:15 (-03:00)  
+**Última atualização:** 2026-11-13 14:20 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Modelo padrão da mensagem de pedido no WhatsApp e aviso de notificação** em `src/routes/index.tsx`:
+- **Correção definitiva da condição de corrida no Supabase Realtime (`/motoboy` voltando de `Em Rota` para `Novos`)** em `src/lib/store.ts`:
+  - Adicionado `STATUS_RANK` + `localMutationAt` + `mergeIncomingOrder` para impedir que eventos atrasados (`select("*")` inicial ou `INSERT` em trânsito com status `PENDENTE`) sobrescrevam pedidos já aceitos localmente (`EM_ROTA`, `PROXIMO_500M`, `ENTREGUE` ou `CANCELADO`).
+  - `acceptOrderForDelivery` e `cancelOrderDelivery` agora fazem `upsert` completo do pedido no Supabase quando presente em memória, garantindo persistência mesmo se a inserção original ainda estiver em trânsito.
+- **Modelo padrão da mensagem de pedido no WhatsApp e aviso de notificação** em `src/routes/index.tsx`.
   - Incluído o aviso `"Ative a Notificação e Deixe o app em segundo plano pra receber a notificação que está chegando."` no modelo padrão da mensagem do WhatsApp e no banner de *Meus Pedidos*.
 - **Correção de pedidos sumindo na inicialização do Supabase + WhatsApp da loja (`5519995518980`)**:
   - `src/lib/store.ts`: quando o Supabase está configurado, `loadInitialState` não exibe mais pedidos demo (`INITIAL_ORDERS`) antes da carga inicial; `initSupabaseRealtime` preserva pedidos locais recém-criados (`<60s`) que ainda não foram confirmados no banco e faz `upsert` automático, evitando que a entrega apareça e desapareça.
@@ -31,7 +34,6 @@
 
 ## Arquivos alterados nesta etapa
 - `src/lib/store.ts`
-- `src/routes/index.tsx`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
