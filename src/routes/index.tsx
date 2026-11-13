@@ -269,7 +269,7 @@ function HorizontalShelf({
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
           {title}
         </h2>
@@ -300,7 +300,7 @@ function HorizontalShelf({
           </button>
         </div>
       </div>
-      <div ref={scrollerRef} className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+      <div ref={scrollerRef} className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
         {products.map((p) => (
           <ProductCard
             key={`${title}-${p.id}`}
@@ -943,10 +943,10 @@ function Index() {
         </div>
       )}
 
-      <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-5 sm:pt-6">
+      <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
         {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
-        <section className="mb-6">
-          <div className="grid grid-flow-col grid-rows-2 auto-cols-[108px] gap-2.5 overflow-x-auto pb-2 scrollbar-none sm:auto-cols-[132px] sm:gap-3">
+        <section className="mb-3.5">
+          <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[128px] sm:gap-2.5">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
               return (
@@ -999,8 +999,8 @@ function Index() {
         </section>
 
         {/* Grandes Marcas (Logo acima para o cliente escolher) */}
-        <section className="mb-7">
-          <div className="mb-2.5 flex items-baseline justify-between">
+        <section className="mb-4">
+          <div className="mb-2 flex items-baseline justify-between">
             <div>
               <h2 className="text-lg font-extrabold sm:text-xl">Cerveja Gelada</h2>
               <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
@@ -1017,7 +1017,7 @@ function Index() {
             )}
           </div>
 
-          <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+          <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
             {BRANDS.map((b) => {
               const active = selectedBrand === b.id;
               return (
@@ -1102,7 +1102,7 @@ function Index() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <HorizontalShelf
                     title={activeBrandObj ? `Produtos ${activeBrandObj.name}` : "Resultados para você"}
                     products={list}
@@ -1124,7 +1124,7 @@ function Index() {
         })()}
 
         {/* Horizontal Category Carousels (Rotated on return to home, zero duplicates) */}
-        <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-8">
+        <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-5">
           {orderedSections.map((sec) => (
             <HorizontalShelf
               key={sec.id}
