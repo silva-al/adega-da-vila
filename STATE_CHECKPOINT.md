@@ -1,9 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:22 (-03:00)  
+**Última atualização:** 2026-11-13 18:40 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Botão Excluir pedido em Meus Pedidos (`src/routes/index.tsx`)**:
+  - Adicionado o botão **Excluir pedido** (`deleteOrder(o.id)`) para pedidos com status `CANCELADO` ou `ENTREGUE` na tela **Meus Pedidos**, permitindo limpar o histórico localmente e no Supabase.
 - **Arquitetura pronta para estorno automático PIX / Cartão ao cancelar (`src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`)**:
   - Criado `src/lib/payments.ts` com `PaymentMetadata`, `PaymentGatewayAdapter`, `registerPaymentGatewayAdapter()`, `prepareCancellationPaymentState()`, `requestAutomaticRefund()` e `createMercadoPagoProxyAdapter()` (pronto para conectar Mercado Pago/Mercado Livre ou outro gateway).
   - Atualizado `Pedido` e `cancelOrderDelivery()` em `src/lib/store.ts` para registrar automaticamente o tipo de devolução (`PIX_DEVOLUCAO_BANCO` para PIX, `ESTORNO_CARTAO` para Cartão) e disparar `requestAutomaticRefund()`.

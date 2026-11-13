@@ -40,6 +40,7 @@ import {
   brl,
   cancelOrderDelivery,
   createNewOrder,
+  deleteOrder,
   getMyOrderIds,
   rememberMyOrderId,
   updateOrderClienteCoords,
@@ -2982,6 +2983,19 @@ function Index() {
                                 : "💳 Estorno automático no cartão de crédito solicitado."}
                         </div>
                       )}
+                    {(o.status === "CANCELADO" || o.status === "ENTREGUE") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deleteOrder(o.id);
+                          setMyOrderIds((prev) => prev.filter((id) => id !== o.id));
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-muted/40 py-2 text-xs font-bold text-muted-foreground transition hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Excluir pedido</span>
+                      </button>
+                    )}
                     {o.status !== "ENTREGUE" && o.status !== "CANCELADO" && (
                       <div className="pt-1">
                         {confirmCancelOrderId === o.id ? (
