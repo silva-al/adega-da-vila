@@ -12,7 +12,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   acceptOrderForDelivery,
   brl,
@@ -38,7 +38,11 @@ export const Route = createFileRoute("/motoboy")({
   component: MotoboyPage,
 });
 
-const ADEGA_ORIGIN = { lat: -22.8742, lng: -47.2138 };
+const ADEGA_ORIGIN = {
+  lat: -22.8742,
+  lng: -47.2138,
+  address: "Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP",
+};
 
 function stripComplementForMaps(address: string): string {
   return address
@@ -59,7 +63,7 @@ function getMapsDestination(order: Pedido): string {
 
 function buildMapsDirectionsUrl(order: Pedido): string {
   const destination = getMapsDestination(order);
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 
 function buildMultiStopMapsUrl(stops: Pedido[]): string {
@@ -74,7 +78,7 @@ function buildMultiStopMapsUrl(stops: Pedido[]): string {
     .slice(0, -1)
     .map((s) => encodeURIComponent(getMapsDestination(s)))
     .join("|");
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -122,29 +126,6 @@ function MotoboyPage() {
   const [tab, setTab] = useState<"novos" | "em_rota" | "entregues">("novos");
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
-  const [driverGps, setDriverGps] = useState<{ lat: number; lng: number; live: boolean }>({
-    lat: driver.lat,
-    lng: driver.lng,
-    live: false,
-  });
-
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) return;
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        setDriverGps({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          live: true,
-        });
-      },
-      () => {
-        // Mantém coordenadas base caso o GPS não esteja autorizado
-      },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 },
-    );
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
 
   const { novos, emRota, entregues } = useMemo(() => {
     const n: Pedido[] = [];
@@ -318,20 +299,14 @@ function MotoboyPage() {
                   Ordenado da entrega mais próxima da adega até a mais longe. Ao concluir uma, a próxima rota já abre.
                 </p>
               </div>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                  driverGps.live
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {driverGps.live ? "GPS Ao Vivo" : "GPS Adega"}
+              <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                Base: Adega da Vila
               </span>
             </div>
             {/* Visão geral numerada de todas as entregas da rota */}
             <div className="mt-3 space-y-1.5 rounded-xl border border-emerald-500/25 bg-background/70 p-2.5">
               <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
-                Ordem das entregas
+                Ordem das entregas (saída da Adega)
               </p>
               {emRota.map((stop, stopIdx) => {
                 const adegaMeters = Math.round(
@@ -345,8 +320,10 @@ function MotoboyPage() {
                 return (
                   <div
                     key={`overview-${stop.id}`}
-                    className={`flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 ${
-                      stopIdx === 0 ? "bg-emerald-500/15" : "bg-background/50"
+                    className={`flex items-start justify-between gap-2 rounded-lg border px-2 py-1.5 ${
+                      stopIdx === 0
+                        ? "border-emerald-500/40 bg-emerald-500/15"
+                        : "border-red-500/40 bg-red-500/15"
                     }`}
                   >
                     <div className="flex min-w-0 items-start gap-2">
@@ -354,7 +331,7 @@ function MotoboyPage() {
                         className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
                           stopIdx === 0
                             ? "bg-emerald-500 text-black"
-                            : "bg-muted text-foreground"
+                            : "bg-red-500 text-white"
                         }`}
                       >
                         Entrega {stopIdx + 1}
@@ -431,8 +408,8 @@ function MotoboyPage() {
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
             const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
-            const gpsMeters = Math.round(
-              haversineMeters(driverGps.lat, driverGps.lng, order.cliente.lat, order.cliente.lng),
+            const adegaMeters = Math.round(
+              haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, order.cliente.lat, order.cliente.lng),
             );
 
             return (
@@ -444,7 +421,7 @@ function MotoboyPage() {
                     : isActive && index === 0
                       ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
                       : isActive
-                        ? "border-amber-500/40"
+                        ? "border-red-500/50 ring-1 ring-red-500/15"
                         : "border-border/60 opacity-90"
                 }`}
               >
@@ -458,7 +435,7 @@ function MotoboyPage() {
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
                             index === 0
                               ? "bg-emerald-500 text-black"
-                              : "bg-muted text-muted-foreground"
+                              : "bg-red-500 text-white"
                           }`}
                         >
                           {index === 0 ? "Entrega 1 • Próxima" : `Entrega ${index + 1}`}
@@ -511,10 +488,10 @@ function MotoboyPage() {
                         {order.cliente.endereco}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        GPS até você:{" "}
-                        {gpsMeters >= 1000
-                          ? `${(gpsMeters / 1000).toFixed(1)} km`
-                          : `${gpsMeters} m`}{" "}
+                        Distância da Adega:{" "}
+                        {adegaMeters >= 1000
+                          ? `${(adegaMeters / 1000).toFixed(1)} km`
+                          : `${adegaMeters} m`}{" "}
                         • Frete {brl(order.frete)}
                       </p>
                     </div>
