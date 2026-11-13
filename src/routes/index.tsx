@@ -25,8 +25,6 @@ import {
   Bell,
   Bike,
   Navigation,
-  ChevronUp,
-  ChevronDown,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LiveDeliveryMap from "@/components/LiveDeliveryMap";
@@ -51,7 +49,6 @@ import {
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
-  getMapsDestination,
   haversineMeters,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
@@ -606,8 +603,7 @@ function Index() {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission>("default");
   const [myOrderIds, setMyOrderIds] = useState<string[]>([]);
   const [pinnedOrderId, setPinnedOrderId] = useState<string | null>(null);
-  const [trackingCardCollapsed, setTrackingCardCollapsed] = useState(false);
-  const [showMotoboyMap, setShowMotoboyMap] = useState(false);
+  const [trackingSheetOpen, setTrackingSheetOpen] = useState(false);
   const [nowTickMs, setNowTickMs] = useState(() => Date.now());
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
   const didInitProximityRef = useRef(false);
@@ -1295,7 +1291,6 @@ function Index() {
     rememberMyOrderId(newOrder.id);
     setMyOrderIds(getMyOrderIds());
     setPinnedOrderId(newOrder.id);
-    setTrackingCardCollapsed(false);
 
     const orderId = newOrder.id;
     // Prioridade máxima: sempre geocodificar a rua e o número digitados
@@ -2403,240 +2398,306 @@ function Index() {
         </div>
       </nav>
 
-      {/* Floating Live Order Tracking Card */}
-      {!cartOpen && !ordersOpen && !addressModalOpen && trackingOrder && (
-        <div
-          className={`fixed right-3 left-3 z-40 mx-auto max-w-md md:left-auto md:right-5 md:w-[395px] ${
-            count > 0 ? "bottom-36 md:bottom-5" : "bottom-20 md:bottom-5"
+      {/* Compact Slim Live Tracking Bar (never covers products) */}
+      {!cartOpen && !ordersOpen && !addressModalOpen && !confirmedOrder && !trackingSheetOpen && trackingOrder && (
+        <button
+          type="button"
+          onClick={() => setTrackingSheetOpen(true)}
+          className={`fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-card/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-md transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${
+            count > 0 ? "bottom-[136px]" : "bottom-[70px]"
           }`}
         >
-          <div className="rounded-2xl border border-emerald-500/40 bg-card/95 p-3 shadow-2xl backdrop-blur-md">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setTrackingCardCollapsed((v) => !v)}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
-              >
-                <span
-                  className={`inline-flex h-2.5 w-2.5 shrink-0 animate-pulse rounded-full ${
-                    trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
-                      ? "bg-amber-400"
-                      : "bg-emerald-400"
-                  }`}
-                />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
+              <span
+                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
+                  trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
+                    ? "bg-amber-400"
+                    : "bg-emerald-400"
+                }`}
+              />
+              <span
+                className={`relative inline-flex h-2 w-2 rounded-full ${
+                  trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
+                    ? "bg-amber-400"
+                    : "bg-emerald-400"
+                }`}
+              />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-xs font-black text-foreground">
+                  {trackingOrder.status === "PROXIMO_500M"
+                    ? "🛵 Motoboy chegando perto!"
+                    : trackingOrder.status === "EM_ROTA"
+                      ? "🛵 Motoboy em rota"
+                      : trackingOrder.status === "PREPARANDO"
+                        ? "🍺 Separando seu pedido"
+                        : "⏳ Pedido recebido"}
+                </span>
+                <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                  {trackingOrder.codigo || `#${trackingOrder.id.slice(-4).toUpperCase()}`}
+                </span>
+              </div>
+              <p className="truncate text-[11px] font-semibold text-emerald-300">
+                {trackingStopIdx >= 0
+                  ? `Entrega ${trackingStopIdx + 1} de ${activeRouteOrders.length}${
+                      trackingDriverLive
+                        ? ` • ~${trackingDriverLive.etaMin} min (${
+                            trackingDriverLive.distMeters < 1000
+                              ? `${Math.round(trackingDriverLive.distMeters)} m`
+                              : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km`
+                          })`
+                        : ""
+                    }`
+                  : "Toque para acompanhar seu pedido"}
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-black shadow">
+            <Navigation className="h-3 w-3" />
+            <span>Ver mapa</span>
+          </span>
+        </button>
+      )}
+
+      {/* Full Uber-Style Live Delivery Sheet */}
+      {trackingSheetOpen && trackingOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setTrackingSheetOpen(false)}
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-emerald-500/35 bg-card shadow-2xl sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drag Handle + Header */}
+            <div className="px-4 pt-3 pb-2.5">
+              <div className="mx-auto mb-2.5 h-1 w-12 rounded-full bg-muted sm:hidden" />
+              <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-black tracking-tight text-foreground">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black tracking-tight text-foreground">
                       {trackingOrder.status === "PROXIMO_500M"
                         ? "Motoboy chegando perto!"
                         : trackingOrder.status === "EM_ROTA"
-                          ? "Pedido em andamento"
+                          ? "Seu pedido está a caminho"
                           : trackingOrder.status === "PREPARANDO"
-                            ? "Em preparo na Adega"
+                            ? "Separando suas geladas"
                             : "Pedido recebido na Adega"}
                     </span>
-                    <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                    <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
                       {trackingOrder.codigo || `#${trackingOrder.id.slice(-5).toUpperCase()}`}
                     </span>
                   </div>
-                  <p className="truncate text-[11px] font-semibold text-emerald-300">
-                    {trackingStopIdx >= 0
-                      ? `Sua entrega é a Entrega ${trackingStopIdx + 1} de ${activeRouteOrders.length}`
-                      : "Aguardando saída do motoboy"}
-                  </p>
                 </div>
-              </button>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {activeOrders.length > 1 && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {activeOrders.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrackingSheetOpen(false);
+                        setOrdersOpen(true);
+                      }}
+                      className="rounded-xl border bg-background px-2.5 py-1 text-[10px] font-bold text-muted-foreground hover:text-foreground"
+                    >
+                      {activeOrders.length} pedidos
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setOrdersOpen(true)}
-                    className="rounded-lg border bg-background px-2 py-1 text-[10px] font-bold text-muted-foreground hover:text-foreground"
+                    onClick={() => setTrackingSheetOpen(false)}
+                    aria-label="Fechar acompanhamento"
+                    className="grid h-8 w-8 place-items-center rounded-full border bg-background text-muted-foreground hover:text-foreground"
                   >
-                    {activeOrders.length} pedidos
+                    <X className="h-4 w-4" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setTrackingCardCollapsed((v) => !v)}
-                  aria-label={trackingCardCollapsed ? "Expandir rastreio" : "Recolher rastreio"}
-                  className="grid h-7 w-7 place-items-center rounded-lg border bg-background text-muted-foreground hover:text-foreground"
-                >
-                  {trackingCardCollapsed ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
-                </button>
+                </div>
               </div>
             </div>
 
-            {/* Body */}
-            {!trackingCardCollapsed && (
-              <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5 text-xs">
-                {/* Route queue position & visual stops */}
-                {trackingStopIdx >= 0 ? (
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-extrabold text-emerald-300">
-                        Sua entrega é a Entrega {trackingStopIdx + 1}
-                        {activeRouteOrders.length > 1
-                          ? ` de ${activeRouteOrders.length}`
-                          : ""}
-                      </span>
-                      <span className="text-[11px] font-semibold text-emerald-200/90">
-                        {trackingStopIdx === 0
-                          ? "Próximo destino!"
-                          : `${trackingStopIdx} na frente`}
-                      </span>
-                    </div>
-                    {activeRouteOrders.length > 1 && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] font-bold">
-                        <span className="rounded-md bg-background/70 px-1.5 py-0.5 text-muted-foreground">
-                          Adega
-                        </span>
-                        {activeRouteOrders.slice(0, 6).map((ro, idx) => {
-                          const isMe = ro.id === trackingOrder.id;
-                          return (
-                            <span key={ro.id} className="flex items-center gap-1">
-                              <span className="text-muted-foreground">→</span>
-                              <span
-                                className={`rounded-md px-1.5 py-0.5 ${
-                                  isMe
-                                    ? "bg-emerald-500 font-black text-black"
-                                    : idx < trackingStopIdx
-                                      ? "bg-amber-500/20 text-amber-200"
-                                      : "bg-background/70 text-muted-foreground"
-                                }`}
-                              >
-                                {idx + 1}
-                                {isMe ? " (Você)" : ""}
-                              </span>
-                            </span>
-                          );
-                        })}
-                        {activeRouteOrders.length > 6 && (
-                          <span className="text-muted-foreground">
-                            +{activeRouteOrders.length - 6}
-                          </span>
-                        )}
-                      </div>
-                    )}
+            {/* Large Uber-style Map Area */}
+            <div className="px-3">
+              {trackingDriverLive ? (
+                <LiveDeliveryMap
+                  driverLat={trackingDriverLive.lat}
+                  driverLng={trackingDriverLive.lng}
+                  destLat={trackingOrder.cliente.lat}
+                  destLng={trackingOrder.cliente.lng}
+                  driverName={trackingOrder.entregador?.nome || "Motoboy"}
+                  destAddress={trackingOrder.cliente.endereco}
+                  heightClassName="h-[42vh] min-h-[250px] max-h-[380px]"
+                />
+              ) : (
+                <div className="flex h-48 flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-emerald-500/30 bg-background/70 px-6 text-center">
+                  <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-400">
+                    <Bike className="h-7 w-7 animate-pulse" />
                   </div>
-                ) : (
-                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
-                    Assim que o motoboy aceitar sua corrida na Adega, mostraremos o número da sua entrega aqui.
-                  </div>
-                )}
+                  <p className="text-xs font-extrabold text-foreground">
+                    {trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
+                      ? "Conectando ao GPS do motoboy..."
+                      : "O mapa ao vivo abrirá assim que o motoboy iniciar a corrida"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Você verá o traçado verde pelas ruas e a moto se movendo em tempo real.
+                  </p>
+                </div>
+              )}
+            </div>
 
-                {/* Live Driver GPS tracking */}
-                {trackingDriverLive ? (
-                  <div className="space-y-2 rounded-xl border bg-background/80 p-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-bold text-foreground">
-                        <Bike className="h-4 w-4 text-emerald-400" />
-                        <span>
-                          {trackingOrder.entregador?.nome
-                            ? `${trackingOrder.entregador.nome} em rota`
-                            : "Motoboy ao vivo"}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-semibold text-emerald-400">
-                        {trackingDriverLive.secsAgo <= 5
-                          ? "GPS agora"
-                          : trackingDriverLive.secsAgo < 60
-                            ? `há ${trackingDriverLive.secsAgo}s`
-                            : `há ${Math.floor(trackingDriverLive.secsAgo / 60)}min`}
-                      </span>
+            {/* Clean Info Panel (Bottom Half) */}
+            <div className="space-y-3 overflow-y-auto p-4 text-xs">
+              {/* 4-step Uber/iFood Progress Strip */}
+              {(() => {
+                const step =
+                  trackingOrder.status === "PROXIMO_500M"
+                    ? 4
+                    : trackingOrder.status === "EM_ROTA"
+                      ? 3
+                      : trackingOrder.status === "PREPARANDO"
+                        ? 2
+                        : 1;
+                const labels = ["Recebido", "Separando", "Em rota", "Chegando"];
+                return (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {labels.map((_, idx) => (
+                        <div
+                          key={idx}
+                          className={`h-1.5 rounded-full transition-colors ${
+                            idx + 1 <= step ? "bg-emerald-400" : "bg-secondary"
+                          }`}
+                        />
+                      ))}
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-muted-foreground">
-                        Distância:{" "}
-                        <strong className="text-foreground">
-                          {trackingDriverLive.distMeters < 1000
-                            ? `${Math.round(trackingDriverLive.distMeters)} m`
-                            : `${(trackingDriverLive.distMeters / 1000)
-                                .toFixed(1)
-                                .replace(".", ",")} km`}
-                        </strong>{" "}
-                        • ~{trackingDriverLive.etaMin} min
-                      </span>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowMotoboyMap((v) => !v)}
-                          className="inline-flex items-center gap-1 rounded-lg border bg-card px-2 py-1 text-[10px] font-bold text-foreground hover:border-primary"
+                    <div className="grid grid-cols-4 text-center text-[10px] font-bold">
+                      {labels.map((label, idx) => (
+                        <span
+                          key={label}
+                          className={
+                            idx + 1 <= step ? "text-emerald-300" : "text-muted-foreground/70"
+                          }
                         >
-                          <Navigation className="h-3 w-3 text-emerald-400" />
-                          <span>{showMotoboyMap ? "Ocultar mapa" : "Ver no mapa"}</span>
-                        </button>
-                        <a
-                          href={`https://www.google.com/maps/dir/?api=1&origin=${trackingDriverLive.lat},${trackingDriverLive.lng}&destination=${encodeURIComponent(getMapsDestination(trackingOrder)).replace(/%2C/gi, ",")}&travelmode=driving`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2 py-1 text-[10px] font-black text-black hover:brightness-110"
-                        >
-                          <span>Maps</span>
-                        </a>
-                      </div>
+                          {label}
+                        </span>
+                      ))}
                     </div>
-
-                    {showMotoboyMap && (
-                      <LiveDeliveryMap
-                        driverLat={trackingDriverLive.lat}
-                        driverLng={trackingDriverLive.lng}
-                        destLat={trackingOrder.cliente.lat}
-                        destLng={trackingOrder.cliente.lng}
-                        driverName={trackingOrder.entregador?.nome || "Motoboy"}
-                        destAddress={trackingOrder.cliente.endereco}
-                      />
-                    )}
                   </div>
-                ) : (
-                  (trackingOrder.status === "EM_ROTA" ||
-                    trackingOrder.status === "PROXIMO_500M") && (
-                    <div className="flex items-center gap-2 rounded-xl border bg-background/70 px-2.5 py-2 text-[11px] text-muted-foreground">
-                      <Bike className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                      <span>Aguardando sinal de GPS em tempo real do motoboy...</span>
-                    </div>
-                  )
-                )}
+                );
+              })()}
 
-                {/* Saved pin / address summary */}
-                <p className="truncate text-[11px] text-muted-foreground">
-                  📍 {trackingOrder.cliente.endereco}
-                  {trackingOrder.cliente.localizacaoPrecisa &&
-                  typeof trackingOrder.cliente.accuracyMetros === "number"
-                    ? ` (GPS apoio ±${Math.round(trackingOrder.cliente.accuracyMetros)}m)`
-                    : ""}
-                </p>
+              {/* Hero ETA + Single Queue Block */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3">
+                <div>
+                  <p className="text-[10px] font-bold tracking-wider text-emerald-300/80 uppercase">
+                    {trackingDriverLive ? "Chegada estimada" : "Status da fila"}
+                  </p>
+                  <p className="text-lg font-black text-foreground">
+                    {trackingDriverLive
+                      ? `~${trackingDriverLive.etaMin} min`
+                      : trackingStopIdx >= 0
+                        ? `Entrega ${trackingStopIdx + 1}`
+                        : "Na fila da Adega"}
+                  </p>
+                  {trackingDriverLive && (
+                    <p className="text-[11px] font-semibold text-muted-foreground">
+                      {trackingDriverLive.distMeters < 1000
+                        ? `${Math.round(trackingDriverLive.distMeters)} m de distância`
+                        : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km de distância`}
+                    </p>
+                  )}
+                </div>
 
-                {/* Explicit notification prompt CTA */}
-                {notifSupported && notifPermission !== "granted" && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
-                    <span className="font-semibold text-amber-200">
-                      {notifPermission === "denied"
-                        ? "Notificação bloqueada — libere no cadeado da URL para ser avisado."
-                        : "Ative os avisos para saber quando o motoboy sair e chegar!"}
+                {trackingStopIdx >= 0 && (
+                  <div className="text-right">
+                    <span className="inline-block rounded-xl bg-emerald-500 px-2.5 py-1 text-xs font-black text-black">
+                      Entrega {trackingStopIdx + 1} de {activeRouteOrders.length}
                     </span>
-                    {notifPermission !== "denied" && (
-                      <button
-                        type="button"
-                        onClick={() => void requestBrowserNotifications()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-black text-black hover:brightness-110"
-                      >
-                        <Bell className="h-3 w-3" />
-                        <span>Ativar</span>
-                      </button>
-                    )}
+                    <p className="mt-1 text-[10px] font-bold text-emerald-200">
+                      {trackingStopIdx === 0
+                        ? "Você é o próximo destino!"
+                        : `${trackingStopIdx} na sua frente`}
+                    </p>
                   </div>
                 )}
               </div>
-            )}
+
+              {trackingStopIdx >= 0 && activeRouteOrders.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                  <span className="rounded-md bg-background px-1.5 py-0.5 text-muted-foreground">
+                    Adega
+                  </span>
+                  {activeRouteOrders.slice(0, 6).map((ro, idx) => {
+                    const isMe = ro.id === trackingOrder.id;
+                    return (
+                      <span key={ro.id} className="flex items-center gap-1">
+                        <span className="text-muted-foreground">→</span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 ${
+                            isMe
+                              ? "bg-emerald-500 font-black text-black"
+                              : idx < trackingStopIdx
+                                ? "bg-amber-500/20 text-amber-200"
+                                : "bg-background text-muted-foreground"
+                          }`}
+                        >
+                          {idx + 1}
+                          {isMe ? " (Você)" : ""}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Driver + Destination compact strip */}
+              <div className="space-y-2 rounded-2xl border bg-background/70 p-3">
+                {trackingOrder.entregador?.nome && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-bold text-foreground">
+                      <Bike className="h-4 w-4 text-emerald-400" />
+                      <span>{trackingOrder.entregador.nome}</span>
+                    </span>
+                    {trackingDriverLive && (
+                      <span className="text-[10px] font-bold text-emerald-400">
+                        {trackingDriverLive.secsAgo <= 5
+                          ? "GPS ao vivo"
+                          : trackingDriverLive.secsAgo < 60
+                            ? `Atualizado há ${trackingDriverLive.secsAgo}s`
+                            : `Atualizado há ${Math.floor(trackingDriverLive.secsAgo / 60)}min`}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>{trackingOrder.cliente.endereco}</span>
+                </p>
+              </div>
+
+              {/* Notification prompt only if not yet enabled */}
+              {notifSupported && notifPermission !== "granted" && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px]">
+                  <span className="font-semibold text-amber-200">
+                    {notifPermission === "denied"
+                      ? "Notificação bloqueada — libere no cadeado da URL para ser avisado."
+                      : "Ative os avisos para saber quando o motoboy estiver chegando!"}
+                  </span>
+                  {notifPermission !== "denied" && (
+                    <button
+                      type="button"
+                      onClick={() => void requestBrowserNotifications()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-black text-black hover:brightness-110"
+                    >
+                      <Bell className="h-3 w-3" />
+                      <span>Ativar</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -2752,12 +2813,12 @@ function Index() {
                               type="button"
                               onClick={() => {
                                 setPinnedOrderId(o.id);
-                                setTrackingCardCollapsed(false);
+                                setTrackingSheetOpen(true);
                                 setOrdersOpen(false);
                               }}
                               className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-black hover:brightness-110"
                             >
-                              Acompanhar na tela
+                              Acompanhar no mapa
                             </button>
                           </div>
                         );
@@ -3442,15 +3503,25 @@ function Index() {
       )}
 
       {/* Floating WhatsApp Help Button */}
-      <a
-        href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
-        target="_blank"
-        rel="noreferrer"
-        title="Falar com a Adega no WhatsApp"
-        className="fixed bottom-24 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6"
-      >
-        <MessageCircle className="h-6 w-6 fill-white" />
-      </a>
+      {!trackingSheetOpen && (
+        <a
+          href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
+          target="_blank"
+          rel="noreferrer"
+          title="Falar com a Adega no WhatsApp"
+          className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6 ${
+            trackingOrder
+              ? count > 0
+                ? "bottom-[198px]"
+                : "bottom-[132px]"
+              : count > 0
+                ? "bottom-36"
+                : "bottom-20"
+          }`}
+        >
+          <MessageCircle className="h-6 w-6 fill-white" />
+        </a>
+      )}
 
       {/* Order Confirmed Screen / Modal */}
       {confirmedOrder && (
@@ -3507,7 +3578,7 @@ function Index() {
                 type="button"
                 onClick={() => {
                   setPinnedOrderId(confirmedOrder.id);
-                  setTrackingCardCollapsed(false);
+                  setTrackingSheetOpen(true);
                   setConfirmedOrder(null);
                 }}
                 className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95"

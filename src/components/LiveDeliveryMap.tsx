@@ -107,6 +107,7 @@ export default function LiveDeliveryMap({
       destMarkerRef.current = destMarker;
       hasFittedRef.current = false;
       lastRoutedRef.current = null;
+      window.setTimeout(() => map.invalidateSize(), 150);
     }
 
     return () => {

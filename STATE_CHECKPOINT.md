@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 16:00 (-03:00)  
+**Última atualização:** 2026-11-13 16:05 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Rastreamento reformulado: barra fina no rodapé + tela cheia estilo Uber (`src/routes/index.tsx`, `src/components/LiveDeliveryMap.tsx`)**:
+  - Substituído o card flutuante grande (que cobria os produtos e repetia o texto da entrega) por uma barra fina discreta no rodapé (`Ver mapa`) sem obstruir a vitrine e sem conflitar com o botão flutuante do WhatsApp.
+  - Ao tocar na barra (ou em *Acompanhar Entrega ao Vivo* / *Acompanhar no mapa*), abre um painel amplo estilo Uber (`trackingSheetOpen`) com mapa noturno grande (`42vh`), barra de progresso em 4 etapas (*Recebido → Separando → Em rota → Chegando*), ETA + fila sem repetição (`Entrega X de Y`), nome/GPS do motoboy e endereço.
+  - Adicionado `map.invalidateSize()` ao abrir o componente no modal para evitar tiles deslocados.
 - **Mapa estilo Uber com fundo noturno real sem `API KEY REQUIRED` (`src/components/LiveDeliveryMap.tsx`)**:
   - Substituídos os tiles da CartoDB (que exibiam marca d'água `API KEY REQUIRED`) por OpenStreetMap com fallback automático para Esri World Street Map e filtro CSS noturno para combinar com o tema da loja sem afetar os pinos (`🛵`, `🏠`) e o traçado em verde brilhante.
   - Adicionado limite mínimo de deslocamento (25m) para evitar reconsultas desnecessárias ao OSRM.
