@@ -1,17 +1,21 @@
-# State Checkpoint — Adega da Vila
+# STATE CHECKPOINT — Adega da Vila
 
-- **Data/Hora**: 2026-11-13 00:12 (-03:00)
-- **Branch**: `main`
-- **Último Commit Base**: `dd9628b`
+**Última atualização:** 2026-11-13 00:16 (-03:00)  
+**Branch:** `main` (`origin`)  
 
-## Últimas Alterações Entregues
-1. **90 Fotos Reais em Alta Resolução (400×400) para Todos os Produtos**:
-   - Substituídos todos os desenhos `.svg` de `public/products/` por **90 fotos reais de estúdio em 400×400 (`.jpg`)** em fundo branco, incluindo cervejas, packs, destilados, vinhos, energéticos, refris, drinks prontos, salgadinhos, chocolates, água, gelo e carvão.
-   - Atualizados os caminhos em `src/lib/store.ts` e padronizado o fundo branco (`bg-white object-contain`) em `src/routes/index.tsx` para cards, categorias e modal do produto.
+## Últimas funcionalidades e correções entregues
+- Remoção apenas do fundo preto sólido (preenchimento para branco puro `#FFFFFF` preservando os pixels e a qualidade original dos produtos) nas fotos de packs:
+  - `public/products/pack-brahma-12.jpg`
+  - `public/products/pack-brahma-18.jpg`
+  - `public/products/pack-original-12.jpg`
+- Substituição das ilustrações SVG de produtos por fotos reais 400×400 `.jpg` em `public/products/`.
+- Grade de categorias visuais em 2 linhas com rolagem horizontal, seletor de Grandes Marcas, prateleiras horizontais sem repetição com rotação ao retornar à página inicial e recomendações por nicho no checkout.
 
-## Arquivos Alterados
-- `public/products/*.jpg` (90 fotos reais em 400×400)
-- `public/products/*.svg` (removidos)
-- `src/lib/store.ts` (modificado)
-- `src/routes/index.tsx` (modificado)
-- `STATE_CHECKPOINT.md` (atualizado)
+## Arquivos alterados nesta etapa
+- `public/products/pack-brahma-12.jpg`
+- `public/products/pack-brahma-18.jpg`
+- `public/products/pack-original-12.jpg`
+- `STATE_CHECKPOINT.md`
+
+## Próximos passos / pendências
+- Nenhuma pendência aberta para esta solicitação.
