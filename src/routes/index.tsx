@@ -677,6 +677,8 @@ function Index() {
 
     const scored = PRODUCTS.filter((p) => !cartIds.has(p.id)).map((p) => {
       let score = 0;
+      if (p.id === 12) score += 102; // Carvão Vegetal sempre entre os 2 primeiros
+      if (p.id === 11) score += 101; // Saco de Gelo sempre entre os 2 primeiros
       if (pastOrderedIds.has(p.id)) score += 4;
       if (preferredBrands.has(p.brand)) score += 3;
       if (preferredCats.has(p.cat)) score += 2;
