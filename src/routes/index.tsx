@@ -18,6 +18,8 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
@@ -291,6 +293,18 @@ function Index() {
 
   const [selectedZoneId, setSelectedZoneId] = useState(DEFAULT_DELIVERY_ZONE.id);
   const [customAddress, setCustomAddress] = useState(DEFAULT_DELIVERY_ZONE.label);
+  const [addressModalOpen, setAddressModalOpen] = useState(false);
+
+  // CEP & structured address state (starts from CEP)
+  const [cep, setCep] = useState("");
+  const [cepLoading, setCepLoading] = useState(false);
+  const [cepError, setCepError] = useState<string | null>(null);
+  const [street, setStreet] = useState("");
+  const [addressNumber, setAddressNumber] = useState("");
+  const [complement, setComplement] = useState("");
+  const [neighborhood, setNeighborhood] = useState("");
+  const [cityUf, setCityUf] = useState("");
+  const numberInputRef = useRef<HTMLInputElement>(null);
 
   const [cart, setCart] = useState<Record<number, number>>({ 1: 2, 11: 1 });
   const [cartOpen, setCartOpen] = useState(false);
@@ -431,6 +445,91 @@ function Index() {
       return n;
     });
 
+  const removeFromCart = (id: number) =>
+    setCart((c) => {
+      const n = { ...c };
+      delete n[id];
+      return n;
+    });
+
+  const clearCart = () => setCart({});
+
+  const formatCep = (value: string) => {
+    const digits = value.replace(/\D/g, "").slice(0, 8);
+    if (digits.length > 5) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+    return digits;
+  };
+
+  const syncCustomAddress = (
+    nextStreet: string,
+    nextNumber: string,
+    nextComplement: string,
+    nextNeighborhood: string,
+    nextCityUf: string,
+    nextCep: string,
+  ) => {
+    const main = [nextStreet.trim(), nextNumber.trim()].filter(Boolean).join(", ");
+    const comp = nextComplement.trim() ? ` (${nextComplement.trim()})` : "";
+    const area = [nextNeighborhood.trim(), nextCityUf.trim()].filter(Boolean).join(" - ");
+    const cepPart = nextCep.replace(/\D/g, "").length === 8 ? `CEP ${nextCep}` : "";
+    const full = [main ? `${main}${comp}` : "", area, cepPart].filter(Boolean).join(" • ");
+    if (full) setCustomAddress(full);
+  };
+
+  const lookupCep = async (rawCep: string) => {
+    const digits = rawCep.replace(/\D/g, "");
+    if (digits.length !== 8) {
+      setCepError("Digite os 8 dígitos do CEP.");
+      return;
+    }
+    setCepLoading(true);
+    setCepError(null);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+      if (!res.ok) throw new Error("Falha ao consultar CEP");
+      const data: {
+        erro?: boolean;
+        logradouro?: string;
+        bairro?: string;
+        localidade?: string;
+        uf?: string;
+      } = await res.json();
+      if (data.erro) {
+        setCepError("CEP não encontrado. Verifique e tente novamente.");
+        return;
+      }
+      const nextStreet = data.logradouro ?? "";
+      const nextNeighborhood = data.bairro ?? "";
+      const nextCityUf = data.localidade && data.uf ? `${data.localidade}/${data.uf}` : "";
+      const formatted = formatCep(digits);
+      setStreet(nextStreet);
+      setNeighborhood(nextNeighborhood);
+      setCityUf(nextCityUf);
+      syncCustomAddress(
+        nextStreet,
+        addressNumber,
+        complement,
+        nextNeighborhood,
+        nextCityUf,
+        formatted,
+      );
+      setTimeout(() => numberInputRef.current?.focus(), 50);
+    } catch {
+      setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
+    } finally {
+      setCepLoading(false);
+    }
+  };
+
+  const handleCepChange = (value: string) => {
+    const formatted = formatCep(value);
+    setCep(formatted);
+    setCepError(null);
+    if (formatted.replace(/\D/g, "").length === 8) {
+      void lookupCep(formatted);
+    }
+  };
+
   const handleFinalizeOrder = () => {
     if (items.length === 0) return;
 
@@ -500,26 +599,21 @@ function Index() {
                 </button>
               </div>
 
-              {/* Desktop Address Selector */}
-              <div className="hidden min-w-0 flex-1 items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 md:flex md:max-w-sm">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <select
-                  value={selectedZoneId}
-                  onChange={(e) => {
-                    const zone =
-                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ?? DEFAULT_DELIVERY_ZONE;
-                    setSelectedZoneId(zone.id);
-                    setCustomAddress(zone.label);
-                  }}
-                  className="w-full truncate bg-transparent text-xs font-semibold text-foreground outline-none"
-                >
-                  {DELIVERY_ZONES.map((z) => (
-                    <option key={z.id} value={z.id} className="bg-card text-foreground">
-                      {z.label} ({brl(z.frete)})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Desktop Address Selector (CEP) */}
+              <button
+                type="button"
+                onClick={() => setAddressModalOpen(true)}
+                className="hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full border bg-card px-3.5 py-1.5 text-left transition hover:border-primary md:flex md:max-w-sm"
+                title="Informar CEP e localização exata"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span className="truncate text-xs font-semibold text-foreground">
+                    {customAddress || selectedZone.label}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[10px] font-bold text-primary">CEP</span>
+              </button>
             </div>
 
             {/* Right Actions */}
@@ -546,30 +640,21 @@ function Index() {
 
           {/* Mobile Address Bar + Search Bar */}
           <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-1.5 text-xs md:hidden">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAddressModalOpen(true)}
+              className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-1.5 text-left text-xs transition hover:border-primary md:hidden"
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <select
-                  value={selectedZoneId}
-                  onChange={(e) => {
-                    const zone =
-                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ?? DEFAULT_DELIVERY_ZONE;
-                    setSelectedZoneId(zone.id);
-                    setCustomAddress(zone.label);
-                  }}
-                  className="w-full truncate bg-transparent font-semibold text-foreground outline-none"
-                >
-                  {DELIVERY_ZONES.map((z) => (
-                    <option key={z.id} value={z.id} className="bg-card text-foreground">
-                      {z.label} ({brl(z.frete)})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <span className="truncate font-semibold text-foreground">
+                  {customAddress || selectedZone.label}
+                </span>
+              </span>
               <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                 ⚡ {selectedZone.tempoMin}
               </span>
-            </div>
+            </button>
 
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -742,15 +827,6 @@ function Index() {
                   <h2 className="mb-3 text-2xl font-extrabold sm:text-3xl">
                     {activeBrandObj.name}
                   </h2>
-                  {activeBrandObj.banner && (
-                    <div className="mb-5 max-w-2xl overflow-hidden rounded-2xl border bg-card shadow-sm">
-                      <img
-                        src={activeBrandObj.banner}
-                        alt={`Banner ${activeBrandObj.name}`}
-                        className="h-auto w-full object-cover"
-                      />
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -1092,21 +1168,33 @@ function Index() {
           >
             <div className="mx-auto mb-3 h-1.5 w-12 shrink-0 rounded-full bg-muted md:hidden" />
 
-            <div className="mb-4 flex items-center justify-between border-b pb-3.5">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b pb-3.5">
               <div>
                 <h2 className="text-xl font-extrabold sm:text-2xl">Sua Sacola</h2>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
                   Entrega expressa • {selectedZone.tempoMin}
                 </p>
               </div>
-              <button
-                onClick={() => setCartOpen(false)}
-                aria-label="Fechar sacola"
-                className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-                <span className="hidden sm:inline">Fechar</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive transition hover:bg-destructive/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Esvaziar carrinho</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setCartOpen(false)}
+                  aria-label="Fechar sacola"
+                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                  <span className="hidden sm:inline">Fechar</span>
+                </button>
+              </div>
             </div>
 
             {items.length === 0 ? (
@@ -1145,6 +1233,15 @@ function Index() {
                         className="h-7 w-7 rounded-full bg-primary font-bold text-primary-foreground"
                       >
                         +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(i.id)}
+                        aria-label={`Excluir ${i.name} do carrinho`}
+                        title="Excluir produto"
+                        className="ml-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/15 hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </li>
                   ))}
@@ -1210,12 +1307,124 @@ function Index() {
                       className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
                     />
                   </div>
-                  <input
-                    value={customAddress}
-                    onChange={(e) => setCustomAddress(e.target.value)}
-                    placeholder="Endereço completo de entrega"
-                    className="w-full rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
-                  />
+
+                  {/* CEP-first exact location */}
+                  <div className="space-y-2 rounded-xl border bg-background/60 p-3">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          value={cep}
+                          onChange={(e) => handleCepChange(e.target.value)}
+                          placeholder="CEP (ex: 01310-100)"
+                          inputMode="numeric"
+                          maxLength={9}
+                          className="w-full rounded-xl border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary"
+                        />
+                        {cepLoading && (
+                          <Loader2 className="absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void lookupCep(cep)}
+                        disabled={cepLoading}
+                        className="shrink-0 rounded-xl bg-primary/15 px-3 py-2 text-xs font-bold text-primary transition hover:bg-primary/25 disabled:opacity-50"
+                      >
+                        Buscar CEP
+                      </button>
+                    </div>
+                    {cepError && (
+                      <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        value={street}
+                        onChange={(e) => {
+                          setStreet(e.target.value);
+                          syncCustomAddress(
+                            e.target.value,
+                            addressNumber,
+                            complement,
+                            neighborhood,
+                            cityUf,
+                            cep,
+                          );
+                        }}
+                        placeholder="Rua / Avenida"
+                        className="col-span-2 rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                      />
+                      <input
+                        ref={numberInputRef}
+                        value={addressNumber}
+                        onChange={(e) => {
+                          setAddressNumber(e.target.value);
+                          syncCustomAddress(
+                            street,
+                            e.target.value,
+                            complement,
+                            neighborhood,
+                            cityUf,
+                            cep,
+                          );
+                        }}
+                        placeholder="Número"
+                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        value={neighborhood}
+                        onChange={(e) => {
+                          setNeighborhood(e.target.value);
+                          syncCustomAddress(
+                            street,
+                            addressNumber,
+                            complement,
+                            e.target.value,
+                            cityUf,
+                            cep,
+                          );
+                        }}
+                        placeholder="Bairro"
+                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                      />
+                      <input
+                        value={complement}
+                        onChange={(e) => {
+                          setComplement(e.target.value);
+                          syncCustomAddress(
+                            street,
+                            addressNumber,
+                            e.target.value,
+                            neighborhood,
+                            cityUf,
+                            cep,
+                          );
+                        }}
+                        placeholder="Complemento / Apto"
+                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <input
+                      value={cityUf}
+                      onChange={(e) => {
+                        setCityUf(e.target.value);
+                        syncCustomAddress(
+                          street,
+                          addressNumber,
+                          complement,
+                          neighborhood,
+                          e.target.value,
+                          cep,
+                        );
+                      }}
+                      placeholder="Cidade / UF"
+                      className="w-full rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                    />
+                  </div>
                 </div>
 
                 {/* Payment Method Selector */}
@@ -1379,6 +1588,162 @@ function Index() {
               </div>
             )}
           </aside>
+        </div>
+      )}
+
+      {/* ==================== CEP / ADDRESS MODAL ==================== */}
+      {addressModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setAddressModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b pb-3">
+              <div>
+                <h2 className="text-lg font-extrabold">Onde você quer receber?</h2>
+                <p className="text-xs text-muted-foreground">
+                  Comece digitando seu CEP para localizar o endereço exato.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddressModalOpen(false)}
+                aria-label="Fechar endereço"
+                className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    value={cep}
+                    onChange={(e) => handleCepChange(e.target.value)}
+                    placeholder="CEP (ex: 01310-100)"
+                    inputMode="numeric"
+                    maxLength={9}
+                    autoFocus
+                    className="w-full rounded-xl border bg-background px-3 py-2.5 font-mono text-sm outline-none focus:border-primary"
+                  />
+                  {cepLoading && (
+                    <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void lookupCep(cep)}
+                  disabled={cepLoading}
+                  className="shrink-0 rounded-xl bg-primary px-3.5 py-2.5 text-xs font-bold text-primary-foreground transition hover:brightness-110 disabled:opacity-50"
+                >
+                  Buscar CEP
+                </button>
+              </div>
+
+              {cepError && (
+                <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  value={street}
+                  onChange={(e) => {
+                    setStreet(e.target.value);
+                    syncCustomAddress(
+                      e.target.value,
+                      addressNumber,
+                      complement,
+                      neighborhood,
+                      cityUf,
+                      cep,
+                    );
+                  }}
+                  placeholder="Rua / Avenida"
+                  className="col-span-2 rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                />
+                <input
+                  value={addressNumber}
+                  onChange={(e) => {
+                    setAddressNumber(e.target.value);
+                    syncCustomAddress(
+                      street,
+                      e.target.value,
+                      complement,
+                      neighborhood,
+                      cityUf,
+                      cep,
+                    );
+                  }}
+                  placeholder="Número"
+                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={neighborhood}
+                  onChange={(e) => {
+                    setNeighborhood(e.target.value);
+                    syncCustomAddress(
+                      street,
+                      addressNumber,
+                      complement,
+                      e.target.value,
+                      cityUf,
+                      cep,
+                    );
+                  }}
+                  placeholder="Bairro"
+                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                />
+                <input
+                  value={complement}
+                  onChange={(e) => {
+                    setComplement(e.target.value);
+                    syncCustomAddress(
+                      street,
+                      addressNumber,
+                      e.target.value,
+                      neighborhood,
+                      cityUf,
+                      cep,
+                    );
+                  }}
+                  placeholder="Complemento"
+                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                />
+              </div>
+
+              <input
+                value={cityUf}
+                onChange={(e) => {
+                  setCityUf(e.target.value);
+                  syncCustomAddress(
+                    street,
+                    addressNumber,
+                    complement,
+                    neighborhood,
+                    e.target.value,
+                    cep,
+                  );
+                }}
+                placeholder="Cidade / UF"
+                className="w-full rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+              />
+
+              <button
+                type="button"
+                onClick={() => setAddressModalOpen(false)}
+                className="mt-2 w-full rounded-full bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-md transition hover:brightness-110"
+              >
+                Confirmar Localização
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
