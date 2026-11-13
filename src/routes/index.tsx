@@ -16,10 +16,8 @@ import {
   X,
   Clock,
   CheckCircle2,
-  Flame,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import hero from "@/assets/hero-bebidas.jpg";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import {
   BRANDS,
@@ -493,89 +491,6 @@ function Index() {
       )}
 
       <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-5 sm:pt-6">
-        {/* Promo Hero Banner (App Style) */}
-        {!search && cat === "Todas" && (
-          <section className="relative mb-6 overflow-hidden rounded-3xl border bg-card">
-            <img
-              src={hero}
-              alt="Bebidas geladas no gelo"
-              className="absolute inset-0 h-full w-full object-cover opacity-45"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/20" />
-            <div className="relative flex flex-col justify-between gap-4 p-5 sm:p-8 md:flex-row md:items-center">
-              <div className="max-w-xl">
-                <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-0.5 text-[11px] font-extrabold text-primary-foreground">
-                    ⚡ Entrega em {selectedZone.tempoMin}
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-3 py-0.5 text-[11px] font-bold text-sky-300 backdrop-blur">
-                    <ThermometerSnowflake className="h-3 w-3" />
-                    Trincando a -2°C
-                  </span>
-                </div>
-                <h1 className="text-2xl font-extrabold leading-tight sm:text-4xl">
-                  Sua bebida gelada em minutos.
-                </h1>
-                <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
-                  Cervejas, destilados, vinhos e conveniência no precinho de adega com Pix
-                  instantâneo.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-4">
-                <img
-                  src="/logo.png"
-                  alt="Adega da Vila"
-                  className="hidden h-28 w-28 rounded-full border-2 border-primary/60 object-cover shadow-glow md:block"
-                />
-                <a
-                  href="#catalogo"
-                  className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
-                >
-                  <Flame className="h-4 w-4" />
-                  Pedir Agora
-                </a>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Active Customer Order Status Strip (No Driver App UI) */}
-        {latestOrder && (
-          <section className="mb-6">
-            <button
-              onClick={() => setOrdersOpen(true)}
-              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-card px-4 py-3 text-left transition hover:border-primary"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
-                  <Clock className="h-5 w-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-primary">
-                      Pedido {latestOrder.codigo}
-                    </span>
-                    <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
-                      {latestOrder.status === "EM_ROTA"
-                        ? "Saiu para entrega"
-                        : latestOrder.status === "PROXIMO_500M"
-                          ? "Chegando!"
-                          : latestOrder.status === "ENTREGUE"
-                            ? "Entregue"
-                            : "Em preparo"}
-                    </span>
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground">
-                    Entrega em {latestOrder.cliente.endereco}
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 text-xs font-bold text-primary">Detalhes →</span>
-            </button>
-          </section>
-        )}
-
         {/* Grandes Marcas (Logo acima para o cliente escolher) */}
         <section className="mb-6">
           <div className="mb-2.5 flex items-baseline justify-between">
