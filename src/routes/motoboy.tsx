@@ -12,7 +12,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   acceptOrderForDelivery,
   brl,
@@ -92,9 +92,31 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+type CoordsMap = Record<string, { lat: number; lng: number }>;
+
+function getOrderCoords(order: Pedido, geocodedCoords: CoordsMap): { lat: number; lng: number } {
+  return geocodedCoords[order.id] ?? { lat: order.cliente.lat, lng: order.cliente.lng };
+}
+
+function getOrderDistanceKm(order: Pedido, geocodedCoords: CoordsMap): number {
+  const coords = getOrderCoords(order, geocodedCoords);
+  const straightMeters = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, coords.lat, coords.lng);
+  if (geocodedCoords[order.id] && straightMeters >= 30) {
+    return Number(((straightMeters * 1.25) / 1000).toFixed(1));
+  }
+  if (straightMeters >= 50) {
+    return Number(((straightMeters * 1.25) / 1000).toFixed(1));
+  }
+  if (order.distanciaMetros > 0) {
+    return Number((order.distanciaMetros / 1000).toFixed(1));
+  }
+  return 1.2;
+}
+
 function sortOrdersNearestToFarthest(
   list: Pedido[],
   origin: { lat: number; lng: number },
+  geocodedCoords: CoordsMap = {},
 ): Pedido[] {
   if (list.length <= 1) return list;
   const remaining = [...list];
@@ -107,7 +129,8 @@ function sortOrdersNearestToFarthest(
     for (let i = 0; i < remaining.length; i++) {
       const o = remaining[i];
       if (!o) continue;
-      const d = haversineMeters(current.lat, current.lng, o.cliente.lat, o.cliente.lng);
+      const c = getOrderCoords(o, geocodedCoords);
+      const d = haversineMeters(current.lat, current.lng, c.lat, c.lng);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
@@ -116,7 +139,7 @@ function sortOrdersNearestToFarthest(
     const chosen = remaining.splice(bestIdx, 1)[0];
     if (!chosen) break;
     ordered.push(chosen);
-    current = { lat: chosen.cliente.lat, lng: chosen.cliente.lng };
+    current = getOrderCoords(chosen, geocodedCoords);
   }
   return ordered;
 }
@@ -126,6 +149,50 @@ function MotoboyPage() {
   const [tab, setTab] = useState<"novos" | "em_rota" | "entregues">("novos");
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
+  const attemptedGeocodeRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const pendingToGeocode = orders.filter(
+      (o) =>
+        o.status !== "ENTREGUE" &&
+        o.status !== "CANCELADO" &&
+        !attemptedGeocodeRef.current.has(o.id) &&
+        Boolean(o.cliente.endereco?.trim()),
+    );
+    if (pendingToGeocode.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      for (const order of pendingToGeocode) {
+        if (cancelled) break;
+        attemptedGeocodeRef.current.add(order.id);
+        const query = stripComplementForMaps(order.cliente.endereco).replace(/\bCEP\s*\d{5}-?\d{3}\b/gi, "").trim();
+        if (!query) continue;
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(query)}`,
+          );
+          if (!res.ok) continue;
+          const data: Array<{ lat?: string; lon?: string }> = await res.json();
+          const first = data[0];
+          if (first?.lat && first?.lon) {
+            const lat = Number.parseFloat(first.lat);
+            const lng = Number.parseFloat(first.lon);
+            if (Number.isFinite(lat) && Number.isFinite(lng) && !cancelled) {
+              setGeocodedCoords((prev) => ({ ...prev, [order.id]: { lat, lng } }));
+            }
+          }
+        } catch {
+          // Mantém distância da zona caso a API de geocodificação falhe
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orders]);
 
   const { novos, emRota, entregues } = useMemo(() => {
     const n: Pedido[] = [];
@@ -138,10 +205,10 @@ function MotoboyPage() {
     }
     return {
       novos: n,
-      emRota: sortOrdersNearestToFarthest(r, ADEGA_ORIGIN),
+      emRota: sortOrdersNearestToFarthest(r, ADEGA_ORIGIN, geocodedCoords),
       entregues: e,
     };
-  }, [orders]);
+  }, [orders, geocodedCoords]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
@@ -309,14 +376,7 @@ function MotoboyPage() {
                 Ordem das entregas (saída da Adega)
               </p>
               {emRota.map((stop, stopIdx) => {
-                const adegaMeters = Math.round(
-                  haversineMeters(
-                    ADEGA_ORIGIN.lat,
-                    ADEGA_ORIGIN.lng,
-                    stop.cliente.lat,
-                    stop.cliente.lng,
-                  ),
-                );
+                const km = getOrderDistanceKm(stop, geocodedCoords);
                 return (
                   <div
                     key={`overview-${stop.id}`}
@@ -345,10 +405,8 @@ function MotoboyPage() {
                         </p>
                       </div>
                     </div>
-                    <span className="shrink-0 text-[10px] font-bold text-muted-foreground">
-                      {adegaMeters >= 1000
-                        ? `${(adegaMeters / 1000).toFixed(1)} km`
-                        : `${adegaMeters} m`}
+                    <span className="shrink-0 rounded-md bg-background/80 px-1.5 py-0.5 text-[10px] font-extrabold text-foreground">
+                      {km.toFixed(1)} km
                     </span>
                   </div>
                 );
@@ -408,9 +466,7 @@ function MotoboyPage() {
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
             const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
-            const adegaMeters = Math.round(
-              haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, order.cliente.lat, order.cliente.lng),
-            );
+            const adegaKm = getOrderDistanceKm(order, geocodedCoords);
 
             return (
               <article
@@ -488,11 +544,7 @@ function MotoboyPage() {
                         {order.cliente.endereco}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        Distância da Adega:{" "}
-                        {adegaMeters >= 1000
-                          ? `${(adegaMeters / 1000).toFixed(1)} km`
-                          : `${adegaMeters} m`}{" "}
-                        • Frete {brl(order.frete)}
+                        Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
                       </p>
                     </div>
                   </div>
@@ -589,7 +641,11 @@ function MotoboyPage() {
                         onClick={() => {
                           const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
-                          const nextStop = sortOrdersNearestToFarthest(remaining, ADEGA_ORIGIN)[0];
+                          const nextStop = sortOrdersNearestToFarthest(
+                            remaining,
+                            ADEGA_ORIGIN,
+                            geocodedCoords,
+                          )[0];
                           if (nextStop) {
                             notify(
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
