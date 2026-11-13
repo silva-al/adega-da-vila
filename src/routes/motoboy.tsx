@@ -41,7 +41,7 @@ export const Route = createFileRoute("/motoboy")({
 const ADEGA_ORIGIN = {
   lat: -22.8742,
   lng: -47.2138,
-  address: "Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP",
+  address: "R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662",
 };
 
 function stripComplementForMaps(address: string): string {
