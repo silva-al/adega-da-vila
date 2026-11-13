@@ -419,7 +419,7 @@ function Index() {
 
   // Checkout state
   const [customerName, setCustomerName] = useState("Carlos Eduardo");
-  const [customerPhone, setCustomerPhone] = useState("5511998765432");
+  const [customerPhone, setCustomerPhone] = useState("5519995518980");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
   const [pixCopied, setPixCopied] = useState(false);
   const [cardNumber, setCardNumber] = useState("4532 •••• •••• 8891");
@@ -1055,7 +1055,7 @@ function Index() {
         .join("\n");
       const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\nCliente: ${customerName}\n\n${lines}\n\nFrete (${selectedZone.distanciaKm}km): ${brl(fee)}\n*Total: ${brl(total)}*\n📍 Entrega: ${customAddress || selectedZone.label}`;
       window.open(
-        `https://wa.me/${customerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`,
+        `https://wa.me/5519995518980?text=${encodeURIComponent(msg)}`,
         "_blank",
       );
     }
@@ -2362,7 +2362,7 @@ function Index() {
                     <input
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="WhatsApp (ex: 5511999999999)"
+                      placeholder="WhatsApp (ex: 5519995518980)"
                       className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
                     />
                   </div>

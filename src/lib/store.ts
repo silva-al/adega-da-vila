@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export type OrderStatus =
   | "PENDENTE"
@@ -1528,7 +1528,7 @@ const INITIAL_CLIENT: Usuario = {
   id: "usr-01",
   nome: "Carlos Eduardo Mendes",
   email: "carlos.mendes@email.com",
-  telefone: "5511998765432",
+  telefone: "5519995518980",
   dataNasc: "1995-04-12",
   endereco: "Av. Paulista, 1000 - Bela Vista",
   lat: -23.5649,
@@ -1654,7 +1654,7 @@ function loadInitialState(): StoreState {
     // ignore storage errors
   }
   return {
-    orders: INITIAL_ORDERS,
+    orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
     driver: DEFAULT_DRIVER,
     whatsappLogs: [],
     redisCache: {},
@@ -1765,7 +1765,25 @@ function initSupabaseRealtime() {
     .then(({ data, error }) => {
       if (error || !data) return;
       const mapped = (data as SupabaseOrderRow[]).map(rowToOrder);
-      setState((prev) => ({ ...prev, orders: mapped }));
+      const remoteIds = new Set(mapped.map((o) => o.id));
+      const now = Date.now();
+      const missingRecentLocal: Pedido[] = [];
+
+      setState((prev) => {
+        for (const o of prev.orders) {
+          if (!remoteIds.has(o.id)) {
+            const createdMs = Date.parse(o.criadoEm);
+            if (Number.isFinite(createdMs) && now - createdMs < 60_000) {
+              missingRecentLocal.push(o);
+            }
+          }
+        }
+        return { ...prev, orders: [...missingRecentLocal, ...mapped] };
+      });
+
+      for (const localOrder of missingRecentLocal) {
+        syncInsertOrderToSupabase(localOrder);
+      }
     });
 
   supabase
@@ -1806,7 +1824,12 @@ function initSupabaseRealtime() {
 
 function syncInsertOrderToSupabase(order: Pedido) {
   if (!supabase) return;
-  void supabase.from("orders").insert(orderToRow(order));
+  void supabase
+    .from("orders")
+    .upsert(orderToRow(order), { onConflict: "id" })
+    .then(({ error }) => {
+      if (error) console.error("Erro ao salvar pedido no Supabase:", error.message);
+    });
 }
 
 function syncUpdateOrderInSupabase(
@@ -1945,7 +1968,7 @@ export function createNewOrder(params: {
     id: `usr-${Date.now()}`,
     nome: params.nome.trim() || "Cliente Adega",
     email: params.email?.trim() || "cliente@adegadavila.com.br",
-    telefone: params.telefone.replace(/\D/g, "") || "5511999999999",
+    telefone: params.telefone.replace(/\D/g, "") || "5519995518980",
     dataNasc: "1996-01-01",
     endereco: params.endereco,
     lat: params.lat,

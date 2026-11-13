@@ -1,10 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 13:52 (-03:00)  
+**Última atualização:** 2026-11-13 14:09 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Disparo automático de 500m por GPS no `/motoboy`** em `src/routes/motoboy.tsx`:
+- **Correção de pedidos sumindo na inicialização do Supabase + WhatsApp da loja (`5519995518980`)**:
+  - `src/lib/store.ts`: quando o Supabase está configurado, `loadInitialState` não exibe mais pedidos demo (`INITIAL_ORDERS`) antes da carga inicial; `initSupabaseRealtime` preserva pedidos locais recém-criados (`<60s`) que ainda não foram confirmados no banco e faz `upsert` automático, evitando que a entrega apareça e desapareça.
+  - `src/routes/index.tsx` e `src/lib/store.ts`: atualizado o WhatsApp padrão/destino dos pedidos para `5519995518980` (`(19) 99551-8980`).
+- **Disparo automático de 500m por GPS no `/motoboy`** em `src/routes/motoboy.tsx`.
   - Adicionado `navigator.geolocation.watchPosition` enquanto há pedidos em `emRota`: ao se aproximar `<= 500m` das coordenadas do endereço do cliente, dispara `updateOrderDistance` automaticamente (atualizando o Supabase Realtime e notificando o celular do cliente sem precisar clicar em **Chegando (<500m)**).
   - Mantida a origem fixa da Adega (`ADEGA_ORIGIN.address`) nos links do Google Maps e o botão manual **Chegando (<500m)** como fallback.
 - **Configuração concluída no Supabase + Vercel (`adega-da-vila`)**:
@@ -25,7 +28,8 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
-- `src/routes/motoboy.tsx`
+- `src/lib/store.ts`
+- `src/routes/index.tsx`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
