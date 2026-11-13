@@ -626,6 +626,8 @@ function Index() {
     return [...valid.slice(shift), ...valid.slice(0, shift)];
   }, [sectionMap, homeRotation]);
 
+  const hasActiveFilter = cat !== "Todas" || Boolean(selectedBrand) || Boolean(search.trim());
+
   const list = useMemo(() => {
     const convenienciaCats = new Set([
       "Churrasco",
@@ -654,6 +656,49 @@ function Index() {
     }
     return filtered;
   }, [cat, selectedBrand, search]);
+
+  const { indicationProducts, dedupedSectionProducts } = useMemo(() => {
+    const shownIds = new Set<number>();
+    if (hasActiveFilter) {
+      for (const p of list) shownIds.add(p.id);
+    }
+
+    const firstSectionIds = new Set(
+      (orderedSections[0] ? sectionMap[orderedSections[0].id] ?? [] : []).map((p) => p.id),
+    );
+
+    const indications: Product[] = [];
+    if (hasActiveFilter && list.length > 0) {
+      // Pick products not in current results AND not in the very next shelf (Recomendados)
+      for (const p of PRODUCTS) {
+        if (shownIds.has(p.id) || firstSectionIds.has(p.id)) continue;
+        indications.push(p);
+        shownIds.add(p.id);
+        if (indications.length >= 12) break;
+      }
+      if (indications.length < 12) {
+        for (const p of PRODUCTS) {
+          if (shownIds.has(p.id)) continue;
+          indications.push(p);
+          shownIds.add(p.id);
+          if (indications.length >= 12) break;
+        }
+      }
+    }
+
+    const secProducts: Record<string, Product[]> = {};
+    for (const sec of orderedSections) {
+      const uniqueForSec: Product[] = [];
+      for (const p of sectionMap[sec.id] ?? []) {
+        if (shownIds.has(p.id)) continue;
+        uniqueForSec.push(p);
+        shownIds.add(p.id);
+      }
+      secProducts[sec.id] = uniqueForSec;
+    }
+
+    return { indicationProducts: indications, dedupedSectionProducts: secProducts };
+  }, [hasActiveFilter, list, orderedSections, sectionMap]);
 
   const items = useMemo(
     () =>
@@ -1126,7 +1171,7 @@ function Index() {
                   />
                   <HorizontalShelf
                     title="Indicações de Bebidas para Você"
-                    products={PRODUCTS.filter((p) => !list.some((x) => x.id === p.id)).slice(0, 12)}
+                    products={indicationProducts}
                     cart={cart}
                     onChange={change}
                     onSelect={setSelectedProduct}
@@ -1143,7 +1188,7 @@ function Index() {
             <HorizontalShelf
               key={sec.id}
               title={sec.title}
-              products={sectionMap[sec.id] ?? []}
+              products={dedupedSectionProducts[sec.id] ?? []}
               cart={cart}
               onChange={change}
               onSelect={setSelectedProduct}
