@@ -2108,7 +2108,7 @@ function Index() {
             {notifPermission !== "granted" && (
               <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
                 <span className="font-semibold text-amber-200">
-                  Ative os alertas para ser avisado quando o motoboy estiver a 500m.
+                  Ative a notificação para ficar atento na sua entrega!
                 </span>
                 <button
                   type="button"
