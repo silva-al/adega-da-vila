@@ -71,10 +71,11 @@ export interface Brand {
   id: string;
   name: string;
   image: string;
+  banner?: string;
 }
 
 export const BRANDS: Brand[] = [
-  { id: "Spaten", name: "Spaten", image: "/brands/spaten.svg" },
+  { id: "Spaten", name: "Spaten", image: "/brands/spaten.svg", banner: "/brands/spaten-banner.png" },
   { id: "Corona", name: "Corona", image: "/brands/corona.svg" },
   { id: "Brahma", name: "Brahma", image: "/brands/brahma.svg" },
   { id: "Skol", name: "Skol", image: "/brands/skol.svg" },
@@ -110,7 +111,7 @@ export interface CategoryTile {
 export const CATEGORIES: CategoryTile[] = [
   { id: "Todas", label: "Tudo", images: ["/products/brahma-300.svg", "/products/corona-330.svg"] },
   { id: "Ofertas", label: "Ofertas", images: ["/products/corona-350.svg", "/products/chivas-12.svg"], badge: "%" },
-  { id: "Cervejas", label: "Cerveja Gelada", images: ["/products/brahma-300.svg", "/products/spaten-350.svg"] },
+  { id: "Cervejas", label: "Cerveja Gelada", images: ["/products/brahma-300.svg", "/products/spaten-350.png"] },
   { id: "Drinks Prontos", label: "Drinks Prontos", images: ["/products/beats-pink-269.svg", "/products/beats-senses-ln.svg", "/products/beats-red-269.svg"] },
   { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-chardonnay.svg", "/products/espumante-salton.svg"] },
   { id: "Salgadinhos", label: "Salgadinhos", images: ["/products/doritos-75g.svg"] },
@@ -349,11 +350,48 @@ export const PRODUCTS: Product[] = [
     discountPct: 4,
     price: 4.69,
     originalPrice: 4.89,
-    image: "/products/spaten-350.svg",
+    image: "/products/spaten-350.png",
     emoji: "🍺",
     desc: "Puro Malte estilo Munich Helles",
     temp: "-2°C",
     featured: true,
+  },
+  {
+    id: 94,
+    name: "Spaten 330ml",
+    cat: "Cervejas",
+    brand: "Spaten",
+    sections: ["cervejas"],
+    price: 6.19,
+    image: "/products/spaten-330.png",
+    emoji: "🍺",
+    desc: "Long neck puro malte Munich",
+    temp: "-2°C",
+  },
+  {
+    id: 95,
+    name: "Spaten 600ml | Vasilhame Incluso",
+    cat: "Cervejas",
+    brand: "Spaten",
+    sections: ["cervejas"],
+    price: 9.89,
+    image: "/products/spaten-600.png",
+    emoji: "🍺",
+    desc: "Garrafa 600ml com vasilhame incluso",
+    temp: "-2°C",
+  },
+  {
+    id: 96,
+    name: "Spaten 600ml | Apenas o Líquido",
+    cat: "Cervejas",
+    brand: "Spaten",
+    sections: ["retornaveis"],
+    returnable: true,
+    price: 8.89,
+    image: "/products/spaten-600.png",
+    emoji: "🍺",
+    desc: "Garrafa 600ml retornável",
+    temp: "-2°C",
   },
   {
     id: 35,

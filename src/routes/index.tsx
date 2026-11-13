@@ -75,7 +75,7 @@ function ProductCard({
   compact?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
-  const isSvg = p.image.endsWith(".svg");
+  const isSvg = p.image.endsWith(".svg") || p.image.endsWith(".png");
 
   return (
     <div
@@ -664,50 +664,80 @@ function Index() {
         </section>
 
         {/* Filtered Horizontal Shelf (when a category, brand, or search is active) */}
-        {(cat !== "Todas" || selectedBrand || search.trim()) && (
-          <section id="catalogo" className="mb-8">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-extrabold sm:text-lg">
-                  {selectedBrand
-                    ? `${selectedBrand}`
-                    : search.trim()
-                      ? `Busca: "${search}"`
-                      : cat}
-                </h2>
-                <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
-                  {list.length} {list.length === 1 ? "produto" : "produtos"}
-                </span>
-              </div>
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setCat("Todas");
-                  setSelectedBrand(null);
-                }}
-                className="rounded-full border bg-card px-3 py-1 text-xs font-bold text-primary transition hover:border-primary"
-              >
-                Limpar filtro ✕
-              </button>
-            </div>
+        {(cat !== "Todas" || selectedBrand || search.trim()) && (() => {
+          const activeBrandObj = selectedBrand
+            ? BRANDS.find((b) => b.id === selectedBrand)
+            : undefined;
+          return (
+            <section id="catalogo" className="mb-8">
+              {activeBrandObj && (
+                <div className="mb-4">
+                  <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <button
+                      onClick={() => setSelectedBrand(null)}
+                      className="hover:text-primary hover:underline"
+                    >
+                      Página Inicial
+                    </button>
+                    <span>›</span>
+                    <span className="font-semibold text-foreground">{activeBrandObj.name}</span>
+                  </div>
+                  <h2 className="mb-3 text-2xl font-extrabold sm:text-3xl">
+                    {activeBrandObj.name}
+                  </h2>
+                  {activeBrandObj.banner && (
+                    <div className="mb-5 max-w-md overflow-hidden rounded-2xl border bg-card shadow-sm">
+                      <img
+                        src={activeBrandObj.banner}
+                        alt={`Banner ${activeBrandObj.name}`}
+                        className="h-auto w-full object-cover"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
 
-            {list.length === 0 ? (
-              <div className="rounded-2xl border bg-card p-8 text-center">
-                <p className="text-sm font-semibold text-muted-foreground">
-                  Nenhuma bebida encontrada com esses filtros.
-                </p>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {!activeBrandObj && (
+                    <h2 className="text-base font-extrabold sm:text-lg">
+                      {search.trim() ? `Busca: "${search}"` : cat}
+                    </h2>
+                  )}
+                  <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                    {list.length} {list.length === 1 ? "produto" : "produtos"}
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    setSearch("");
+                    setCat("Todas");
+                    setSelectedBrand(null);
+                  }}
+                  className="rounded-full border bg-card px-3 py-1 text-xs font-bold text-primary transition hover:border-primary"
+                >
+                  Limpar filtro ✕
+                </button>
               </div>
-            ) : (
-              <HorizontalShelf
-                title="Resultados para você"
-                products={list}
-                cart={cart}
-                onChange={change}
-                onSelect={setSelectedProduct}
-              />
-            )}
-          </section>
-        )}
+
+              {list.length === 0 ? (
+                <div className="rounded-2xl border bg-card p-8 text-center">
+                  <p className="text-sm font-semibold text-muted-foreground">
+                    Nenhuma bebida encontrada com esses filtros.
+                  </p>
+                </div>
+              ) : (
+                <HorizontalShelf
+                  title={activeBrandObj ? `Produtos ${activeBrandObj.name}` : "Resultados para você"}
+                  products={list}
+                  cart={cart}
+                  onChange={change}
+                  onSelect={setSelectedProduct}
+                />
+              )}
+            </section>
+          );
+        })()}
 
         {/* Horizontal Category Carousels (Always visible so customers discover all varieties) */}
         <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-8">
