@@ -49,6 +49,7 @@ function stripComplementForMaps(address: string): string {
     .replace(/\s*\([^)]*\)/g, "")
     .replace(/\s*[-–,]\s*(casa|apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|lote|quadra|sala|loja|andar)\b[^•,]*/gi, "")
     .replace(/\s*•\s*/g, ", ")
+    .replace(/\s*\/\s*/g, ", ")
     .replace(/\s{2,}/g, " ")
     .replace(/,\s*,+/g, ",")
     .replace(/^,\s*|,\s*$/g, "")
@@ -71,14 +72,11 @@ function buildMultiStopMapsUrl(stops: Pedido[]): string {
   if (!first) return "";
   if (stops.length === 1) return buildMapsDirectionsUrl(first);
   const limited = stops.slice(0, 10);
-  const last = limited[limited.length - 1];
-  if (!last) return buildMapsDirectionsUrl(first);
-  const destination = getMapsDestination(last);
-  const waypoints = limited
-    .slice(0, -1)
-    .map((s) => encodeURIComponent(getMapsDestination(s)))
-    .join("|");
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${encodeURIComponent(destination)}&waypoints=${waypoints}&travelmode=driving`;
+  const segments = [
+    ADEGA_ORIGIN.address,
+    ...limited.map((s) => getMapsDestination(s)),
+  ].map((s) => encodeURIComponent(s));
+  return `https://www.google.com/maps/dir/${segments.join("/")}`;
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {

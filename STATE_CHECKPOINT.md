@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:20 (-03:00)  
+**Última atualização:** 2026-11-13 14:26 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção de múltiplas paradas no Google Maps Android (`Entregar todas as rotas`)** em `src/routes/motoboy.tsx`:
+  - `buildMultiStopMapsUrl` passou a gerar URL universal por caminho (`https://www.google.com/maps/dir/<origem>/<entrega1>/<entrega2>/...`) em vez de `?api=1&...&waypoints=...|...`, que fazia o app do Google Maps no Android ignorar as paradas intermediárias e abrir só 1 destino.
+  - `stripComplementForMaps` passou a substituir `/` (ex: `Hortolândia/SP`) por `, `, evitando que barras extras quebrem os segmentos de parada na URL.
 - **Correção definitiva da condição de corrida no Supabase Realtime (`/motoboy` voltando de `Em Rota` para `Novos`)** em `src/lib/store.ts`:
   - Adicionado `STATUS_RANK` + `localMutationAt` + `mergeIncomingOrder` para impedir que eventos atrasados (`select("*")` inicial ou `INSERT` em trânsito com status `PENDENTE`) sobrescrevam pedidos já aceitos localmente (`EM_ROTA`, `PROXIMO_500M`, `ENTREGUE` ou `CANCELADO`).
   - `acceptOrderForDelivery` e `cancelOrderDelivery` agora fazem `upsert` completo do pedido no Supabase quando presente em memória, garantindo persistência mesmo se a inserção original ainda estiver em trânsito.
