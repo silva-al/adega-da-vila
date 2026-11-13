@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:12 (-03:00)  
+**Última atualização:** 2026-11-13 18:17 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Limpeza de tipagem TypeScript (`src/components/ui/form.tsx`, `src/start.ts`)**:
+  - Removido `src/components/ui/form.tsx` (não utilizado no projeto e dependia de `react-hook-form`).
+  - Tipados os parâmetros `next` e `ctx` em `src/start.ts`, zerando os erros do `npx tsc --noEmit`.
 - **Notificações de prioridade/fila e início da entrega do cliente (`src/routes/index.tsx`)**:
   - Extraído `sendCustomerNotification()` e adicionado monitoramento em `activeRouteOrders` via `lastNotifiedRouteStateRef` para notificar o cliente quando o pedido entra na rota (ex: `"Sua entrega é a 2ª de 3 na rota (1 entrega na sua frente)"`), quando a fila avança, e quando chega a vez dele (`"🚀 Sua entrega do pedido ... iniciou! Você agora é a 1ª entrega da rota"`).
   - Atualizado o texto em **Meus Pedidos** para destacar `"🚀 Sua entrega iniciou! (1ª de X)"` ou `"Sua entrega é a Xª de Y (Z na sua frente)"`.
