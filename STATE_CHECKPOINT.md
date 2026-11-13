@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 03:03 (-03:00)  
+**Última atualização:** 2026-11-13 03:08 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Sincronização em tempo real com Supabase (pronto para Vercel e múltiplos celulares)** em `src/lib/supabase.ts`, `src/lib/store.ts`, `supabase/schema.sql` e `.env.example`:
+  - Instalado `@supabase/supabase-js`.
+  - Criado `src/lib/supabase.ts` usando `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (com fallback seguro para modo local caso ainda não configurado).
+  - Criado `supabase/schema.sql` com a tabela `public.orders`, políticas RLS e ativação do `supabase_realtime`.
+  - Conectadas todas as ações (`createNewOrder`, `acceptOrderForDelivery`, `updateOrderDistance`, `cancelOrderDelivery`, `deleteOrder`, `clearCancelledOrders`, `resetGeofenceCacheForOrder`) e listener `postgres_changes` em tempo real em `src/lib/store.ts`.
 - **Texto do aviso de notificação atualizado** em `src/routes/index.tsx`: `"Ative a notificação para ficar atento na sua entrega!"`.
 - **Alertas de 500m sem API externa (Notificação do Navegador + Alerta Visual, Som e Vibração + Sync em tempo real entre abas)** em `src/routes/index.tsx` e `src/lib/store.ts`.
 - **Endereço completo da Adega com CEP (`R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662`)** atualizado em `ADEGA_ORIGIN.address` (`src/routes/motoboy.tsx`).
@@ -14,9 +19,12 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
-- `src/routes/index.tsx`
+- `package.json`
+- `src/lib/supabase.ts`
 - `src/lib/store.ts`
+- `supabase/schema.sql`
+- `.env.example`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
-- Nenhuma pendência aberta para esta solicitação.
+- Executar `supabase/schema.sql` no SQL Editor do Supabase e adicionar `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis de ambiente da Vercel (e `.env.local` local).

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 export type OrderStatus =
   | "PENDENTE"
@@ -1697,6 +1698,138 @@ function setState(updater: (prev: StoreState) => StoreState) {
   listeners.forEach((l) => l());
 }
 
+interface SupabaseOrderRow {
+  id: string;
+  codigo: string;
+  status: OrderStatus;
+  metodo_pgto: PaymentMethod;
+  subtotal: number;
+  frete: number;
+  total: number;
+  distancia_metros: number;
+  notificado_geofence: boolean;
+  criado_em: string;
+  cliente: Usuario;
+  itens: OrderItem[];
+  entregador?: Entregador | null;
+}
+
+function orderToRow(order: Pedido): SupabaseOrderRow {
+  return {
+    id: order.id,
+    codigo: order.codigo,
+    status: order.status,
+    metodo_pgto: order.metodoPgto,
+    subtotal: Number(order.subtotal),
+    frete: Number(order.frete),
+    total: Number(order.total),
+    distancia_metros: order.distanciaMetros,
+    notificado_geofence: order.notificadoGeofence,
+    criado_em: order.criadoEm,
+    cliente: order.cliente,
+    itens: order.itens,
+    entregador: order.entregador ?? DEFAULT_DRIVER,
+  };
+}
+
+function rowToOrder(row: SupabaseOrderRow): Pedido {
+  return {
+    id: row.id,
+    codigo: row.codigo,
+    clienteId: row.cliente?.id ?? `usr-${row.id}`,
+    cliente: row.cliente,
+    entregadorId: row.entregador?.id ?? DEFAULT_DRIVER.id,
+    entregador: row.entregador ?? DEFAULT_DRIVER,
+    status: row.status,
+    subtotal: Number(row.subtotal),
+    frete: Number(row.frete),
+    total: Number(row.total),
+    metodoPgto: row.metodo_pgto,
+    itens: row.itens ?? [],
+    distanciaMetros: Number(row.distancia_metros ?? 1200),
+    notificadoGeofence: Boolean(row.notificado_geofence),
+    criadoEm: row.criado_em,
+  };
+}
+
+let supabaseInitialized = false;
+
+function initSupabaseRealtime() {
+  if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
+  supabaseInitialized = true;
+
+  void supabase
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .then(({ data, error }) => {
+      if (error || !data) return;
+      const mapped = (data as SupabaseOrderRow[]).map(rowToOrder);
+      setState((prev) => ({ ...prev, orders: mapped }));
+    });
+
+  supabase
+    .channel("adega-orders-realtime")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "orders" },
+      (payload) => {
+        if (payload.eventType === "INSERT" && payload.new) {
+          const incoming = rowToOrder(payload.new as SupabaseOrderRow);
+          setState((prev) => {
+            if (prev.orders.some((o) => o.id === incoming.id)) {
+              return {
+                ...prev,
+                orders: prev.orders.map((o) => (o.id === incoming.id ? incoming : o)),
+              };
+            }
+            return { ...prev, orders: [incoming, ...prev.orders] };
+          });
+        } else if (payload.eventType === "UPDATE" && payload.new) {
+          const updated = rowToOrder(payload.new as SupabaseOrderRow);
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((o) => (o.id === updated.id ? updated : o)),
+          }));
+        } else if (payload.eventType === "DELETE" && payload.old) {
+          const deletedId = (payload.old as { id?: string }).id;
+          if (!deletedId) return;
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.filter((o) => o.id !== deletedId),
+          }));
+        }
+      },
+    )
+    .subscribe();
+}
+
+function syncInsertOrderToSupabase(order: Pedido) {
+  if (!supabase) return;
+  void supabase.from("orders").insert(orderToRow(order));
+}
+
+function syncUpdateOrderInSupabase(
+  orderId: string,
+  patch: Partial<Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence">>,
+) {
+  if (!supabase) return;
+  void supabase
+    .from("orders")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", orderId);
+}
+
+function syncDeleteOrderInSupabase(orderId: string) {
+  if (!supabase) return;
+  void supabase.from("orders").delete().eq("id", orderId);
+}
+
+function syncClearCancelledInSupabase() {
+  if (!supabase) return;
+  void supabase.from("orders").delete().eq("status", "CANCELADO");
+}
+
 /**
  * Mirrors src/workers/whatsappWorker.ts:
  * Checks Redis cache key (`geofence_notified:${orderId}`), verifies <= 500m radius,
@@ -1766,19 +1899,13 @@ export function updateOrderDistance(
   newDistanceMeters: number,
 ): WhatsAppNotificationLog | null {
   const clamped = Math.max(0, newDistanceMeters);
+  const nextStatus: OrderStatus =
+    clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
 
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) => {
       if (o.id !== orderId) return o;
-      let nextStatus: OrderStatus = o.status;
-      if (clamped === 0) {
-        nextStatus = "ENTREGUE";
-      } else if (clamped <= 500) {
-        nextStatus = "PROXIMO_500M";
-      } else {
-        nextStatus = "EM_ROTA";
-      }
       return {
         ...o,
         distanciaMetros: clamped,
@@ -1786,6 +1913,12 @@ export function updateOrderDistance(
       };
     }),
   }));
+
+  syncUpdateOrderInSupabase(orderId, {
+    distancia_metros: clamped,
+    status: nextStatus,
+    ...(clamped <= 500 && clamped > 0 ? { notificado_geofence: true } : {}),
+  });
 
   if (clamped <= 500 && clamped > 0) {
     return checkGeofenceAndNotify(orderId, clamped);
@@ -1842,6 +1975,7 @@ export function createNewOrder(params: {
     ...prev,
     orders: [newOrder, ...prev.orders],
   }));
+  syncInsertOrderToSupabase(newOrder);
 
   return newOrder;
 }
@@ -1855,6 +1989,7 @@ export function acceptOrderForDelivery(orderId: string) {
         : o,
     ),
   }));
+  syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" });
 }
 
 export function cancelOrderDelivery(orderId: string) {
@@ -1864,6 +1999,7 @@ export function cancelOrderDelivery(orderId: string) {
       o.id === orderId ? { ...o, status: "CANCELADO" } : o,
     ),
   }));
+  syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" });
 }
 
 export function deleteOrder(orderId: string) {
@@ -1871,6 +2007,7 @@ export function deleteOrder(orderId: string) {
     ...prev,
     orders: prev.orders.filter((o) => o.id !== orderId),
   }));
+  syncDeleteOrderInSupabase(orderId);
 }
 
 export function clearCancelledOrders() {
@@ -1878,6 +2015,7 @@ export function clearCancelledOrders() {
     ...prev,
     orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
   }));
+  syncClearCancelledInSupabase();
 }
 
 export function resetGeofenceCacheForOrder(orderId: string) {
@@ -1900,12 +2038,18 @@ export function resetGeofenceCacheForOrder(orderId: string) {
       ),
     };
   });
+  syncUpdateOrderInSupabase(orderId, {
+    notificado_geofence: false,
+    distancia_metros: 1200,
+    status: "EM_ROTA",
+  });
 }
 
 export function useStore() {
   const [state, setLocalState] = useState<StoreState>(memoryState);
 
   useEffect(() => {
+    initSupabaseRealtime();
     setLocalState(memoryState);
     const listener = () => setLocalState(memoryState);
     listeners.add(listener);
