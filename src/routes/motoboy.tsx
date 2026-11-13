@@ -58,6 +58,37 @@ function stripComplementForMaps(address: string): string {
 
 function getMapsDestination(order: Pedido): string {
   const rawAddr = order.cliente.endereco?.trim();
+  if (rawAddr && rawAddr.includes("•")) {
+    // Formato do app: "Rua X, 182 (Casa B) • Bairro - Cidade/UF • CEP 00000-000"
+    // Convertido para o padrão do Google: "Rua X, 182 - Bairro, Cidade - UF, 00000-000"
+    const parts = rawAddr.split("•").map((p) => p.trim()).filter(Boolean);
+    const street = stripComplementForMaps(parts[0] ?? "");
+    let bairro = "";
+    let cidadeUf = "";
+    let cep = "";
+    for (const part of parts.slice(1)) {
+      const cepMatch = part.match(/\d{5}-?\d{3}/);
+      if (/^CEP\b/i.test(part) && cepMatch) {
+        cep = cepMatch[0];
+        continue;
+      }
+      const [b, c] = part.split(/\s+-\s+/);
+      if (c) {
+        bairro = b?.trim() ?? "";
+        cidadeUf = c.trim().replace(/\s*\/\s*/, " - ");
+      } else {
+        cidadeUf = part.replace(/\s*\/\s*/, " - ");
+      }
+    }
+    const formatted = [
+      bairro ? `${street} - ${bairro}` : street,
+      cidadeUf,
+      cep,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    if (formatted) return formatted;
+  }
   const cleanAddr = rawAddr ? stripComplementForMaps(rawAddr) : "";
   return cleanAddr || `${order.cliente.lat},${order.cliente.lng}`;
 }
