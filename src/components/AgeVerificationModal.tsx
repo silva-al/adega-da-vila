@@ -5,9 +5,7 @@ interface AgeVerificationModalProps {
   onConfirm: () => void;
 }
 
-export default function AgeVerificationModal({
-  onConfirm,
-}: AgeVerificationModalProps) {
+export default function AgeVerificationModal({ onConfirm }: AgeVerificationModalProps) {
   const [denied, setDenied] = useState(false);
 
   return (
@@ -18,27 +16,26 @@ export default function AgeVerificationModal({
           +18 ANOS OBRIGATÓRIO
         </div>
 
-        <div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl bg-primary/15 text-4xl">
-          🍺
-        </div>
+        <img
+          src="/logo.png"
+          alt="Adega da Vila"
+          className="mx-auto mb-3 h-24 w-24 rounded-full border border-primary/40 object-cover shadow-lg"
+        />
 
-        <h2 className="font-display text-3xl font-extrabold text-white">
-          Bebidas Alcoólicas
-        </h2>
+        <h2 className="font-display text-3xl font-extrabold text-white">Bebidas Alcoólicas</h2>
 
         <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-          De acordo com a legislação brasileira vigente (Lei nº 13.106/2015),
-          este aplicativo e e-commerce são exclusivos para maiores de{" "}
-          <strong className="text-white">18 anos</strong>. Você confirma ter
-          idade legal para comprar e consumir bebidas alcoólicas?
+          De acordo com a legislação brasileira vigente (Lei nº 13.106/2015), este aplicativo e
+          e-commerce são exclusivos para maiores de <strong className="text-white">18 anos</strong>.
+          Você confirma ter idade legal para comprar e consumir bebidas alcoólicas?
         </p>
 
         {denied && (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E74C3C]/40 bg-[#E74C3C]/15 p-3 text-left text-xs font-medium text-[#ff8b7e]">
             <Ban className="h-5 w-5 shrink-0 text-[#E74C3C]" />
             <span>
-              Acesso restrito a maiores de 18 anos. A venda e entrega de bebidas
-              alcoólicas para menores é proibida por lei.
+              Acesso restrito a maiores de 18 anos. A venda e entrega de bebidas alcoólicas para
+              menores é proibida por lei.
             </span>
           </div>
         )}
@@ -63,4 +60,3 @@ export default function AgeVerificationModal({
     </div>
   );
 }
-

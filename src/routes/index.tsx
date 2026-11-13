@@ -313,8 +313,13 @@ function Index() {
           <div className="flex items-center justify-between gap-3">
             {/* Brand + Address */}
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
+              <div className="flex shrink-0 items-center gap-2">
+                <img
+                  src="/logo.png"
+                  alt="Logo Adega da Vila"
+                  className="h-9 w-9 rounded-full border border-primary/50 object-cover shadow-sm sm:h-10 sm:w-10"
+                />
+                <span className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
                   Adega<span className="text-primary">DaVila</span>
                 </span>
                 <button
@@ -468,13 +473,20 @@ function Index() {
                 </p>
               </div>
 
-              <a
-                href="#catalogo"
-                className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
-              >
-                <Flame className="h-4 w-4" />
-                Pedir Agora
-              </a>
+              <div className="flex items-center gap-4">
+                <img
+                  src="/logo.png"
+                  alt="Adega da Vila"
+                  className="hidden h-28 w-28 rounded-full border-2 border-primary/60 object-cover shadow-glow md:block"
+                />
+                <a
+                  href="#catalogo"
+                  className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
+                >
+                  <Flame className="h-4 w-4" />
+                  Pedir Agora
+                </a>
+              </div>
             </div>
           </section>
         )}
@@ -593,6 +605,33 @@ function Index() {
           )}
         </section>
       </main>
+
+      {/* Store Footer */}
+      <footer className="mx-auto mt-10 max-w-6xl border-t px-4 py-6 text-xs text-muted-foreground sm:px-5">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="Adega da Vila"
+              className="h-10 w-10 rounded-full border border-primary/40 object-cover"
+            />
+            <div>
+              <p className="font-bold text-foreground">
+                Adega da Vila • Comércio Varejista de Bebidas
+              </p>
+              <p>Rua Agnaldo Roberto Zanre, 550 — Parque São Miguel, Hortolândia</p>
+            </div>
+          </div>
+          <a
+            href="https://instagram.com/adegadavila19"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-full border bg-card px-3.5 py-1.5 font-semibold text-primary transition hover:border-primary"
+          >
+            @adegadavila19
+          </a>
+        </div>
+      </footer>
 
       {/* Floating Cart Bar (Desktop & Mobile above bottom nav) */}
       {count > 0 && !cartOpen && (
