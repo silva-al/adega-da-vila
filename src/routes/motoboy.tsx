@@ -328,6 +328,56 @@ function MotoboyPage() {
                 {driverGps.live ? "GPS Ao Vivo" : "GPS Adega"}
               </span>
             </div>
+            {/* Visão geral numerada de todas as entregas da rota */}
+            <div className="mt-3 space-y-1.5 rounded-xl border border-emerald-500/25 bg-background/70 p-2.5">
+              <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                Ordem das entregas
+              </p>
+              {emRota.map((stop, stopIdx) => {
+                const adegaMeters = Math.round(
+                  haversineMeters(
+                    ADEGA_ORIGIN.lat,
+                    ADEGA_ORIGIN.lng,
+                    stop.cliente.lat,
+                    stop.cliente.lng,
+                  ),
+                );
+                return (
+                  <div
+                    key={`overview-${stop.id}`}
+                    className={`flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 ${
+                      stopIdx === 0 ? "bg-emerald-500/15" : "bg-background/50"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span
+                        className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
+                          stopIdx === 0
+                            ? "bg-emerald-500 text-black"
+                            : "bg-muted text-foreground"
+                        }`}
+                      >
+                        Entrega {stopIdx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[11px] font-bold text-foreground">
+                          {stop.codigo} • {stop.cliente.nome}
+                        </p>
+                        <p className="truncate text-[10px] text-muted-foreground">
+                          {stop.cliente.endereco}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-bold text-muted-foreground">
+                      {adegaMeters >= 1000
+                        ? `${(adegaMeters / 1000).toFixed(1)} km`
+                        : `${adegaMeters} m`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
             <a
               href={fullRouteMapsUrl}
               target="_blank"
@@ -411,7 +461,7 @@ function MotoboyPage() {
                               : "bg-muted text-muted-foreground"
                           }`}
                         >
-                          {index === 0 ? "1ª Parada • Mais próxima" : `${index + 1}ª Parada`}
+                          {index === 0 ? "Entrega 1 • Próxima" : `Entrega ${index + 1}`}
                         </span>
                       )}
                       <span
