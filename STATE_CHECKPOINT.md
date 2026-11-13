@@ -1,13 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 00:24 (-03:00)  
+**Última atualização:** 2026-11-13 00:30 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- Remoção do card/banner da marca (Spaten "DESDE 1397 NO SEU HAPPY HOUR") em `src/routes/index.tsx`.
-- Adição do botão de lixeira (`Trash2`) em cada item da sacola para excluir o produto diretamente.
-- Adição do botão **"Esvaziar carrinho"** no topo da sacola para limpar todos os itens de uma vez.
-- Integração de busca por **CEP** via ViaCEP (`https://viacep.com.br/ws/{cep}/json/`) começando pelo campo CEP, preenchendo automaticamente rua, bairro e cidade/UF com campos de número e complemento, tanto no modal de localização do cabeçalho quanto na etapa "1. Dados para Entrega" do carrinho.
+- **Persistência de tela ao atualizar + suporte ao botão/gesto Voltar do celular** em `src/routes/index.tsx`:
+  - Sincronização de categoria, marca, busca, produto aberto, sacola, pedidos e modal de endereço com os parâmetros da URL (`history.pushState` / `replaceState`) e evento `popstate` (botão Voltar e gesto de arrastar para o lado no celular).
+  - Persistência da sacola (`adega_cart_v1`) e endereço/CEP (`adega_address_v1`) em `localStorage`, além da posição de rolagem em `sessionStorage`.
+- **Modal de detalhes do produto compacto e com Voltar/X fixo**:
+  - Barra superior fixa (`sticky top-0`) com botão **Voltar** e botão **X** sempre visíveis.
+  - Layout lado a lado compacto no celular (`w-24` para a imagem) para caber na tela sem precisar rolar para alcançar o botão de fechar ou as recomendações.
 
 ## Arquivos alterados nesta etapa
 - `src/routes/index.tsx`

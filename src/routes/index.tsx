@@ -62,6 +62,46 @@ export const Route = createFileRoute("/")({
 });
 
 const AGE_STORAGE_KEY = "adega_age_verified_18";
+const CART_STORAGE_KEY = "adega_cart_v1";
+const ADDRESS_STORAGE_KEY = "adega_address_v1";
+
+type NavState = {
+  cat: string;
+  brand: string | null;
+  search: string;
+  productId: number | null;
+  cartOpen: boolean;
+  ordersOpen: boolean;
+  addressModalOpen: boolean;
+};
+
+function parseNavFromSearch(searchStr: string): NavState {
+  const params = new URLSearchParams(searchStr);
+  const rawProd = params.get("produto");
+  const parsedProd = rawProd ? Number(rawProd) : null;
+  return {
+    cat: params.get("cat") || "Todas",
+    brand: params.get("marca") || null,
+    search: params.get("busca") || "",
+    productId: parsedProd && !Number.isNaN(parsedProd) ? parsedProd : null,
+    cartOpen: params.get("sacola") === "1",
+    ordersOpen: params.get("pedidos") === "1",
+    addressModalOpen: params.get("endereco") === "1",
+  };
+}
+
+function buildSearchFromNav(nav: NavState): string {
+  const params = new URLSearchParams();
+  if (nav.cat && nav.cat !== "Todas") params.set("cat", nav.cat);
+  if (nav.brand) params.set("marca", nav.brand);
+  if (nav.search.trim()) params.set("busca", nav.search);
+  if (nav.productId != null) params.set("produto", String(nav.productId));
+  if (nav.cartOpen) params.set("sacola", "1");
+  if (nav.ordersOpen) params.set("pedidos", "1");
+  if (nav.addressModalOpen) params.set("endereco", "1");
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
 
 function ProductCard({
   product: p,
@@ -321,6 +361,32 @@ function Index() {
   const [cardCvv, setCardCvv] = useState("842");
   const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(null);
 
+  const isPoppingRef = useRef(false);
+  const didHydrateNavRef = useRef(false);
+  const prevSearchRef = useRef("");
+  const navDepthRef = useRef(0);
+
+  const applyNavState = (nav: NavState) => {
+    setCat(nav.cat);
+    setSelectedBrand(nav.brand);
+    setSearch(nav.search);
+    prevSearchRef.current = nav.search;
+    setSelectedProduct(
+      nav.productId != null ? (PRODUCTS.find((p) => p.id === nav.productId) ?? null) : null,
+    );
+    setCartOpen(nav.cartOpen);
+    setOrdersOpen(nav.ordersOpen);
+    setAddressModalOpen(nav.addressModalOpen);
+  };
+
+  const closeOverlay = (fallback: () => void) => {
+    if (typeof window !== "undefined" && (window.history.state?.adegaDepth ?? 0) > 0) {
+      window.history.back();
+    } else {
+      fallback();
+    }
+  };
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(AGE_STORAGE_KEY);
@@ -329,7 +395,180 @@ function Index() {
       setIsAdultConfirmed(false);
     }
     setAgeLoaded(true);
+
+    try {
+      const savedCart = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart);
+        if (parsed && typeof parsed === "object") setCart(parsed);
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
+      const savedAddr = window.localStorage.getItem(ADDRESS_STORAGE_KEY);
+      if (savedAddr) {
+        const parsed = JSON.parse(savedAddr);
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.cep === "string") setCep(parsed.cep);
+          if (typeof parsed.street === "string") setStreet(parsed.street);
+          if (typeof parsed.addressNumber === "string") setAddressNumber(parsed.addressNumber);
+          if (typeof parsed.complement === "string") setComplement(parsed.complement);
+          if (typeof parsed.neighborhood === "string") setNeighborhood(parsed.neighborhood);
+          if (typeof parsed.cityUf === "string") setCityUf(parsed.cityUf);
+          if (typeof parsed.customAddress === "string" && parsed.customAddress.trim()) {
+            setCustomAddress(parsed.customAddress);
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // Hydrate exact screen/modal from URL on reload/refresh
+    const initialNav = parseNavFromSearch(window.location.search);
+    isPoppingRef.current = true;
+    applyNavState(initialNav);
+
+    const existingDepth =
+      typeof window.history.state?.adegaDepth === "number" ? window.history.state.adegaDepth : 0;
+    navDepthRef.current = existingDepth;
+    window.history.replaceState(
+      { ...(window.history.state ?? {}), adegaNav: true, adegaDepth: existingDepth },
+      "",
+      window.location.href,
+    );
+
+    queueMicrotask(() => {
+      isPoppingRef.current = false;
+      didHydrateNavRef.current = true;
+    });
+
+    // Restore scroll position for this screen on refresh
+    try {
+      const scrollKey = `adega_scroll_${window.location.search || "home"}`;
+      const savedY = Number(window.sessionStorage.getItem(scrollKey) ?? "0");
+      if (savedY > 0) {
+        requestAnimationFrame(() => {
+          window.scrollTo(0, savedY);
+        });
+      }
+    } catch {
+      // ignore
+    }
+
+    let scrollTimer: number | null = null;
+    const handleScroll = () => {
+      if (scrollTimer !== null) return;
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = null;
+        try {
+          const scrollKey = `adega_scroll_${window.location.search || "home"}`;
+          window.sessionStorage.setItem(scrollKey, String(window.scrollY));
+        } catch {
+          // ignore
+        }
+      }, 150);
+    };
+
+    const handlePopState = (e: PopStateEvent) => {
+      isPoppingRef.current = true;
+      const nextNav = parseNavFromSearch(window.location.search);
+      applyNavState(nextNav);
+      navDepthRef.current =
+        typeof e.state?.adegaDepth === "number" ? e.state.adegaDepth : 0;
+      if (
+        nextNav.cat === "Todas" &&
+        !nextNav.brand &&
+        !nextNav.search &&
+        nextNav.productId == null &&
+        !nextNav.cartOpen &&
+        !nextNav.ordersOpen &&
+        !nextNav.addressModalOpen
+      ) {
+        setHomeRotation((r) => r + 1);
+      }
+      queueMicrotask(() => {
+        isPoppingRef.current = false;
+      });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("scroll", handleScroll);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!didHydrateNavRef.current) return;
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // ignore
+    }
+  }, [cart]);
+
+  useEffect(() => {
+    if (!didHydrateNavRef.current) return;
+    try {
+      window.localStorage.setItem(
+        ADDRESS_STORAGE_KEY,
+        JSON.stringify({
+          cep,
+          street,
+          addressNumber,
+          complement,
+          neighborhood,
+          cityUf,
+          customAddress,
+        }),
+      );
+    } catch {
+      // ignore
+    }
+  }, [cep, street, addressNumber, complement, neighborhood, cityUf, customAddress]);
+
+  useEffect(() => {
+    if (!didHydrateNavRef.current || isPoppingRef.current) return;
+    const nextSearch = buildSearchFromNav({
+      cat,
+      brand: selectedBrand,
+      search,
+      productId: selectedProduct?.id ?? null,
+      cartOpen,
+      ordersOpen,
+      addressModalOpen,
+    });
+
+    if (nextSearch === window.location.search) {
+      prevSearchRef.current = search;
+      return;
+    }
+
+    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+    const isLiveSearchTyping =
+      prevSearchRef.current.trim().length > 0 && search.trim().length > 0 && search !== prevSearchRef.current;
+    prevSearchRef.current = search;
+
+    if (isLiveSearchTyping) {
+      window.history.replaceState(
+        { adegaNav: true, adegaDepth: navDepthRef.current },
+        "",
+        nextUrl,
+      );
+    } else {
+      navDepthRef.current += 1;
+      window.history.pushState(
+        { adegaNav: true, adegaDepth: navDepthRef.current },
+        "",
+        nextUrl,
+      );
+    }
+  }, [cat, selectedBrand, search, selectedProduct, cartOpen, ordersOpen, addressModalOpen]);
 
   const handleConfirmAge = () => {
     setIsAdultConfirmed(true);
@@ -901,73 +1140,85 @@ function Index() {
       {selectedProduct && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-          onClick={() => setSelectedProduct(null)}
+          onClick={() => closeOverlay(() => setSelectedProduct(null))}
         >
           <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border bg-card px-5 pb-5 shadow-2xl sm:rounded-3xl sm:px-6 sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
-                {selectedProduct.cat}
-              </span>
+            <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 border-b bg-card/95 pt-4 pb-3 backdrop-blur-sm sm:pt-5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => closeOverlay(() => setSelectedProduct(null))}
+                  aria-label="Voltar"
+                  className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-xs font-bold text-foreground transition hover:border-primary"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Voltar</span>
+                </button>
+                <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                  {selectedProduct.cat}
+                </span>
+              </div>
               <button
-                onClick={() => setSelectedProduct(null)}
+                type="button"
+                onClick={() => closeOverlay(() => setSelectedProduct(null))}
                 aria-label="Fechar"
-                className="grid h-8 w-8 place-items-center rounded-full bg-secondary text-foreground hover:bg-secondary/80"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border bg-secondary text-foreground shadow-sm transition hover:bg-secondary/80"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-40 shrink-0 self-center overflow-hidden rounded-2xl border bg-white sm:w-48"
+                className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-2xl border bg-white sm:w-44"
               >
                 <img
                   src={selectedProduct.image}
                   alt={selectedProduct.name}
-                  className="h-full w-full object-contain p-2"
+                  className="h-full w-full object-contain p-1.5 sm:p-2"
                 />
                 {selectedProduct.discountPct && (
-                  <span className="absolute top-2 left-2 rounded-md bg-[#E74C3C] px-2 py-0.5 text-xs font-extrabold text-white">
+                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
                     -{selectedProduct.discountPct}%
                   </span>
                 )}
               </div>
 
-              <div className="flex-1">
-                <h3 className="text-lg font-extrabold sm:text-xl">{selectedProduct.name}</h3>
-                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                  {selectedProduct.desc} · Temperatura ideal: {selectedProduct.temp}
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold leading-tight sm:text-xl">{selectedProduct.name}</h3>
+                <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground sm:text-sm">
+                  {selectedProduct.desc} · {selectedProduct.temp}
                 </p>
 
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-2xl font-extrabold text-foreground">
+                <div className="mt-2 flex items-baseline gap-2 sm:mt-3">
+                  <span className="text-xl font-extrabold text-foreground sm:text-2xl">
                     {brl(selectedProduct.price)}
                   </span>
                   {selectedProduct.originalPrice && (
-                    <span className="text-sm text-muted-foreground line-through">
+                    <span className="text-xs text-muted-foreground line-through sm:text-sm">
                       {brl(selectedProduct.originalPrice)}
                     </span>
                   )}
                 </div>
 
-                <div className="mt-4">
+                <div className="mt-2.5 sm:mt-3.5">
                   {(cart[selectedProduct.id] ?? 0) > 0 ? (
-                    <div className="inline-flex items-center gap-4 rounded-xl border border-primary/40 bg-primary/10 p-1.5">
+                    <div className="inline-flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-1">
                       <button
                         onClick={() => change(selectedProduct.id, -1)}
-                        className="grid h-9 w-9 place-items-center rounded-lg bg-secondary font-bold text-foreground"
+                        className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground"
                       >
                         −
                       </button>
-                      <span className="min-w-6 text-center text-base font-extrabold text-primary">
+                      <span className="min-w-5 text-center text-sm font-extrabold text-primary">
                         {cart[selectedProduct.id]}
                       </span>
                       <button
                         onClick={() => change(selectedProduct.id, 1)}
-                        className="grid h-9 w-9 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
+                        className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
                       >
                         +
                       </button>
@@ -975,7 +1226,7 @@ function Index() {
                   ) : (
                     <button
                       onClick={() => change(selectedProduct.id, 1)}
-                      className="w-full rounded-xl bg-primary px-6 py-3 text-sm font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto"
+                      className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
                     >
                       + Adicionar à Sacola
                     </button>
@@ -985,7 +1236,7 @@ function Index() {
             </div>
 
             {/* Horizontal Related Products inside modal */}
-            <div className="mt-6 border-t pt-5">
+            <div className="mt-4 border-t pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
                 title="Outras bebidas para você"
                 products={PRODUCTS.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
@@ -1092,7 +1343,7 @@ function Index() {
       {ordersOpen && (
         <div
           className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-center"
-          onClick={() => setOrdersOpen(false)}
+          onClick={() => closeOverlay(() => setOrdersOpen(false))}
         >
           <div
             className="w-full max-w-md rounded-t-3xl border bg-card p-5 md:rounded-3xl"
@@ -1102,7 +1353,7 @@ function Index() {
             <div className="mb-4 flex items-center justify-between border-b pb-3">
               <h2 className="text-lg font-extrabold">Meus Pedidos</h2>
               <button
-                onClick={() => setOrdersOpen(false)}
+                onClick={() => closeOverlay(() => setOrdersOpen(false))}
                 className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -1160,7 +1411,7 @@ function Index() {
       {cartOpen && (
         <div
           className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-stretch md:justify-end"
-          onClick={() => setCartOpen(false)}
+          onClick={() => closeOverlay(() => setCartOpen(false))}
         >
           <aside
             className="flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-3xl border-t bg-card p-5 md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-t-0 md:border-l md:p-6"
@@ -1187,7 +1438,7 @@ function Index() {
                   </button>
                 )}
                 <button
-                  onClick={() => setCartOpen(false)}
+                  onClick={() => closeOverlay(() => setCartOpen(false))}
                   aria-label="Fechar sacola"
                   className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
                 >
@@ -1595,7 +1846,7 @@ function Index() {
       {addressModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
-          onClick={() => setAddressModalOpen(false)}
+          onClick={() => closeOverlay(() => setAddressModalOpen(false))}
         >
           <div
             className="w-full max-w-md rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6"
@@ -1610,7 +1861,7 @@ function Index() {
               </div>
               <button
                 type="button"
-                onClick={() => setAddressModalOpen(false)}
+                onClick={() => closeOverlay(() => setAddressModalOpen(false))}
                 aria-label="Fechar endereço"
                 className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
               >
@@ -1737,7 +1988,7 @@ function Index() {
 
               <button
                 type="button"
-                onClick={() => setAddressModalOpen(false)}
+                onClick={() => closeOverlay(() => setAddressModalOpen(false))}
                 className="mt-2 w-full rounded-full bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-md transition hover:brightness-110"
               >
                 Confirmar Localização
