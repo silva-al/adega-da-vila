@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Trash2,
   Loader2,
+  Crown,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
@@ -376,6 +377,7 @@ function Index() {
   const [comboCart, setComboCart] = useState<ComboCartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
   const [purchaseMode, setPurchaseMode] = useState<"bottle" | "combo">("bottle");
   const [iceFlavors, setIceFlavors] = useState<Record<string, number>>({
     "Gelo de Coco": 4,
@@ -1180,6 +1182,40 @@ function Index() {
           </div>
 
           <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+            {/* First card in Grandes Marcas: VIP Combos */}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBrand(null);
+                setCat(cat === "Combos" ? "Todas" : "Combos");
+              }}
+              aria-label="Abrir Combos de Whisky e Gin"
+              className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
+            >
+              <div
+                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center transition sm:h-24 sm:w-24 ${
+                  cat === "Combos"
+                    ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
+                    : "border-amber-500/50 group-hover:border-amber-400"
+                }`}
+              >
+                <Crown className="h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
+                <span className="mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
+                  COMBO
+                </span>
+                <span className="text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
+                  Whisky &amp; Gin
+                </span>
+              </div>
+              <span
+                className={`text-[11px] font-bold ${
+                  cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
+                }`}
+              >
+                Combos
+              </span>
+            </button>
+
             {BRANDS.map((b) => {
               const active = selectedBrand === b.id;
               return (
@@ -1263,6 +1299,150 @@ function Index() {
                     Nenhuma bebida encontrada com esses filtros.
                   </p>
                 </div>
+              ) : cat === "Combos" && !search.trim() ? (
+                <div className="space-y-4">
+                  {/* VIP Black & Gold Lounge Header */}
+                  <div className="relative overflow-hidden rounded-3xl border border-amber-500/40 bg-gradient-to-br from-[#1f1708] via-[#0e0b06] to-[#1a1307] p-4 shadow-xl sm:p-6">
+                    <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-amber-500/15 blur-2xl" />
+                    <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                          <Crown className="h-3 w-3" /> Adega da Vila • Noite VIP
+                        </span>
+                        <h3 className="mt-2 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 bg-clip-text text-xl font-black text-transparent sm:text-2xl">
+                          Brindar com os Amigos
+                        </h3>
+                        <p className="mt-1 text-xs text-amber-100/80 sm:text-sm">
+                          Todo Combo inclui <strong className="text-amber-300">1 Garrafa + 4x Red Bull + 4x Gelos Saborizados</strong> (Coco, Melancia, Tropical ou Morango).
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap gap-1.5">
+                        {[
+                          { id: "all" as const, label: "Todos" },
+                          { id: "whisky" as const, label: "🥃 Whisky" },
+                          { id: "gin" as const, label: "🍸 Gin & Vodka" },
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setComboTab(tab.id)}
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                              comboTab === tab.id
+                                ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow"
+                                : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2-Column VIP Black & Gold Cards */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {list
+                      .filter((p) => {
+                        if (comboTab === "whisky") return p.name.toLowerCase().includes("whisky");
+                        if (comboTab === "gin") return !p.name.toLowerCase().includes("whisky");
+                        return true;
+                      })
+                      .map((p) => {
+                        const qty = cart[p.id] ?? 0;
+                        const isWhisky = p.name.toLowerCase().includes("whisky");
+                        return (
+                          <div
+                            key={`vip-${p.id}`}
+                            className="group flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-md transition hover:border-amber-400/70"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProduct(p)}
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-amber-400/40"
+                            >
+                              <img
+                                src={p.image}
+                                alt={p.name}
+                                className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
+                              />
+                            </button>
+
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[10px] font-black tracking-wider text-amber-400 uppercase">
+                                {isWhisky ? "Whisky" : "Gin / Vodka"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProduct(p)}
+                                className="mt-0.5 block w-full truncate text-left text-sm font-extrabold text-amber-50 hover:text-amber-300"
+                              >
+                                {p.name}
+                              </button>
+                              <p className="truncate text-[11px] text-amber-100/60">{p.desc}</p>
+
+                              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                                {qty > 0 ? (
+                                  <div className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-1.5 py-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => change(p.id, -1)}
+                                      className="grid h-6 w-6 place-items-center rounded-lg bg-black/60 text-xs font-bold text-amber-200"
+                                    >
+                                      −
+                                    </button>
+                                    <span className="text-xs font-black text-amber-300">{qty}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => change(p.id, 1)}
+                                      className="grid h-6 w-6 place-items-center rounded-lg bg-amber-400 text-xs font-black text-black"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => change(p.id, 1)}
+                                    className="rounded-xl border border-amber-500/35 bg-black/50 px-2.5 py-1.5 text-left transition hover:border-amber-400"
+                                  >
+                                    <span className="block text-[9px] font-bold text-amber-200/70 uppercase">
+                                      Só Garrafa
+                                    </span>
+                                    <span className="text-xs font-black text-amber-100">
+                                      {brl(p.price)}
+                                    </span>
+                                  </button>
+                                )}
+
+                                {p.comboPrice != null && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedProduct(p)}
+                                    className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 px-3 py-1.5 text-left text-black shadow transition hover:brightness-110 active:scale-95"
+                                  >
+                                    <span className="block text-[9px] font-black uppercase">
+                                      {p.comboLabel ?? "Combo"} • 4 Red Bull + 4 Gelos
+                                    </span>
+                                    <span className="text-xs font-black">
+                                      {brl(p.comboPrice)} →
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  <HorizontalShelf
+                    title="Indicações de Bebidas para Você"
+                    products={indicationProducts}
+                    cart={cart}
+                    onChange={change}
+                    onSelect={setSelectedProduct}
+                  />
+                </div>
               ) : (
                 <div className="space-y-4">
                   <HorizontalShelf
@@ -1287,21 +1467,95 @@ function Index() {
 
         {/* Horizontal Category Carousels (Rotated on return to home, zero duplicates) */}
         <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-5">
-          {orderedSections.map((sec) => (
-            <HorizontalShelf
-              key={sec.id}
-              title={sec.title}
-              products={dedupedSectionProducts[sec.id] ?? []}
-              cart={cart}
-              onChange={change}
-              onSelect={setSelectedProduct}
-              onViewAll={() => {
-                setSelectedBrand(null);
-                setCat(sec.catId);
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-            />
-          ))}
+          {orderedSections.map((sec) => {
+            const secItems = dedupedSectionProducts[sec.id] ?? [];
+            if (sec.id === "combos" && secItems.length > 0) {
+              return (
+                <section
+                  key={sec.id}
+                  className="rounded-3xl border border-amber-500/35 bg-gradient-to-br from-[#1b1408] via-[#0e0b06] to-[#171107] p-3.5 shadow-lg sm:p-4"
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Crown className="h-4 w-4 text-amber-400" />
+                      <h2 className="bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-xs font-black tracking-wider text-transparent uppercase sm:text-sm">
+                        {sec.title}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBrand(null);
+                        setCat("Combos");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-xs font-extrabold text-amber-300 hover:underline"
+                    >
+                      Ver Cardápio VIP →
+                    </button>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+                    {secItems.map((p) => (
+                      <div
+                        key={`home-vip-${p.id}`}
+                        className="flex w-[156px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2 transition hover:border-amber-400/70 sm:w-[172px]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProduct(p)}
+                          className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-white p-1.5"
+                        >
+                          <img
+                            src={p.image}
+                            alt={p.name}
+                            className="h-full w-full object-contain"
+                          />
+                        </button>
+                        <p className="line-clamp-2 min-h-[2rem] text-xs font-bold text-amber-50">
+                          {p.name}
+                        </p>
+                        <p className="mt-1 text-[11px] font-semibold text-amber-200/80">
+                          Garrafa {brl(p.price)}
+                        </p>
+                        {p.comboPrice != null ? (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProduct(p)}
+                            className="mt-1.5 w-full rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                          >
+                            Combo {brl(p.comboPrice)}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => change(p.id, 1)}
+                            className="mt-1.5 w-full rounded-lg border border-amber-500/40 bg-black/50 py-1.5 text-[11px] font-extrabold text-amber-200 hover:border-amber-400"
+                          >
+                            + Garrafa {brl(p.price)}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            }
+            return (
+              <HorizontalShelf
+                key={sec.id}
+                title={sec.title}
+                products={secItems}
+                cart={cart}
+                onChange={change}
+                onSelect={setSelectedProduct}
+                onViewAll={() => {
+                  setSelectedBrand(null);
+                  setCat(sec.catId);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
+            );
+          })}
         </div>
       </main>
 
