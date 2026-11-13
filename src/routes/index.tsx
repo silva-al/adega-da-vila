@@ -1113,6 +1113,7 @@ function Index() {
           <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[128px] sm:gap-2.5">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
+              const isComboTile = c.id === "Combos";
               return (
                 <button
                   key={c.id}
@@ -1120,6 +1121,7 @@ function Index() {
                     if (c.id === "Todas") {
                       resetToHome();
                     } else {
+                      setSearch("");
                       setCat(c.id);
                       if (c.id !== "Cervejas") setSelectedBrand(null);
                     }
@@ -1127,14 +1129,24 @@ function Index() {
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition sm:h-20 ${
-                      active
-                        ? "border-primary ring-2 ring-primary/40 shadow-glow"
-                        : "border-border/40 group-hover:border-primary/60"
+                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 p-1.5 transition sm:h-20 ${
+                      isComboTile
+                        ? active
+                          ? "border-amber-300 bg-gradient-to-br from-amber-400 via-yellow-500 to-amber-600 ring-2 ring-amber-400/60 shadow-glow"
+                          : "border-amber-400/80 bg-gradient-to-br from-amber-400 via-yellow-500 to-amber-600 group-hover:brightness-110"
+                        : active
+                          ? "border-primary bg-white ring-2 ring-primary/40 shadow-glow"
+                          : "border-border/40 bg-white group-hover:border-primary/60"
                     }`}
                   >
                     {c.badge && (
-                      <span className="absolute top-1 left-1 rounded bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white">
+                      <span
+                        className={`absolute top-1 left-1 rounded px-1.5 py-0.5 text-[9px] font-black ${
+                          isComboTile
+                            ? "bg-black text-amber-300"
+                            : "bg-[#E74C3C] text-white"
+                        }`}
+                      >
                         {c.badge}
                       </span>
                     )}
@@ -1144,14 +1156,20 @@ function Index() {
                           key={idx}
                           src={img}
                           alt={c.label}
-                          className="h-12 w-10 rounded object-contain sm:h-14 sm:w-12"
+                          className={`h-12 w-10 rounded object-contain sm:h-14 sm:w-12 ${
+                            isComboTile ? "drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]" : ""
+                          }`}
                         />
                       ))}
                     </div>
                   </div>
                   <span
                     className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${
-                      active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
+                      isComboTile
+                        ? "text-amber-300"
+                        : active
+                          ? "text-primary"
+                          : "text-foreground/90 group-hover:text-primary"
                     }`}
                   >
                     {c.label}
@@ -1186,6 +1204,7 @@ function Index() {
             <button
               type="button"
               onClick={() => {
+                setSearch("");
                 setSelectedBrand(null);
                 setCat(cat === "Combos" ? "Todas" : "Combos");
               }}
