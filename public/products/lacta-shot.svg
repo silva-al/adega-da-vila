@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+    <rect width="240" height="240" fill="#FFFFFF"/>
+    <ellipse cx="120" cy="186" rx="86" ry="10" fill="#E4E4E7"/>
+    <rect x="34" y="76" width="172" height="92" rx="10" fill="#FACC15"/>
+    <rect x="48" y="92" width="144" height="60" rx="6" fill="#1E40AF"/>
+    <text x="120" y="124" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, sans-serif" font-size="18" font-weight="900">SHOT</text>
+    <text x="120" y="142" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="10" font-weight="700">80g</text>
+  </svg>

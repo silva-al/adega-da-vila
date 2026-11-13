@@ -16,11 +16,15 @@ import {
   X,
   Clock,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import {
   BRANDS,
+  CATEGORIES,
+  HOME_SECTIONS,
   PRODUCTS,
   DELIVERY_ZONES,
   DEFAULT_DELIVERY_ZONE,
@@ -55,29 +59,19 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const CATS = [
-  { id: "Todas", label: "Todas", emoji: "🔥" },
-  { id: "Cervejas", label: "Cervejas", emoji: "🍺" },
-  { id: "Brindar com Leveza", label: "Brindar com Leveza", emoji: "🌿" },
-  { id: "Movimento e Energia", label: "Movimento e Energia", emoji: "⚡" },
-  { id: "Curtir com os Amigos", label: "Curtir com os Amigos", emoji: "🍹" },
-  { id: "Destilados", label: "Destilados", emoji: "🥃" },
-  { id: "Vinhos", label: "Vinhos", emoji: "🍷" },
-  { id: "Sem álcool", label: "Sem álcool", emoji: "🥤" },
-  { id: "Conveniência", label: "Conveniência", emoji: "🧊" },
-];
-
 const AGE_STORAGE_KEY = "adega_age_verified_18";
 
 function ProductCard({
   product: p,
   qty,
   onChange,
+  onSelect,
   compact = false,
 }: {
   product: Product;
   qty: number;
   onChange: (id: number, delta: number) => void;
+  onSelect?: (p: Product) => void;
   compact?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
@@ -86,12 +80,14 @@ function ProductCard({
   return (
     <div
       className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${
-        compact ? "w-[172px] shrink-0 sm:w-[196px]" : ""
+        compact ? "w-[168px] shrink-0 sm:w-[192px]" : ""
       }`}
     >
-      {/* Image Area */}
-      <div
-        className={`relative aspect-square w-full overflow-hidden ${
+      {/* Image Area (clickable to open quick view) */}
+      <button
+        type="button"
+        onClick={() => onSelect?.(p)}
+        className={`relative aspect-square w-full overflow-hidden text-left ${
           isSvg ? "bg-white" : "bg-[#18181b]"
         }`}
       >
@@ -137,16 +133,20 @@ function ProductCard({
             ♻️ Retornável
           </span>
         )}
-      </div>
+      </button>
 
       {/* Content */}
       <div className="flex flex-1 flex-col p-3 sm:p-3.5">
         <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
           {p.cat}
         </span>
-        <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug sm:text-[15px]">
+        <button
+          type="button"
+          onClick={() => onSelect?.(p)}
+          className="mt-0.5 line-clamp-2 text-left text-sm font-bold leading-snug hover:text-primary sm:text-[15px]"
+        >
           {p.name}
-        </h3>
+        </button>
         <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
 
         <div className="mt-auto pt-3">
@@ -193,6 +193,78 @@ function ProductCard({
   );
 }
 
+function HorizontalShelf({
+  title,
+  products,
+  cart,
+  onChange,
+  onSelect,
+  onViewAll,
+}: {
+  title: string;
+  products: Product[];
+  cart: Record<number, number>;
+  onChange: (id: number, delta: number) => void;
+  onSelect: (p: Product) => void;
+  onViewAll?: () => void;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+
+  if (products.length === 0) return null;
+
+  const scrollBy = (dir: number) => {
+    scrollerRef.current?.scrollBy({ left: dir * 420, behavior: "smooth" });
+  };
+
+  return (
+    <section>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
+          {title}
+        </h2>
+        <div className="flex items-center gap-1.5">
+          {onViewAll && (
+            <button
+              onClick={onViewAll}
+              className="mr-1 text-xs font-bold text-primary hover:underline"
+            >
+              Ver todas →
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Rolar para esquerda"
+            onClick={() => scrollBy(-1)}
+            className="hidden h-7 w-7 place-items-center rounded-full border bg-card text-muted-foreground transition hover:border-primary hover:text-foreground sm:grid"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Rolar para direita"
+            onClick={() => scrollBy(1)}
+            className="hidden h-7 w-7 place-items-center rounded-full border bg-card text-muted-foreground transition hover:border-primary hover:text-foreground sm:grid"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      <div ref={scrollerRef} className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+        {products.map((p) => (
+          <ProductCard
+            key={`${title}-${p.id}`}
+            product={p}
+            qty={cart[p.id] ?? 0}
+            onChange={onChange}
+            onSelect={onSelect}
+            compact
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Index() {
   const { orders } = useStore();
   const [isAdultConfirmed, setIsAdultConfirmed] = useState<boolean>(true);
@@ -200,6 +272,7 @@ function Index() {
 
   const [cat, setCat] = useState("Todas");
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -251,26 +324,22 @@ function Index() {
 
   const selectedZone = DELIVERY_ZONES.find((z) => z.id === selectedZoneId) ?? DEFAULT_DELIVERY_ZONE;
 
-  const recomendados = useMemo(
-    () => PRODUCTS.filter((p) => p.section === "recomendados"),
-    [],
-  );
-  const levezaProducts = useMemo(
-    () => PRODUCTS.filter((p) => p.section === "leveza"),
-    [],
-  );
-  const energiaProducts = useMemo(
-    () => PRODUCTS.filter((p) => p.section === "energia"),
-    [],
-  );
-  const curtirProducts = useMemo(
-    () => PRODUCTS.filter((p) => p.section === "curtir"),
-    [],
-  );
+  const sectionMap = useMemo(() => {
+    const map: Record<string, Product[]> = {};
+    for (const s of HOME_SECTIONS) {
+      map[s.id] = PRODUCTS.filter(
+        (p) => p.section === s.id || (p.sections?.includes(s.id) ?? false),
+      );
+    }
+    return map;
+  }, []);
 
   const list = useMemo(() => {
     return PRODUCTS.filter((p) => {
-      const matchesCat = cat === "Todas" || p.cat === cat;
+      const matchesCat =
+        cat === "Todas" ||
+        p.cat === cat ||
+        (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       const matchesSearch =
         !search.trim() ||
@@ -491,8 +560,58 @@ function Index() {
       )}
 
       <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-5 sm:pt-6">
-        {/* Grandes Marcas (Logo acima para o cliente escolher) */}
+        {/* Visual Category Grid with Product Images */}
         <section className="mb-6">
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-3">
+            {CATEGORIES.map((c) => {
+              const active = cat === c.id;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    setCat(c.id);
+                    if (c.id !== "Cervejas" && c.id !== "Todas") setSelectedBrand(null);
+                  }}
+                  className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                >
+                  <div
+                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition sm:h-20 ${
+                      active
+                        ? "border-primary ring-2 ring-primary/40 shadow-glow"
+                        : "border-border/40 group-hover:border-primary/60"
+                    }`}
+                  >
+                    {c.badge && (
+                      <span className="absolute top-1 left-1 rounded bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white">
+                        {c.badge}
+                      </span>
+                    )}
+                    <div className="flex h-full items-center justify-center -space-x-2">
+                      {c.images.map((img, idx) => (
+                        <img
+                          key={idx}
+                          src={img}
+                          alt={c.label}
+                          className="h-12 w-10 rounded object-contain sm:h-14 sm:w-12"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <span
+                    className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${
+                      active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
+                    }`}
+                  >
+                    {c.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Grandes Marcas (Logo acima para o cliente escolher) */}
+        <section className="mb-7">
           <div className="mb-2.5 flex items-baseline justify-between">
             <div>
               <h2 className="text-lg font-extrabold sm:text-xl">Cerveja Gelada</h2>
@@ -544,181 +663,176 @@ function Index() {
           </div>
         </section>
 
-        {/* Category Strip */}
-        <section className="mb-6">
-          <p className="mb-2 text-xs font-bold tracking-wider text-muted-foreground uppercase">
-            Explorar Categoria
-          </p>
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {CATS.map((c) => {
-              const active = cat === c.id;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => setCat(c.id)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold transition active:scale-95 sm:text-sm ${
-                    active
-                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                      : "bg-card text-foreground hover:border-primary/60"
-                  }`}
-                >
-                  <span className="text-base">{c.emoji}</span>
-                  <span>{c.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Curated App Sections from Screenshots */}
-        {cat === "Todas" && !selectedBrand && !search.trim() && (
-          <div className="mb-8 space-y-8">
-            {/* RECOMENDADOS PRA VOCÊ */}
-            <section>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
-                  Recomendados pra Você
+        {/* Filtered Horizontal Shelf (when a category, brand, or search is active) */}
+        {(cat !== "Todas" || selectedBrand || search.trim()) && (
+          <section id="catalogo" className="mb-8">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-extrabold sm:text-lg">
+                  {selectedBrand
+                    ? `${selectedBrand}`
+                    : search.trim()
+                      ? `Busca: "${search}"`
+                      : cat}
                 </h2>
-                <button
-                  onClick={() => setCat("Cervejas")}
-                  className="text-xs font-bold text-primary hover:underline"
-                >
-                  Ver todas →
-                </button>
+                <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                  {list.length} {list.length === 1 ? "produto" : "produtos"}
+                </span>
               </div>
-              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {recomendados.map((p) => (
-                  <ProductCard
-                    key={`rec-${p.id}`}
-                    product={p}
-                    qty={cart[p.id] ?? 0}
-                    onChange={change}
-                    compact
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* BRINDAR COM LEVEZA */}
-            <section>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
-                  Brindar com Leveza
-                </h2>
-                <button
-                  onClick={() => setCat("Brindar com Leveza")}
-                  className="text-xs font-bold text-primary hover:underline"
-                >
-                  Ver todas →
-                </button>
-              </div>
-              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {levezaProducts.map((p) => (
-                  <ProductCard
-                    key={`lev-${p.id}`}
-                    product={p}
-                    qty={cart[p.id] ?? 0}
-                    onChange={change}
-                    compact
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* MOVIMENTO E ENERGIA */}
-            <section>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
-                  Movimento e Energia
-                </h2>
-                <button
-                  onClick={() => setCat("Movimento e Energia")}
-                  className="text-xs font-bold text-primary hover:underline"
-                >
-                  Ver todas →
-                </button>
-              </div>
-              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {energiaProducts.map((p) => (
-                  <ProductCard
-                    key={`ene-${p.id}`}
-                    product={p}
-                    qty={cart[p.id] ?? 0}
-                    onChange={change}
-                    compact
-                  />
-                ))}
-              </div>
-            </section>
-
-            {/* CURTIR COM OS AMIGOS */}
-            <section>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
-                  Curtir com os Amigos
-                </h2>
-                <button
-                  onClick={() => setCat("Curtir com os Amigos")}
-                  className="text-xs font-bold text-primary hover:underline"
-                >
-                  Ver todas →
-                </button>
-              </div>
-              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {curtirProducts.map((p) => (
-                  <ProductCard
-                    key={`cur-${p.id}`}
-                    product={p}
-                    qty={cart[p.id] ?? 0}
-                    onChange={change}
-                    compact
-                  />
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* Full Catalog */}
-        <section id="catalogo">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-lg font-extrabold sm:text-xl">
-              {selectedBrand
-                ? `Produtos ${selectedBrand}`
-                : cat === "Todas"
-                  ? "Todo o Cardápio"
-                  : cat}
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              {list.length} {list.length === 1 ? "produto" : "produtos"}
-            </span>
-          </div>
-
-          {list.length === 0 ? (
-            <div className="rounded-2xl border bg-card p-10 text-center">
-              <p className="text-sm font-semibold text-muted-foreground">
-                Nenhuma bebida encontrada com esses filtros.
-              </p>
               <button
                 onClick={() => {
                   setSearch("");
                   setCat("Todas");
                   setSelectedBrand(null);
                 }}
-                className="mt-3 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground"
+                className="rounded-full border bg-card px-3 py-1 text-xs font-bold text-primary transition hover:border-primary"
               >
-                Ver todo o cardápio
+                Limpar filtro ✕
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {list.map((p) => (
-                <ProductCard key={p.id} product={p} qty={cart[p.id] ?? 0} onChange={change} />
-              ))}
-            </div>
-          )}
-        </section>
+
+            {list.length === 0 ? (
+              <div className="rounded-2xl border bg-card p-8 text-center">
+                <p className="text-sm font-semibold text-muted-foreground">
+                  Nenhuma bebida encontrada com esses filtros.
+                </p>
+              </div>
+            ) : (
+              <HorizontalShelf
+                title="Resultados para você"
+                products={list}
+                cart={cart}
+                onChange={change}
+                onSelect={setSelectedProduct}
+              />
+            )}
+          </section>
+        )}
+
+        {/* Horizontal Category Carousels (Always visible so customers discover all varieties) */}
+        <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-8">
+          {HOME_SECTIONS.map((sec) => (
+            <HorizontalShelf
+              key={sec.id}
+              title={sec.title}
+              products={sectionMap[sec.id] ?? []}
+              cart={cart}
+              onChange={change}
+              onSelect={setSelectedProduct}
+              onViewAll={() => {
+                setSelectedBrand(null);
+                setCat(sec.catId);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          ))}
+        </div>
       </main>
+
+      {/* Product Detail Quick-View Modal with Horizontal Related Carousel */}
+      {selectedProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setSelectedProduct(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                {selectedProduct.cat}
+              </span>
+              <button
+                onClick={() => setSelectedProduct(null)}
+                aria-label="Fechar"
+                className="grid h-8 w-8 place-items-center rounded-full bg-secondary text-foreground hover:bg-secondary/80"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <div
+                className={`relative aspect-square w-40 shrink-0 self-center overflow-hidden rounded-2xl border sm:w-48 ${
+                  selectedProduct.image.endsWith(".svg") ? "bg-white" : "bg-[#18181b]"
+                }`}
+              >
+                <img
+                  src={selectedProduct.image}
+                  alt={selectedProduct.name}
+                  className={`h-full w-full ${
+                    selectedProduct.image.endsWith(".svg") ? "object-contain p-3" : "object-cover"
+                  }`}
+                />
+                {selectedProduct.discountPct && (
+                  <span className="absolute top-2 left-2 rounded-md bg-[#E74C3C] px-2 py-0.5 text-xs font-extrabold text-white">
+                    -{selectedProduct.discountPct}%
+                  </span>
+                )}
+              </div>
+
+              <div className="flex-1">
+                <h3 className="text-lg font-extrabold sm:text-xl">{selectedProduct.name}</h3>
+                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+                  {selectedProduct.desc} · Temperatura ideal: {selectedProduct.temp}
+                </p>
+
+                <div className="mt-4 flex items-baseline gap-2">
+                  <span className="text-2xl font-extrabold text-foreground">
+                    {brl(selectedProduct.price)}
+                  </span>
+                  {selectedProduct.originalPrice && (
+                    <span className="text-sm text-muted-foreground line-through">
+                      {brl(selectedProduct.originalPrice)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4">
+                  {(cart[selectedProduct.id] ?? 0) > 0 ? (
+                    <div className="inline-flex items-center gap-4 rounded-xl border border-primary/40 bg-primary/10 p-1.5">
+                      <button
+                        onClick={() => change(selectedProduct.id, -1)}
+                        className="grid h-9 w-9 place-items-center rounded-lg bg-secondary font-bold text-foreground"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-6 text-center text-base font-extrabold text-primary">
+                        {cart[selectedProduct.id]}
+                      </span>
+                      <button
+                        onClick={() => change(selectedProduct.id, 1)}
+                        className="grid h-9 w-9 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
+                      >
+                        +
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => change(selectedProduct.id, 1)}
+                      className="w-full rounded-xl bg-primary px-6 py-3 text-sm font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto"
+                    >
+                      + Adicionar à Sacola
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Horizontal Related Products inside modal */}
+            <div className="mt-6 border-t pt-5">
+              <HorizontalShelf
+                title="Outras bebidas para você"
+                products={PRODUCTS.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
+                cart={cart}
+                onChange={change}
+                onSelect={setSelectedProduct}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Store Footer */}
       <footer className="mx-auto mt-10 max-w-6xl border-t px-4 py-6 text-xs text-muted-foreground sm:px-5">
