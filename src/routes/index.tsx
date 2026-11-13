@@ -1053,7 +1053,7 @@ function Index() {
       const lines = allOrderItems
         .map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`)
         .join("\n");
-      const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\nCliente: ${customerName}\n\n${lines}\n\nFrete (${selectedZone.distanciaKm}km): ${brl(fee)}\n*Total: ${brl(total)}*\n📍 Entrega: ${customAddress || selectedZone.label}`;
+      const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\n\nCliente: ${customerName}\n\n${lines}\n\nFrete (${selectedZone.distanciaKm}km): ${brl(fee)}\n\n*Total: ${brl(total)}*\n\nAtive a Notificação e Deixe o app em segundo plano pra receber a notificação que está chegando.\n\n📍 Entrega: ${customAddress || selectedZone.label}`;
       window.open(
         `https://wa.me/5519995518980?text=${encodeURIComponent(msg)}`,
         "_blank",
@@ -2108,7 +2108,7 @@ function Index() {
             {notifPermission !== "granted" && (
               <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
                 <span className="font-semibold text-amber-200">
-                  Ative a notificação para ficar atento na sua entrega!
+                  Ative a Notificação e deixe o app em segundo plano pra receber a notificação que está chegando.
                 </span>
                 <button
                   type="button"

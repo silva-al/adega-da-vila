@@ -1,9 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:09 (-03:00)  
+**Última atualização:** 2026-11-13 14:15 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Modelo padrão da mensagem de pedido no WhatsApp e aviso de notificação** em `src/routes/index.tsx`:
+  - Incluído o aviso `"Ative a Notificação e Deixe o app em segundo plano pra receber a notificação que está chegando."` no modelo padrão da mensagem do WhatsApp e no banner de *Meus Pedidos*.
 - **Correção de pedidos sumindo na inicialização do Supabase + WhatsApp da loja (`5519995518980`)**:
   - `src/lib/store.ts`: quando o Supabase está configurado, `loadInitialState` não exibe mais pedidos demo (`INITIAL_ORDERS`) antes da carga inicial; `initSupabaseRealtime` preserva pedidos locais recém-criados (`<60s`) que ainda não foram confirmados no banco e faz `upsert` automático, evitando que a entrega apareça e desapareça.
   - `src/routes/index.tsx` e `src/lib/store.ts`: atualizado o WhatsApp padrão/destino dos pedidos para `5519995518980` (`(19) 99551-8980`).
