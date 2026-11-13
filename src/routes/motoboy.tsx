@@ -38,10 +38,20 @@ export const Route = createFileRoute("/motoboy")({
   component: MotoboyPage,
 });
 
+function stripComplementForMaps(address: string): string {
+  return address
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s*•\s*/g, ", ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/,\s*,+/g, ",")
+    .trim();
+}
+
 function buildMapsDirectionsUrl(order: Pedido): string {
-  const addr = order.cliente.endereco?.trim();
-  const destination = addr
-    ? addr
+  const rawAddr = order.cliente.endereco?.trim();
+  const cleanAddr = rawAddr ? stripComplementForMaps(rawAddr) : "";
+  const destination = cleanAddr
+    ? cleanAddr
     : `${order.cliente.lat},${order.cliente.lng}`;
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
