@@ -1799,7 +1799,7 @@ export function createNewOrder(params: {
     cliente,
     entregadorId: DEFAULT_DRIVER.id,
     entregador: DEFAULT_DRIVER,
-    status: "EM_ROTA",
+    status: "PENDENTE",
     subtotal: params.subtotal,
     frete: params.frete,
     total: params.subtotal + params.frete,
@@ -1816,6 +1816,17 @@ export function createNewOrder(params: {
   }));
 
   return newOrder;
+}
+
+export function acceptOrderForDelivery(orderId: string) {
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) =>
+      o.id === orderId && (o.status === "PENDENTE" || o.status === "PREPARANDO")
+        ? { ...o, status: "EM_ROTA" }
+        : o,
+    ),
+  }));
 }
 
 export function resetGeofenceCacheForOrder(orderId: string) {
@@ -1847,8 +1858,22 @@ export function useStore() {
     setLocalState(memoryState);
     const listener = () => setLocalState(memoryState);
     listeners.add(listener);
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          memoryState = JSON.parse(e.newValue) as StoreState;
+          listeners.forEach((l) => l());
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
     return () => {
       listeners.delete(listener);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
