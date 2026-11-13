@@ -102,10 +102,10 @@ export function getOrderCoords(
 ): { lat: number; lng: number } {
   const geo = geocodedCoords[order.id];
   if (geo) {
-    // Se há GPS de apoio salvo, usa-o apenas se bater próximo do endereço digitado (<= 800m)
+    // Se há GPS salvo no momento do pedido, usa-o apenas se bater com a rua digitada (<= 1000m)
     if (
       order.cliente.localizacaoPrecisa &&
-      haversineMeters(geo.lat, geo.lng, order.cliente.lat, order.cliente.lng) <= 800
+      haversineMeters(geo.lat, geo.lng, order.cliente.lat, order.cliente.lng) <= 1000
     ) {
       return { lat: order.cliente.lat, lng: order.cliente.lng };
     }

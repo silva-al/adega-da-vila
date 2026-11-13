@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 16:05 (-03:00)  
+**Última atualização:** 2026-11-13 16:12 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção da precisão do pino da casa (`🏠`) no mapa ao pedir no próprio endereço (`src/routes/index.tsx`, `src/lib/geocode.ts`, `src/lib/routeOrder.ts`)**:
+  - `useGpsForDelivery` reativado por padrão com sincronização inteligente: ao abrir a sacola/endereço, captura um snapshot único do GPS do cliente (desligado logo após confirmar o pedido).
+  - Quando o cliente pede no próprio endereço (`dist <= 400m` se número existir no OSM ou `<= 1000m` ao longo da mesma rua), o pino `🏠` usa o ponto exato onde ele pediu — evitando cair no meio/fim da rua (~113m longe quando o OSM não tem o número da casa). Se pedir longe (trabalho/mercado), descarta o GPS e prioriza o endereço digitado.
+  - Melhorado fallback de `geocodeAppAddress` em `src/lib/geocode.ts` usando `postalcode` (CEP) junto da rua para acertar o quarteirão em ruas longas.
 - **Rastreamento reformulado: barra fina no rodapé + tela cheia estilo Uber (`src/routes/index.tsx`, `src/components/LiveDeliveryMap.tsx`)**:
   - Substituído o card flutuante grande (que cobria os produtos e repetia o texto da entrega) por uma barra fina discreta no rodapé (`Ver mapa`) sem obstruir a vitrine e sem conflitar com o botão flutuante do WhatsApp.
   - Ao tocar na barra (ou em *Acompanhar Entrega ao Vivo* / *Acompanhar no mapa*), abre um painel amplo estilo Uber (`trackingSheetOpen`) com mapa noturno grande (`42vh`), barra de progresso em 4 etapas (*Recebido → Separando → Em rota → Chegando*), ETA + fila sem repetição (`Entrega X de Y`), nome/GPS do motoboy e endereço.

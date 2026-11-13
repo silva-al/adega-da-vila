@@ -414,7 +414,7 @@ function Index() {
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
     null,
   );
-  const [useGpsForDelivery, setUseGpsForDelivery] = useState(false);
+  const [useGpsForDelivery, setUseGpsForDelivery] = useState(true);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "imprecise" | "error">(
     "idle",
   );
@@ -484,7 +484,7 @@ function Index() {
   const gpsLocationBlock = (
     <div className="space-y-1.5 rounded-xl border border-border/60 bg-background/50 p-2.5">
       <p className="text-[10px] font-bold text-sky-300">
-        📍 Prioridade de entrega: sempre a rua e o número digitados acima (mesmo se você pedir e sair).
+        📍 Sincronização inteligente: se estiver no endereço ao pedir, salva o ponto exato da porta; se pedir de outro local, vale o endereço digitado.
       </p>
 
       <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-background/70 px-2 py-1.5 text-[11px] font-semibold text-foreground">
@@ -502,7 +502,7 @@ function Index() {
           }}
           className="h-3.5 w-3.5 accent-emerald-500"
         />
-        <span>Estou parado no endereço agora e quero anexar meu GPS como apoio (opcional)</span>
+        <span>Sincronizar GPS exato se eu estiver no endereço (desmarque se pedir para outra pessoa)</span>
       </label>
 
       {useGpsForDelivery && (
@@ -520,13 +520,13 @@ function Index() {
           <MapPin className="h-4 w-4 shrink-0" />
           {gpsStatus === "loading"
             ? gpsCoords
-              ? `Refinando GPS de apoio (±${gpsCoords.accuracy}m)...`
-              : "Capturando GPS de apoio..."
+              ? `Refinando GPS (±${gpsCoords.accuracy}m)...`
+              : "Capturando localização exata..."
             : gpsStatus === "ok" && gpsCoords
-              ? `🎯 GPS de apoio salvo (±${gpsCoords.accuracy}m) • atualizar`
+              ? `🎯 Localização exata salva (±${gpsCoords.accuracy}m) • atualizar`
               : gpsStatus === "imprecise"
                 ? `⚠️ Sinal GPS fraco (±${lastRawAccuracy ?? "?"}m) • tentar de novo`
-                : "📍 Capturar GPS de apoio agora"}
+                : "📍 Capturar localização exata agora"}
         </button>
       )}
     </div>
@@ -543,7 +543,7 @@ function Index() {
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
   const hasRestoredComboTabRef = useRef(false);
 
-  // Captura GPS apenas se o cliente ativar opcionalmente o GPS de apoio
+  // Ao abrir a sacola/endereço com sincronização ativa, captura snapshot do local do pedido
   useEffect(() => {
     if ((cartOpen || addressModalOpen) && useGpsForDelivery && (gpsStatus === "idle" || !gpsCoords)) {
       captureCustomerLocation();
@@ -1293,20 +1293,43 @@ function Index() {
     setPinnedOrderId(newOrder.id);
 
     const orderId = newOrder.id;
-    // Prioridade máxima: sempre geocodificar a rua e o número digitados
-    void geocodeAppAddress(newOrder.cliente.endereco).then((geo) => {
+    const geocodePromise = geocodeAppAddress(newOrder.cliente.endereco);
+
+    void geocodePromise.then((geo) => {
       if (!geo) return;
       if (!preciseGps) {
         updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
         return;
       }
-      // Se o cliente anexou GPS opcional, mas o endereço digitado fica a > 800m (pediu de outro local),
-      // prevalece sempre o endereço digitado.
+      // Se o número exato existe no OSM, tolera até 400m; se o OSM só achou o centro da rua,
+      // tolera até 1000m ao longo da mesma rua para manter o GPS exato da porta onde o cliente pediu.
+      const maxDist = geo.exact ? 400 : 1000;
       const dist = haversineMeters(geo.lat, geo.lng, preciseGps.lat, preciseGps.lng);
-      if (dist > 800) {
+      if (dist > maxDist) {
+        // Cliente pediu de outro lugar (trabalho/mercado): descarta GPS e prioriza o endereço digitado.
         updateOrderClienteCoords(orderId, geo.lat, geo.lng, false, undefined, true);
       }
     });
+
+    // Se o cliente clicou rápido antes do GPS travar, ainda captura 1 snapshot único se permitido
+    if (!preciseGps && useGpsForDelivery && typeof navigator !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const acc = Math.round(pos.coords.accuracy);
+          if (acc > 150) return;
+          void geocodePromise.then((geo) => {
+            if (geo) {
+              const maxDist = geo.exact ? 400 : 1000;
+              const dist = haversineMeters(geo.lat, geo.lng, pos.coords.latitude, pos.coords.longitude);
+              if (dist > maxDist) return;
+            }
+            updateOrderClienteCoords(orderId, pos.coords.latitude, pos.coords.longitude, true, acc);
+          });
+        },
+        () => undefined,
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      );
+    }
 
     setCart({});
     setComboCart([]);

@@ -110,6 +110,14 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
     if (exact) return exact;
   }
 
+  if (a.cep) {
+    const cepStreet = toResult(
+      await nominatim({ street: a.street, city, state, postalcode: a.cep, country: "Brasil" }),
+      false,
+    );
+    if (cepStreet) return { ...cepStreet, exact: false };
+  }
+
   const streetOnly = toResult(
     await nominatim({ street: a.street, city, state, country: "Brasil" }),
     false,
