@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 16:12 (-03:00)  
+**Última atualização:** 2026-11-13 16:24 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Origem fixa da moto na Adega da Vila até o motoboy iniciar o trajeto real (`src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - `DEFAULT_DRIVER.lat/lng` configurado exatamente nas coordenadas da Adega (`-22.8742, -47.2138` em Hortolândia/SP).
+  - Em `src/routes/index.tsx`, `trackingDriverLive` agora inicia a rota da moto sempre na **Adega da Vila** (`ADEGA_ORIGIN`), mostrando a distância real da loja até o cliente e só atualizando a posição da moto para o GPS do celular quando o motoboy estiver em trânsito com sinal ativo.
 - **Correção da precisão do pino da casa (`🏠`) no mapa ao pedir no próprio endereço (`src/routes/index.tsx`, `src/lib/geocode.ts`, `src/lib/routeOrder.ts`)**:
   - `useGpsForDelivery` reativado por padrão com sincronização inteligente: ao abrir a sacola/endereço, captura um snapshot único do GPS do cliente (desligado logo após confirmar o pedido).
   - Quando o cliente pede no próprio endereço (`dist <= 400m` se número existir no OSM ou `<= 1000m` ao longo da mesma rua), o pino `🏠` usa o ponto exato onde ele pediu — evitando cair no meio/fim da rua (~113m longe quando o OSM não tem o número da casa). Se pedir longe (trabalho/mercado), descarta o GPS e prioriza o endereço digitado.

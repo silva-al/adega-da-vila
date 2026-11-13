@@ -1370,25 +1370,33 @@ function Index() {
     ? activeRouteOrders.findIndex((o) => o.id === trackingOrder.id)
     : -1;
   const trackingDriverLive = useMemo(() => {
-    if (!trackingOrder?.entregador?.gpsAtualizadoEm) return null;
-    const updatedMs = Date.parse(trackingOrder.entregador.gpsAtualizadoEm);
-    if (!Number.isFinite(updatedMs) || nowTickMs - updatedMs > 5 * 60_000) return null;
+    // Posição base do motoboy: se o motoboy já transmitiu GPS nos últimos 5 min, usa o GPS dele.
+    // Caso contrário (está na loja preparando/esperando sair), a moto começa na própria Adega da Vila!
+    const isLive =
+      Boolean(trackingOrder?.entregador?.gpsAtualizadoEm) &&
+      nowTickMs - Date.parse(trackingOrder!.entregador!.gpsAtualizadoEm!) <= 5 * 60_000;
+
+    const driverLat = isLive ? trackingOrder!.entregador!.lat : ADEGA_ORIGIN.lat;
+    const driverLng = isLive ? trackingOrder!.entregador!.lng : ADEGA_ORIGIN.lng;
+    const destLat = trackingOrder ? trackingOrder.cliente.lat : ADEGA_ORIGIN.lat;
+    const destLng = trackingOrder ? trackingOrder.cliente.lng : ADEGA_ORIGIN.lng;
+
     const distMeters = Math.round(
-      haversineMeters(
-        trackingOrder.entregador.lat,
-        trackingOrder.entregador.lng,
-        trackingOrder.cliente.lat,
-        trackingOrder.cliente.lng,
-      ),
+      haversineMeters(driverLat, driverLng, destLat, destLng),
     );
-    const secsAgo = Math.max(0, Math.round((nowTickMs - updatedMs) / 1000));
+    const updatedMs = trackingOrder?.entregador?.gpsAtualizadoEm
+      ? Date.parse(trackingOrder.entregador.gpsAtualizadoEm)
+      : 0;
+    const secsAgo = isLive && updatedMs > 0 ? Math.max(0, Math.round((nowTickMs - updatedMs) / 1000)) : 0;
     const etaMin = Math.max(1, Math.round((distMeters * 1.25) / 400));
+
     return {
-      lat: trackingOrder.entregador.lat,
-      lng: trackingOrder.entregador.lng,
+      lat: driverLat,
+      lng: driverLng,
       distMeters,
       secsAgo,
       etaMin,
+      isLive,
     };
   }, [trackingOrder, nowTickMs]);
 
@@ -2684,11 +2692,11 @@ function Index() {
                     </span>
                     {trackingDriverLive && (
                       <span className="text-[10px] font-bold text-emerald-400">
-                        {trackingDriverLive.secsAgo <= 5
-                          ? "GPS ao vivo"
-                          : trackingDriverLive.secsAgo < 60
-                            ? `Atualizado há ${trackingDriverLive.secsAgo}s`
-                            : `Atualizado há ${Math.floor(trackingDriverLive.secsAgo / 60)}min`}
+                        {trackingDriverLive.isLive
+                          ? trackingDriverLive.secsAgo <= 5
+                            ? "GPS ao vivo"
+                            : `Atualizado há ${trackingDriverLive.secsAgo}s`
+                          : "Aguardando saída da Adega"}
                       </span>
                     )}
                   </div>

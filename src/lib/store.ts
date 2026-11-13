@@ -1523,8 +1523,8 @@ export const DEFAULT_DRIVER: Entregador = {
   veiculo: "Honda CG 160 Titan",
   placa: "BRA2E19",
   disponivel: true,
-  lat: -23.561,
-  lng: -46.655,
+  lat: -22.8742,
+  lng: -47.2138,
   backgroundGeoAtivo: true,
   antiGpsFakeOk: true,
 };
