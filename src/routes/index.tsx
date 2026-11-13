@@ -627,11 +627,20 @@ function Index() {
   }, [sectionMap, homeRotation]);
 
   const list = useMemo(() => {
+    const convenienciaCats = new Set([
+      "Conveniência",
+      "Churrasco",
+      "Chocolates",
+      "Águas e Gelo",
+      "Salgadinhos",
+      "Refri e Energ",
+    ]);
     return PRODUCTS.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
         p.cat === cat ||
-        (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice));
+        (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)) ||
+        (cat === "Conveniência" && convenienciaCats.has(p.cat));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       const matchesSearch =
         !search.trim() ||

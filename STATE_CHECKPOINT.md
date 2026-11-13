@@ -1,16 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 00:34 (-03:00)  
+**Última atualização:** 2026-11-13 00:35 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Redução dos espaçamentos verticais na tela inicial** em `src/routes/index.tsx`:
-  - Aproximação entre a grade de categorias, a seção **Cerveja Gelada / Grandes Marcas** e as prateleiras horizontais (`mb-3.5`, `mb-4`, `space-y-5`, `mb-2`, `pb-1`).
-- **Localização da Adega clicável para Google Maps** (`Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP`).
-- **Persistência de tela ao atualizar + suporte ao botão/gesto Voltar do celular** e **modal do produto compacto com Voltar/X fixo**.
+- **Categoria Conveniência ampliada** em `src/routes/index.tsx` e `src/lib/store.ts`:
+  - Ao selecionar **Conveniência**, exibe todos os itens não-cerveja de conveniência: carvão (`Churrasco`), chocolates (`Chocolates`), gelo e águas (`Águas e Gelo`), salgadinhos (`Salgadinhos`), tônica (`Conveniência`) e refris/energéticos (`Refri e Energ`).
+  - Ícone da categoria Conveniência atualizado com fotos de gelo, carvão e chocolate.
+- **Redução dos espaçamentos verticais na tela inicial** e **link da localização da Adega para Google Maps**.
 
 ## Arquivos alterados nesta etapa
 - `src/routes/index.tsx`
+- `src/lib/store.ts`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências

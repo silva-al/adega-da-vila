@@ -122,7 +122,7 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Águas e Gelo", label: "Águas e Gelo", images: ["/products/agua-gas.jpg", "/products/gelo.jpg"] },
   { id: "Destilados", label: "Destilados", images: ["/products/chivas-12.jpg", "/products/absolut-1l.jpg", "/products/tanqueray-750.jpg"] },
   { id: "Chocolates", label: "Chocolates", images: ["/products/lacta-caixa.jpg", "/products/bis-aoleite.jpg"] },
-  { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/tonica-antarctica-350.jpg"] },
+  { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/carvao.jpg", "/products/lacta-caixa.jpg"] },
 ];
 
 export const HOME_SECTIONS: { id: ProductSection; title: string; catId: string }[] = [
