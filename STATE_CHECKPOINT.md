@@ -1,9 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:07 (-03:00)  
+**Última atualização:** 2026-11-13 18:08 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Continuação automática da rota entre entregas no `/motoboy` (`src/routes/motoboy.tsx`)**:
+  - Ao confirmar uma entrega quando há 2 ou mais pedidos em rota (`Confirmar Entregue e Iniciar Próxima Rota`), o sistema agora calcula a próxima parada mais próxima a partir do endereço recém-entregue e abre o Google Maps com origem no endereço da entrega concluída (em vez de voltar à Adega), mantendo a Adega como origem automática quando há apenas 1 entrega.
 - **Substituição do favicon da Lovable pela logo da Adega da Vila (`public/favicon.ico`, `src/routes/__root.tsx`)**:
   - Gerado `public/favicon.ico` a partir de `public/logo.png` e atualizados os links de ícone em `src/routes/__root.tsx` (`icon`, `shortcut icon`, `apple-touch-icon` e `og:image`) com cache-busting `?v=2`, além de remover a meta tag `@Lovable`.
 - **Saída automática da Adega sem banner/botões manuais no `/motoboy` (`src/routes/motoboy.tsx`)**:

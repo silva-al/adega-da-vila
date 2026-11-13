@@ -51,9 +51,12 @@ export const Route = createFileRoute("/motoboy")({
   component: MotoboyPage,
 });
 
-function buildMapsDirectionsUrl(order: Pedido): string {
+function buildMapsDirectionsUrl(order: Pedido, originOverride?: string): string {
   const destination = getMapsDestination(order);
-  return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=driving`;
+  const origin = originOverride
+    ? encodeURIComponent(originOverride).replace(/%2C/gi, ",")
+    : getAdegaOriginParam();
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=driving`;
 }
 
 function buildMultiStopMapsUrl(stops: Pedido[]): string {
@@ -735,10 +738,11 @@ function MotoboyPage() {
                         type="button"
                         onClick={() => {
                           const remaining = emRota.filter((o) => o.id !== order.id);
+                          const currentStopCoords = getOrderCoords(order, geocodedCoords);
                           updateOrderDistance(order.id, 0);
                           const nextStop = sortOrdersNearestToFarthest(
                             remaining,
-                            ADEGA_ORIGIN,
+                            currentStopCoords,
                             geocodedCoords,
                           )[0];
                           if (nextStop) {
@@ -746,7 +750,7 @@ function MotoboyPage() {
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
                             );
                             window.open(
-                              buildMapsDirectionsUrl(nextStop),
+                              buildMapsDirectionsUrl(nextStop, getMapsDestination(order)),
                               "_blank",
                               "noopener,noreferrer",
                             );
