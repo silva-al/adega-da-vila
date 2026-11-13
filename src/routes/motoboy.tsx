@@ -872,7 +872,7 @@ function MotoboyPage() {
                         >
                           <RotateCcw className="h-3 w-3" /> Reabrir rota
                         </button>
-                        {isCancelled && (
+                        {(isDelivered || isCancelled) && (
                           <button
                             type="button"
                             onClick={() => {

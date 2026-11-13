@@ -1637,8 +1637,207 @@ interface StoreState {
 }
 
 const STORAGE_KEY = "adega_da_vila_state_v1";
+const PENDING_MUTATIONS_KEY = "adega_da_vila_pending_mutations_v1";
+const PENDING_DELETES_KEY = "adega_da_vila_pending_deletes_v1";
+const PENDING_INSERTS_KEY = "adega_da_vila_pending_inserts_v1";
+
+const PENDING_UNSYNCED_TTL_MS = 15 * 60_000;
+const SYNCED_SHIELD_TTL_MS = 15_000;
+const DELETED_TOMBSTONE_TTL_MS = 10 * 60_000;
 
 const DEMO_ORDER_IDS = new Set(INITIAL_ORDERS.map((o) => o.id));
+
+interface PendingMutation {
+  status: OrderStatus;
+  distanciaMetros?: number;
+  notificadoGeofence?: boolean;
+  at: number;
+  synced?: boolean;
+}
+
+interface PendingDelete {
+  at: number;
+  synced?: boolean;
+}
+
+function readJsonStorage<T extends Record<string, unknown>>(key: string): T {
+  if (typeof window === "undefined") return {} as T;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : ({} as T);
+  } catch {
+    return {} as T;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadPendingMutationsFromStorage(): Record<string, PendingMutation> {
+  const parsed = readJsonStorage<Record<string, PendingMutation>>(PENDING_MUTATIONS_KEY);
+  const now = Date.now();
+  const result: Record<string, PendingMutation> = {};
+  for (const [id, m] of Object.entries(parsed)) {
+    if (!m || typeof m.at !== "number") continue;
+    const ttl = m.synced ? SYNCED_SHIELD_TTL_MS : PENDING_UNSYNCED_TTL_MS;
+    if (now - m.at < ttl) {
+      result[id] = m;
+    }
+  }
+  return result;
+}
+
+function loadPendingDeletesFromStorage(): Record<string, PendingDelete> {
+  const parsed = readJsonStorage<Record<string, PendingDelete>>(PENDING_DELETES_KEY);
+  const now = Date.now();
+  const result: Record<string, PendingDelete> = {};
+  for (const [id, d] of Object.entries(parsed)) {
+    if (!d || typeof d.at !== "number") continue;
+    // Enquanto não confirmado no banco, mantém até 7 dias; após confirmado, segura 10 min contra ecos
+    const ttl = d.synced ? DELETED_TOMBSTONE_TTL_MS : 7 * 24 * 60 * 60_000;
+    if (now - d.at < ttl) {
+      result[id] = d;
+    }
+  }
+  return result;
+}
+
+function loadPendingInsertsFromStorage(): Record<string, number> {
+  const parsed = readJsonStorage<Record<string, number>>(PENDING_INSERTS_KEY);
+  const now = Date.now();
+  const result: Record<string, number> = {};
+  for (const [id, at] of Object.entries(parsed)) {
+    if (typeof at === "number" && now - at < PENDING_UNSYNCED_TTL_MS) {
+      result[id] = at;
+    }
+  }
+  return result;
+}
+
+let pendingMutations: Record<string, PendingMutation> = loadPendingMutationsFromStorage();
+let pendingDeletes: Record<string, PendingDelete> = loadPendingDeletesFromStorage();
+let pendingInserts: Record<string, number> = loadPendingInsertsFromStorage();
+
+function reloadSyncMapsFromStorage() {
+  pendingMutations = loadPendingMutationsFromStorage();
+  pendingDeletes = loadPendingDeletesFromStorage();
+  pendingInserts = loadPendingInsertsFromStorage();
+}
+
+function savePendingMutations() {
+  writeJsonStorage(PENDING_MUTATIONS_KEY, pendingMutations);
+}
+
+function savePendingDeletes() {
+  writeJsonStorage(PENDING_DELETES_KEY, pendingDeletes);
+}
+
+function savePendingInserts() {
+  writeJsonStorage(PENDING_INSERTS_KEY, pendingInserts);
+}
+
+function isOrderDeleted(orderId: string): boolean {
+  const d = pendingDeletes[orderId];
+  if (!d) return false;
+  const ttl = d.synced ? DELETED_TOMBSTONE_TTL_MS : 7 * 24 * 60 * 60_000;
+  if (Date.now() - d.at >= ttl) {
+    delete pendingDeletes[orderId];
+    savePendingDeletes();
+    return false;
+  }
+  return true;
+}
+
+function markPendingMutation(
+  orderId: string,
+  patch: Pick<PendingMutation, "status" | "distanciaMetros" | "notificadoGeofence">,
+) {
+  pendingMutations[orderId] = { ...patch, at: Date.now(), synced: false };
+  savePendingMutations();
+}
+
+function markPendingMutationSynced(orderId: string, confirmedStatus: OrderStatus) {
+  const pending = pendingMutations[orderId];
+  if (pending && pending.status === confirmedStatus) {
+    pending.synced = true;
+    pending.at = Date.now();
+    savePendingMutations();
+  }
+}
+
+function markPendingDeletes(orderIds: string[]) {
+  if (orderIds.length === 0) return;
+  const now = Date.now();
+  let changedMutations = false;
+  let changedInserts = false;
+  for (const id of orderIds) {
+    pendingDeletes[id] = { at: now, synced: false };
+    if (pendingMutations[id]) {
+      delete pendingMutations[id];
+      changedMutations = true;
+    }
+    if (pendingInserts[id]) {
+      delete pendingInserts[id];
+      changedInserts = true;
+    }
+  }
+  savePendingDeletes();
+  if (changedMutations) savePendingMutations();
+  if (changedInserts) savePendingInserts();
+}
+
+function markPendingDeleteSynced(orderId: string) {
+  if (pendingDeletes[orderId]) {
+    pendingDeletes[orderId] = { at: Date.now(), synced: true };
+    savePendingDeletes();
+  }
+}
+
+function markPendingInsert(orderId: string) {
+  pendingInserts[orderId] = Date.now();
+  savePendingInserts();
+}
+
+function clearPendingInsert(orderId: string) {
+  if (pendingInserts[orderId]) {
+    delete pendingInserts[orderId];
+    savePendingInserts();
+  }
+}
+
+function applyPendingMutationToOrder(order: Pedido): Pedido {
+  const pending = pendingMutations[order.id];
+  if (!pending) return order;
+  const ttl = pending.synced ? SYNCED_SHIELD_TTL_MS : PENDING_UNSYNCED_TTL_MS;
+  if (Date.now() - pending.at >= ttl) {
+    delete pendingMutations[order.id];
+    savePendingMutations();
+    return order;
+  }
+  if (pending.synced && order.status === pending.status) {
+    return order;
+  }
+  return {
+    ...order,
+    status: pending.status,
+    ...(pending.distanciaMetros !== undefined ? { distanciaMetros: pending.distanciaMetros } : {}),
+    ...(pending.notificadoGeofence !== undefined
+      ? { notificadoGeofence: pending.notificadoGeofence }
+      : {}),
+  };
+}
+
+function sanitizeOrders(orders: Pedido[]): Pedido[] {
+  return orders
+    .filter((o) => (!isSupabaseConfigured || !DEMO_ORDER_IDS.has(o.id)) && !isOrderDeleted(o.id))
+    .map(applyPendingMutationToOrder);
+}
 
 function loadInitialState(): StoreState {
   if (typeof window === "undefined") {
@@ -1653,9 +1852,8 @@ function loadInitialState(): StoreState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoreState;
-      if (isSupabaseConfigured && Array.isArray(parsed.orders)) {
-        // Nunca exibe pedidos demo quando o Supabase é a fonte oficial
-        parsed.orders = parsed.orders.filter((o) => !DEMO_ORDER_IDS.has(o.id));
+      if (Array.isArray(parsed.orders)) {
+        parsed.orders = sanitizeOrders(parsed.orders);
       }
       return parsed;
     }
@@ -1679,12 +1877,18 @@ const syncChannel =
 
 if (typeof window !== "undefined") {
   const handleExternalSync = () => {
+    reloadSyncMapsFromStorage();
     memoryState = loadInitialState();
     listeners.forEach((l) => l());
   };
 
   window.addEventListener("storage", (e) => {
-    if (e.key === STORAGE_KEY) {
+    if (
+      e.key === STORAGE_KEY ||
+      e.key === PENDING_MUTATIONS_KEY ||
+      e.key === PENDING_DELETES_KEY ||
+      e.key === PENDING_INSERTS_KEY
+    ) {
       handleExternalSync();
     }
   });
@@ -1695,7 +1899,11 @@ if (typeof window !== "undefined") {
 }
 
 function setState(updater: (prev: StoreState) => StoreState) {
-  memoryState = updater(memoryState);
+  const next = updater(memoryState);
+  memoryState = {
+    ...next,
+    orders: sanitizeOrders(next.orders),
+  };
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryState));
@@ -1763,59 +1971,6 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
 
 let supabaseInitialized = false;
 
-// Ações do motoboy pendentes de confirmação no Supabase. Persistidas no
-// localStorage para sobreviver a um F5 feito antes da requisição terminar.
-const PENDING_MUTATIONS_KEY = "adega_da_vila_pending_mutations_v1";
-const PENDING_MUTATION_TTL_MS = 10 * 60_000;
-
-interface PendingMutation {
-  status: OrderStatus;
-  at: number;
-}
-
-function loadPendingMutations(): Record<string, PendingMutation> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(PENDING_MUTATIONS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, PendingMutation>;
-    const now = Date.now();
-    const result: Record<string, PendingMutation> = {};
-    for (const [id, m] of Object.entries(parsed)) {
-      if (m && typeof m.at === "number" && now - m.at < PENDING_MUTATION_TTL_MS) {
-        result[id] = m;
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
-}
-
-const pendingMutations: Record<string, PendingMutation> = loadPendingMutations();
-
-function savePendingMutations() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(PENDING_MUTATIONS_KEY, JSON.stringify(pendingMutations));
-  } catch {
-    // ignore
-  }
-}
-
-function markPendingMutation(orderId: string, status: OrderStatus) {
-  pendingMutations[orderId] = { status, at: Date.now() };
-  savePendingMutations();
-}
-
-function clearPendingMutation(orderId: string, confirmedStatus: OrderStatus) {
-  const pending = pendingMutations[orderId];
-  if (pending && pending.status === confirmedStatus) {
-    delete pendingMutations[orderId];
-    savePendingMutations();
-  }
-}
-
 const STATUS_RANK: Record<OrderStatus, number> = {
   PENDENTE: 1,
   PREPARANDO: 2,
@@ -1825,35 +1980,75 @@ const STATUS_RANK: Record<OrderStatus, number> = {
   CANCELADO: 6,
 };
 
-function mergeIncomingOrder(local: Pedido | undefined, incoming: Pedido): Pedido {
+// Fila sequencial por pedido: garante que um PATCH antigo nunca sobrescreve um ENTREGUE ou DELETE mais novo.
+const orderWriteQueues = new Map<string, Promise<void>>();
+
+function enqueueOrderWrite(orderId: string, task: () => Promise<void>) {
+  const prev = orderWriteQueues.get(orderId) ?? Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(task)
+    .finally(() => {
+      if (orderWriteQueues.get(orderId) === next) {
+        orderWriteQueues.delete(orderId);
+      }
+    });
+  orderWriteQueues.set(orderId, next);
+}
+
+function mergeIncomingOrder(local: Pedido | undefined, incoming: Pedido): Pedido | null {
+  if (isOrderDeleted(incoming.id)) return null;
   const pending = pendingMutations[incoming.id];
   if (pending) {
-    if (Date.now() - pending.at >= PENDING_MUTATION_TTL_MS) {
+    const ttl = pending.synced ? SYNCED_SHIELD_TTL_MS : PENDING_UNSYNCED_TTL_MS;
+    if (Date.now() - pending.at >= ttl) {
       delete pendingMutations[incoming.id];
       savePendingMutations();
-    } else if (STATUS_RANK[incoming.status] < STATUS_RANK[pending.status]) {
-      // Banco ainda não recebeu a ação do motoboy: mantém o status local
-      return { ...(local ?? incoming), status: pending.status };
-    } else {
-      clearPendingMutation(incoming.id, pending.status);
+      return incoming;
+    }
+    if (!pending.synced || incoming.status !== pending.status) {
+      return applyPendingMutationToOrder({
+        ...(local ?? incoming),
+        ...incoming,
+      });
     }
   }
   return incoming;
 }
 
-function resendPendingMutations(remote: Pedido[]) {
-  for (const order of remote) {
-    const pending = pendingMutations[order.id];
-    if (pending && STATUS_RANK[order.status] < STATUS_RANK[pending.status]) {
-      syncUpdateOrderInSupabase(order.id, { status: pending.status });
+function resendPendingOperations(remote: Pedido[]) {
+  const remoteById = new Map(remote.map((o) => [o.id, o]));
+
+  // 1) Reenvia exclusões ainda não confirmadas ou que ainda aparecem no banco
+  for (const [id, del] of Object.entries(pendingDeletes)) {
+    if (!del.synced || remoteById.has(id)) {
+      syncDeleteOrderInSupabase(id);
+    }
+  }
+
+  // 2) Reenvia mudanças de status ainda não confirmadas no banco
+  for (const [id, mut] of Object.entries(pendingMutations)) {
+    if (isOrderDeleted(id)) continue;
+    const remoteOrder = remoteById.get(id);
+    if (!mut.synced || (remoteOrder && remoteOrder.status !== mut.status)) {
+      const localOrder = memoryState.orders.find((o) => o.id === id);
+      syncUpdateOrderInSupabase(
+        id,
+        {
+          status: mut.status,
+          ...(mut.distanciaMetros !== undefined ? { distancia_metros: mut.distanciaMetros } : {}),
+          ...(mut.notificadoGeofence !== undefined
+            ? { notificado_geofence: mut.notificadoGeofence }
+            : {}),
+        },
+        localOrder,
+      );
     }
   }
 }
 
-function initSupabaseRealtime() {
-  if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
-  supabaseInitialized = true;
-
+function fetchAndReconcileSupabaseOrders() {
+  if (typeof window === "undefined" || !supabase) return;
   void supabase
     .from("orders")
     .select("*")
@@ -1863,28 +2058,51 @@ function initSupabaseRealtime() {
       const mapped = (data as SupabaseOrderRow[]).map(rowToOrder);
       const remoteIds = new Set(mapped.map((o) => o.id));
       const now = Date.now();
-      const missingRecentLocal: Pedido[] = [];
+      const missingPendingInserts: Pedido[] = [];
 
       setState((prev) => {
         const localById = new Map(prev.orders.map((o) => [o.id, o]));
         for (const o of prev.orders) {
-          if (!remoteIds.has(o.id) && !DEMO_ORDER_IDS.has(o.id)) {
-            const createdMs = Date.parse(o.criadoEm);
-            if (Number.isFinite(createdMs) && now - createdMs < 60_000) {
-              missingRecentLocal.push(o);
-            }
+          const insertAt = pendingInserts[o.id];
+          if (
+            !remoteIds.has(o.id) &&
+            !isOrderDeleted(o.id) &&
+            !DEMO_ORDER_IDS.has(o.id) &&
+            typeof insertAt === "number" &&
+            now - insertAt < PENDING_UNSYNCED_TTL_MS
+          ) {
+            missingPendingInserts.push(o);
           }
         }
-        const mergedRemote = mapped.map((r) => mergeIncomingOrder(localById.get(r.id), r));
-        return { ...prev, orders: [...missingRecentLocal, ...mergedRemote] };
+        const mergedRemote: Pedido[] = [];
+        for (const r of mapped) {
+          const merged = mergeIncomingOrder(localById.get(r.id), r);
+          if (merged) mergedRemote.push(merged);
+        }
+        return { ...prev, orders: [...missingPendingInserts, ...mergedRemote] };
       });
 
-      resendPendingMutations(mapped);
+      resendPendingOperations(mapped);
 
-      for (const localOrder of missingRecentLocal) {
+      for (const localOrder of missingPendingInserts) {
         syncInsertOrderToSupabase(localOrder);
       }
     });
+}
+
+function initSupabaseRealtime() {
+  if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
+  supabaseInitialized = true;
+
+  fetchAndReconcileSupabaseOrders();
+
+  const handleVisibilityOrFocus = () => {
+    if (document.visibilityState === "visible") {
+      fetchAndReconcileSupabaseOrders();
+    }
+  };
+  document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+  window.addEventListener("focus", handleVisibilityOrFocus);
 
   supabase
     .channel("adega-orders-realtime")
@@ -1894,28 +2112,43 @@ function initSupabaseRealtime() {
       (payload) => {
         if (payload.eventType === "INSERT" && payload.new) {
           const incoming = rowToOrder(payload.new as SupabaseOrderRow);
+          if (isOrderDeleted(incoming.id)) return;
           setState((prev) => {
             if (prev.orders.some((o) => o.id === incoming.id)) {
-              return {
-                ...prev,
-                orders: prev.orders.map((o) =>
-                  o.id === incoming.id ? mergeIncomingOrder(o, incoming) : o,
-                ),
-              };
+              const nextOrders: Pedido[] = [];
+              for (const o of prev.orders) {
+                if (o.id === incoming.id) {
+                  const merged = mergeIncomingOrder(o, incoming);
+                  if (merged) nextOrders.push(merged);
+                } else {
+                  nextOrders.push(o);
+                }
+              }
+              return { ...prev, orders: nextOrders };
             }
-            return { ...prev, orders: [mergeIncomingOrder(undefined, incoming), ...prev.orders] };
+            const merged = mergeIncomingOrder(undefined, incoming);
+            return merged ? { ...prev, orders: [merged, ...prev.orders] } : prev;
           });
         } else if (payload.eventType === "UPDATE" && payload.new) {
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
-          setState((prev) => ({
-            ...prev,
-            orders: prev.orders.map((o) =>
-              o.id === updated.id ? mergeIncomingOrder(o, updated) : o,
-            ),
-          }));
+          if (isOrderDeleted(updated.id)) return;
+          setState((prev) => {
+            const nextOrders: Pedido[] = [];
+            for (const o of prev.orders) {
+              if (o.id === updated.id) {
+                const merged = mergeIncomingOrder(o, updated);
+                if (merged) nextOrders.push(merged);
+              } else {
+                nextOrders.push(o);
+              }
+            }
+            return { ...prev, orders: nextOrders };
+          });
         } else if (payload.eventType === "DELETE" && payload.old) {
           const deletedId = (payload.old as { id?: string }).id;
           if (!deletedId) return;
+          markPendingDeletes([deletedId]);
+          markPendingDeleteSynced(deletedId);
           setState((prev) => ({
             ...prev,
             orders: prev.orders.filter((o) => o.id !== deletedId),
@@ -1927,13 +2160,19 @@ function initSupabaseRealtime() {
 }
 
 function syncInsertOrderToSupabase(order: Pedido) {
-  if (!supabase) return;
-  void supabase
-    .from("orders")
-    .upsert(orderToRow(order), { onConflict: "id" })
-    .then(({ error }) => {
-      if (error) console.error("Erro ao salvar pedido no Supabase:", error.message);
-    });
+  if (!supabase || isOrderDeleted(order.id)) return;
+  const client = supabase;
+  enqueueOrderWrite(order.id, async () => {
+    if (isOrderDeleted(order.id)) return;
+    const { error } = await client
+      .from("orders")
+      .upsert(orderToRow(order), { onConflict: "id" });
+    if (error) {
+      console.error("Erro ao salvar pedido no Supabase:", error.message);
+      return;
+    }
+    clearPendingInsert(order.id);
+  });
 }
 
 function syncUpdateOrderInSupabase(
@@ -1941,34 +2180,61 @@ function syncUpdateOrderInSupabase(
   patch: Partial<Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence">>,
   fallbackFullOrder?: Pedido,
 ) {
-  if (!supabase) return;
-  void supabase
-    .from("orders")
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("id", orderId)
-    .select("id")
-    .then(({ data, error }) => {
-      if (error) {
-        console.error("Erro ao atualizar pedido no Supabase:", error.message);
+  if (!supabase || isOrderDeleted(orderId)) return;
+  const client = supabase;
+  enqueueOrderWrite(orderId, async () => {
+    if (isOrderDeleted(orderId)) return;
+    const { data, error } = await client
+      .from("orders")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .select("id");
+    if (error) {
+      console.error("Erro ao atualizar pedido no Supabase:", error.message);
+      return;
+    }
+    if ((!data || data.length === 0) && fallbackFullOrder) {
+      const { error: upsertErr } = await client
+        .from("orders")
+        .upsert(orderToRow(fallbackFullOrder), { onConflict: "id" });
+      if (upsertErr) {
+        console.error("Erro ao salvar pedido completo no Supabase:", upsertErr.message);
         return;
       }
-      if ((!data || data.length === 0) && fallbackFullOrder) {
-        // Pedido ainda não existia no banco (inserção em trânsito): grava completo
-        syncInsertOrderToSupabase(fallbackFullOrder);
-        return;
-      }
-      if (patch.status) clearPendingMutation(orderId, patch.status);
-    });
+      clearPendingInsert(orderId);
+      if (patch.status) markPendingMutationSynced(orderId, patch.status);
+      return;
+    }
+    if (patch.status) markPendingMutationSynced(orderId, patch.status);
+  });
 }
 
 function syncDeleteOrderInSupabase(orderId: string) {
   if (!supabase) return;
-  void supabase.from("orders").delete().eq("id", orderId);
+  const client = supabase;
+  enqueueOrderWrite(orderId, async () => {
+    const { error } = await client.from("orders").delete().eq("id", orderId);
+    if (error) {
+      console.error("Erro ao excluir pedido no Supabase:", error.message);
+      return;
+    }
+    markPendingDeleteSynced(orderId);
+  });
 }
 
-function syncClearCancelledInSupabase() {
+function syncClearCancelledInSupabase(orderIds: string[]) {
   if (!supabase) return;
-  void supabase.from("orders").delete().eq("status", "CANCELADO");
+  const client = supabase;
+  for (const id of orderIds) {
+    syncDeleteOrderInSupabase(id);
+  }
+  void client
+    .from("orders")
+    .delete()
+    .eq("status", "CANCELADO")
+    .then(({ error }) => {
+      if (error) console.error("Erro ao limpar cancelados no Supabase:", error.message);
+    });
 }
 
 /**
@@ -2042,27 +2308,39 @@ export function updateOrderDistance(
   const clamped = Math.max(0, newDistanceMeters);
   const nextStatus: OrderStatus =
     clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
-  markPendingMutation(orderId, nextStatus);
+  const geofenced = clamped <= 500 && clamped > 0;
+  markPendingMutation(orderId, {
+    status: nextStatus,
+    distanciaMetros: clamped,
+    ...(geofenced ? { notificadoGeofence: true } : {}),
+  });
 
+  let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) => {
       if (o.id !== orderId) return o;
-      return {
+      updatedOrder = {
         ...o,
         distanciaMetros: clamped,
         status: nextStatus,
+        ...(geofenced ? { notificadoGeofence: true } : {}),
       };
+      return updatedOrder;
     }),
   }));
 
-  syncUpdateOrderInSupabase(orderId, {
-    distancia_metros: clamped,
-    status: nextStatus,
-    ...(clamped <= 500 && clamped > 0 ? { notificado_geofence: true } : {}),
-  });
+  syncUpdateOrderInSupabase(
+    orderId,
+    {
+      distancia_metros: clamped,
+      status: nextStatus,
+      ...(geofenced ? { notificado_geofence: true } : {}),
+    },
+    updatedOrder,
+  );
 
-  if (clamped <= 500 && clamped > 0) {
+  if (geofenced) {
     return checkGeofenceAndNotify(orderId, clamped);
   }
   return null;
@@ -2115,6 +2393,7 @@ export function createNewOrder(params: {
     criadoEm: new Date().toISOString(),
   };
 
+  markPendingInsert(newOrder.id);
   setState((prev) => ({
     ...prev,
     orders: [newOrder, ...prev.orders],
@@ -2141,51 +2420,45 @@ export function updateOrderClienteCoords(
       return { ...o, cliente: updatedCliente };
     }),
   }));
-  if (!updatedCliente || !supabase) return;
-  void supabase
-    .from("orders")
-    .update({ cliente: updatedCliente, updated_at: new Date().toISOString() })
-    .eq("id", orderId)
-    .then(({ error }) => {
-      if (error) console.error("Erro ao salvar coordenadas do pedido:", error.message);
-    });
+  const client = supabase;
+  if (!updatedCliente || !client || isOrderDeleted(orderId)) return;
+  const clienteToSave = updatedCliente;
+  enqueueOrderWrite(orderId, async () => {
+    if (isOrderDeleted(orderId)) return;
+    const { error } = await client
+      .from("orders")
+      .update({ cliente: clienteToSave, updated_at: new Date().toISOString() })
+      .eq("id", orderId);
+    if (error) console.error("Erro ao salvar coordenadas do pedido:", error.message);
+  });
 }
 
 export function acceptOrderForDelivery(orderId: string) {
-  let updatedOrder: Pedido | undefined;
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  if (!existing || (existing.status !== "PENDENTE" && existing.status !== "PREPARANDO")) return;
+  markPendingMutation(orderId, { status: "EM_ROTA" });
+  const updatedOrder: Pedido = { ...existing, status: "EM_ROTA" };
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) => {
-      if (o.id === orderId && (o.status === "PENDENTE" || o.status === "PREPARANDO")) {
-        updatedOrder = { ...o, status: "EM_ROTA" };
-        return updatedOrder;
-      }
-      return o;
-    }),
+    orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status: "EM_ROTA" } : o)),
   }));
-  if (!updatedOrder) return;
-  markPendingMutation(orderId, "EM_ROTA");
   // Atualiza só o status deste pedido (nunca regrava outros pedidos)
   syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" }, updatedOrder);
 }
 
 export function cancelOrderDelivery(orderId: string) {
-  let updatedOrder: Pedido | undefined;
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  markPendingMutation(orderId, { status: "CANCELADO" });
+  const updatedOrder = existing ? { ...existing, status: "CANCELADO" as const } : undefined;
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) => {
-      if (o.id === orderId) {
-        updatedOrder = { ...o, status: "CANCELADO" };
-        return updatedOrder;
-      }
-      return o;
-    }),
+    orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status: "CANCELADO" } : o)),
   }));
-  markPendingMutation(orderId, "CANCELADO");
   syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" }, updatedOrder);
 }
 
 export function deleteOrder(orderId: string) {
+  markPendingDeletes([orderId]);
   setState((prev) => ({
     ...prev,
     orders: prev.orders.filter((o) => o.id !== orderId),
@@ -2194,16 +2467,28 @@ export function deleteOrder(orderId: string) {
 }
 
 export function clearCancelledOrders() {
+  const cancelledIds = memoryState.orders
+    .filter((o) => o.status === "CANCELADO")
+    .map((o) => o.id);
+  markPendingDeletes(cancelledIds);
   setState((prev) => ({
     ...prev,
     orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
   }));
-  syncClearCancelledInSupabase();
+  syncClearCancelledInSupabase(cancelledIds);
 }
 
 export function resetGeofenceCacheForOrder(orderId: string) {
   const cacheKey = `geofence_notified:${orderId}`;
-  markPendingMutation(orderId, "EM_ROTA");
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  markPendingMutation(orderId, {
+    status: "EM_ROTA",
+    distanciaMetros: 1200,
+    notificadoGeofence: false,
+  });
+  const updatedOrder = existing
+    ? { ...existing, notificadoGeofence: false, distanciaMetros: 1200, status: "EM_ROTA" as const }
+    : undefined;
   setState((prev) => {
     const nextCache = { ...prev.redisCache };
     delete nextCache[cacheKey];
@@ -2222,11 +2507,15 @@ export function resetGeofenceCacheForOrder(orderId: string) {
       ),
     };
   });
-  syncUpdateOrderInSupabase(orderId, {
-    notificado_geofence: false,
-    distancia_metros: 1200,
-    status: "EM_ROTA",
-  });
+  syncUpdateOrderInSupabase(
+    orderId,
+    {
+      notificado_geofence: false,
+      distancia_metros: 1200,
+      status: "EM_ROTA",
+    },
+    updatedOrder,
+  );
 }
 
 export function useStore() {
@@ -2238,21 +2527,8 @@ export function useStore() {
     const listener = () => setLocalState(memoryState);
     listeners.add(listener);
 
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY && e.newValue) {
-        try {
-          memoryState = JSON.parse(e.newValue) as StoreState;
-          listeners.forEach((l) => l());
-        } catch {
-          // ignore
-        }
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-
     return () => {
       listeners.delete(listener);
-      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 

@@ -1,9 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:35 (-03:00)  
+**Última atualização:** 2026-11-13 15:01 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Blindagem definitiva de todas as 3 abas (`Novos`, `Em Rota`, `Entregues`) e exclusões contra regressão no F5/Realtime** em `src/lib/supabase.ts`, `src/lib/store.ts` e `src/routes/motoboy.tsx`:
+  - `keepaliveFetch` em `src/lib/supabase.ts`: requisições `PATCH`, `DELETE`, `POST` e `PUT` (< 60KB) usam `keepalive: true` para não serem abortadas se o usuário atualizar a página logo após clicar.
+  - Persistência de `pendingDeletes` (`adega_da_vila_pending_deletes_v1`), `pendingMutations` (`adega_da_vila_pending_mutations_v1`) e `pendingInserts` (`adega_da_vila_pending_inserts_v1`) em `localStorage`, aplicadas em `sanitizeOrders`, `loadInitialState`, `handleExternalSync`, `select("*")` e Realtime `INSERT`/`UPDATE`.
+  - Removida a heurística antiga `< 60s` (`missingRecentLocal`) que podia re-inserir pedidos excluídos por outra aba; reenvio agora vale apenas para criações locais ainda não confirmadas (`pendingInserts`) e não excluídas.
+  - Fila sequencial por pedido (`orderWriteQueues`) garantindo que atualizações antigas (`PROXIMO_500M` via GPS) nunca sobrescrevam ações mais novas (`ENTREGUE`, `CANCELADO` ou `DELETE`).
+  - `Excluir` também habilitado para pedidos concluídos (`isDelivered || isCancelled`) na aba *Entregues*.
 - **Precisão máxima de localização da entrega (GPS do cliente)** em `src/lib/geocode.ts` (novo), `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`:
   - Ao abrir o carrinho/endereço, o app pede o GPS do celular do cliente (`enableHighAccuracy`) e salva `lat/lng` no pedido com `cliente.localizacaoPrecisa = true` (precisão ≤ 150m). Botão "Estou em casa: usar minha localização exata (GPS)" para atualizar manualmente.
   - Se o GPS não estiver pronto ao finalizar, o pedido é atualizado depois (`updateOrderClienteCoords`), e enquanto isso usa geocodificação pelo número da casa (Nominatim estruturado: número + rua + cidade + CEP).
