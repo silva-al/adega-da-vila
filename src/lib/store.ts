@@ -77,6 +77,9 @@ export interface Product {
   name: string;
   cat: string;
   price: number;
+  originalPrice?: number;
+  badge?: string;
+  image: string;
   emoji: string;
   desc: string;
   temp: string;
@@ -145,6 +148,9 @@ export const PRODUCTS: Product[] = [
     name: "Cerveja IPA Artesanal 500ml",
     cat: "Cervejas",
     price: 14.9,
+    originalPrice: 17.9,
+    badge: "Mais pedida",
+    image: "/products/ipa.jpg",
     emoji: "🍺",
     desc: "Lupulada, encorpada e trincando",
     temp: "-2°C",
@@ -155,6 +161,7 @@ export const PRODUCTS: Product[] = [
     name: "Cerveja Pilsen 350ml",
     cat: "Cervejas",
     price: 4.5,
+    image: "/products/pilsen.svg",
     emoji: "🍺",
     desc: "Lata super gelada",
     temp: "-3°C",
@@ -164,6 +171,9 @@ export const PRODUCTS: Product[] = [
     name: "Pack 12 Cervejas 350ml",
     cat: "Cervejas",
     price: 49.9,
+    originalPrice: 58.0,
+    badge: "Oferta",
+    image: "/products/pack-cerveja.svg",
     emoji: "🍻",
     desc: "12 latas prontas para o rolê",
     temp: "-3°C",
@@ -174,6 +184,8 @@ export const PRODUCTS: Product[] = [
     name: "Whisky 12 Anos 1L",
     cat: "Destilados",
     price: 149.9,
+    badge: "Premium",
+    image: "/products/whisky.jpg",
     emoji: "🥃",
     desc: "Escocês legítimo 12 anos",
     temp: "Ambiente",
@@ -184,6 +196,7 @@ export const PRODUCTS: Product[] = [
     name: "Vodka Premium 1L",
     cat: "Destilados",
     price: 39.9,
+    image: "/products/vodka.jpg",
     emoji: "🍸",
     desc: "Destilada 5x, ideal para drinks",
     temp: "-4°C",
@@ -193,6 +206,7 @@ export const PRODUCTS: Product[] = [
     name: "Cachaça Envelhecida 700ml",
     cat: "Destilados",
     price: 29.9,
+    image: "/products/cachaca.jpg",
     emoji: "🌾",
     desc: "Envelhecida em carvalho",
     temp: "Ambiente",
@@ -202,6 +216,8 @@ export const PRODUCTS: Product[] = [
     name: "Vinho Tinto Cabernet 750ml",
     cat: "Vinhos",
     price: 59.9,
+    originalPrice: 69.9,
+    image: "/products/vinho.jpg",
     emoji: "🍷",
     desc: "Cabernet Sauvignon Reserva",
     temp: "16°C",
@@ -212,6 +228,7 @@ export const PRODUCTS: Product[] = [
     name: "Refrigerante 2L",
     cat: "Sem álcool",
     price: 10.9,
+    image: "/products/refrigerante.jpg",
     emoji: "🥤",
     desc: "Cola ou Guaraná gelado",
     temp: "2°C",
@@ -221,6 +238,8 @@ export const PRODUCTS: Product[] = [
     name: "Energético 473ml",
     cat: "Sem álcool",
     price: 11.9,
+    badge: "Combo",
+    image: "/products/energetico.jpg",
     emoji: "⚡",
     desc: "Lata grande trincando",
     temp: "1°C",
@@ -230,6 +249,7 @@ export const PRODUCTS: Product[] = [
     name: "Água com Gás 500ml",
     cat: "Sem álcool",
     price: 3.5,
+    image: "/products/agua-gas.jpg",
     emoji: "💧",
     desc: "Cristalina e bem gelada",
     temp: "2°C",
@@ -239,6 +259,8 @@ export const PRODUCTS: Product[] = [
     name: "Saco de Gelo 5kg",
     cat: "Conveniência",
     price: 12.0,
+    badge: "Essencial",
+    image: "/products/gelo.svg",
     emoji: "🧊",
     desc: "Cubos cristalinos filtrados",
     temp: "-10°C",
@@ -249,6 +271,7 @@ export const PRODUCTS: Product[] = [
     name: "Carvão Vegetal 4kg",
     cat: "Conveniência",
     price: 19.9,
+    image: "/products/carvao.jpg",
     emoji: "🔥",
     desc: "Eucalipto selecionado pro churrasco",
     temp: "Seco",

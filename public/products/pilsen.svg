@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#2a2a30"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </radialGradient>
+    <linearGradient id="can" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="25%" stop-color="#fbbf24"/>
+      <stop offset="55%" stop-color="#fde68a"/>
+      <stop offset="85%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#92400e"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="50%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <ellipse cx="200" cy="336" rx="75" ry="14" fill="#000" opacity="0.5"/>
+  <path d="M142 96 L258 96 L258 318 C258 328 142 328 142 318 Z" fill="url(#can)"/>
+  <path d="M142 96 L150 82 L250 82 L258 96 Z" fill="url(#rim)"/>
+  <ellipse cx="200" cy="82" rx="50" ry="9" fill="#cbd5e1"/>
+  <ellipse cx="200" cy="82" rx="44" ry="6" fill="#94a3b8"/>
+  <rect x="142" y="155" width="116" height="82" fill="#18181b" opacity="0.88"/>
+  <text x="200" y="192" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="24" fill="#fbbf24" letter-spacing="2">PILSEN</text>
+  <text x="200" y="218" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="13" fill="#e2e8f0" letter-spacing="3">350ML • PURO MALTE</text>
+  <circle cx="165" cy="128" r="3" fill="#fff" opacity="0.7"/>
+  <circle cx="232" cy="142" r="2.5" fill="#fff" opacity="0.65"/>
+  <circle cx="176" cy="264" r="3.5" fill="#fff" opacity="0.6"/>
+  <circle cx="222" cy="284" r="2.5" fill="#fff" opacity="0.7"/>
+  <circle cx="240" cy="258" r="2" fill="#fff" opacity="0.5"/>
+</svg>

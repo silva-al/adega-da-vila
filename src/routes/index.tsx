@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   MapPin,
-  ShoppingCart,
+  ShoppingBag,
   QrCode,
   CreditCard,
   MessageCircle,
@@ -9,18 +9,18 @@ import {
   Check,
   Sparkles,
   Search,
-  Truck,
   ThermometerSnowflake,
   Lock,
-  BellRing,
-  Store,
-  Bike,
+  Home,
+  ReceiptText,
   X,
+  Clock,
+  CheckCircle2,
+  Flame,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import hero from "@/assets/hero-bebidas.jpg";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
-import DriverPanel from "@/components/DriverPanel";
 import {
   PRODUCTS,
   DELIVERY_ZONES,
@@ -29,20 +29,21 @@ import {
   createNewOrder,
   useStore,
   type PaymentMethod,
+  type Product,
 } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Adega da Vila • Gelada Já — Delivery de Bebidas (+18)" },
+      { title: "Adega da Vila • Delivery de Bebidas Geladas (+18)" },
       {
         name: "description",
         content:
-          "Delivery de bebidas geladas com entrega rápida, Pix ou Cartão.",
+          "Cervejas, destilados, vinhos, refris e gelo trincando na sua porta em minutos.",
       },
       {
         property: "og:title",
-        content: "Adega da Vila • Gelada Já — Delivery de Bebidas (+18)",
+        content: "Adega da Vila • Delivery de Bebidas Geladas (+18)",
       },
       {
         property: "og:description",
@@ -56,19 +57,127 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const CATS = ["Todas", ...Array.from(new Set(PRODUCTS.map((p) => p.cat)))];
+const CATS = [
+  { id: "Todas", label: "Todas", emoji: "🔥" },
+  { id: "Cervejas", label: "Cervejas", emoji: "🍺" },
+  { id: "Destilados", label: "Destilados", emoji: "🥃" },
+  { id: "Vinhos", label: "Vinhos", emoji: "🍷" },
+  { id: "Sem álcool", label: "Sem álcool", emoji: "🥤" },
+  { id: "Conveniência", label: "Conveniência", emoji: "🧊" },
+];
+
 const AGE_STORAGE_KEY = "adega_age_verified_18";
 
-type ActiveTab = "loja" | "entregador";
+function ProductCard({
+  product: p,
+  qty,
+  onChange,
+}: {
+  product: Product;
+  qty: number;
+  onChange: (id: number, delta: number) => void;
+}) {
+  const [imgError, setImgError] = useState(false);
+
+  return (
+    <div className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70">
+      {/* Image Area */}
+      <div className="relative aspect-square w-full overflow-hidden bg-[#18181b]">
+        {!imgError ? (
+          <img
+            src={p.image}
+            alt={p.name}
+            loading="lazy"
+            onError={() => setImgError(true)}
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div className="grid h-full w-full place-items-center text-6xl">
+            {p.emoji}
+          </div>
+        )}
+
+        {/* Top Badges */}
+        <div className="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-1">
+          {p.badge ? (
+            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-primary-foreground shadow">
+              {p.badge}
+            </span>
+          ) : (
+            <span />
+          )}
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-bold text-sky-300 backdrop-blur-sm">
+            <ThermometerSnowflake className="h-2.5 w-2.5" />
+            {p.temp}
+          </span>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="flex flex-1 flex-col p-3 sm:p-3.5">
+        <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+          {p.cat}
+        </span>
+        <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug sm:text-[15px]">
+          {p.name}
+        </h3>
+        <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">
+          {p.desc}
+        </p>
+
+        <div className="mt-auto pt-3">
+          <div className="mb-2 flex items-baseline gap-1.5">
+            <span className="text-base font-extrabold text-foreground sm:text-lg">
+              {brl(p.price)}
+            </span>
+            {p.originalPrice && (
+              <span className="text-[11px] text-muted-foreground line-through">
+                {brl(p.originalPrice)}
+              </span>
+            )}
+          </div>
+
+          {qty > 0 ? (
+            <div className="flex items-center justify-between rounded-xl border border-primary/40 bg-primary/10 p-1">
+              <button
+                aria-label="Remover"
+                onClick={() => onChange(p.id, -1)}
+                className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
+              >
+                −
+              </button>
+              <span className="text-sm font-extrabold text-primary">{qty}</span>
+              <button
+                aria-label="Adicionar"
+                onClick={() => onChange(p.id, 1)}
+                className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground transition active:scale-95"
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => onChange(p.id, 1)}
+              className="w-full rounded-xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95"
+            >
+              + Adicionar
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Index() {
   const { orders } = useStore();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("loja");
   const [isAdultConfirmed, setIsAdultConfirmed] = useState<boolean>(true);
   const [ageLoaded, setAgeLoaded] = useState(false);
 
   const [cat, setCat] = useState("Todas");
   const [search, setSearch] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const [selectedZoneId, setSelectedZoneId] = useState(
     DEFAULT_DELIVERY_ZONE.id,
   );
@@ -77,7 +186,8 @@ function Index() {
   );
 
   const [cart, setCart] = useState<Record<number, number>>({ 1: 2, 11: 1 });
-  const [open, setOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
 
   // Checkout state
   const [customerName, setCustomerName] = useState("Carlos Eduardo");
@@ -124,13 +234,19 @@ function Index() {
     DELIVERY_ZONES.find((z) => z.id === selectedZoneId) ??
     DEFAULT_DELIVERY_ZONE;
 
+  const featuredProducts = useMemo(
+    () => PRODUCTS.filter((p) => p.featured),
+    [],
+  );
+
   const list = useMemo(() => {
     return PRODUCTS.filter((p) => {
       const matchesCat = cat === "Todas" || p.cat === cat;
       const matchesSearch =
         !search.trim() ||
         p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.desc.toLowerCase().includes(search.toLowerCase());
+        p.desc.toLowerCase().includes(search.toLowerCase()) ||
+        p.cat.toLowerCase().includes(search.toLowerCase());
       return matchesCat && matchesSearch;
     });
   }, [cat, search]);
@@ -196,9 +312,9 @@ function Index() {
     }
 
     setCart({});
-    setOpen(false);
+    setCartOpen(false);
     setOrderSuccessToast(
-      `Pedido ${newOrder.codigo} confirmado via ${paymentMethod}! Acompanhe o entregador em tempo real.`,
+      `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
     );
     setTimeout(() => setOrderSuccessToast(null), 6000);
   };
@@ -206,67 +322,33 @@ function Index() {
   const latestOrder = orders[0];
 
   return (
-    <div className="min-h-screen pb-32 md:pb-24">
+    <div className="min-h-screen pb-28 md:pb-16">
       {ageLoaded && !isAdultConfirmed && (
         <AgeVerificationModal onConfirm={handleConfirmAge} />
       )}
 
-      {/* Top Navigation & Mode Switcher (Mobile-First Compact App Bar) */}
+      {/* App-style Sticky Header */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-5">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
-              Adega<span className="text-primary">DaVila</span>
-            </span>
-            <button
-              onClick={handleReopenAgeModal}
-              title="Clique para testar a trava +18 novamente"
-              className="inline-flex items-center gap-1 rounded-full bg-[#E74C3C]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/30 transition hover:bg-[#E74C3C]/25 sm:px-2.5 sm:py-1 sm:text-[11px]"
-            >
-              +18
-            </button>
-          </div>
+        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-5">
+          <div className="flex items-center justify-between gap-3">
+            {/* Brand + Address */}
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
+                  Adega<span className="text-primary">DaVila</span>
+                </span>
+                <button
+                  onClick={handleReopenAgeModal}
+                  title="Verificação +18"
+                  className="rounded-full bg-[#E74C3C]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/30 transition hover:bg-[#E74C3C]/25"
+                >
+                  +18
+                </button>
+              </div>
 
-          {/* Desktop Module Tabs (Hidden on mobile - moved to Bottom Nav) */}
-          <div className="hidden items-center gap-1.5 rounded-full border bg-card p-1 md:flex">
-            <button
-              onClick={() => setActiveTab("loja")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                activeTab === "loja"
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              🛒 Loja Cliente
-            </button>
-            <button
-              onClick={() => setActiveTab("entregador")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                activeTab === "entregador"
-                  ? "bg-primary text-primary-foreground shadow"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              🛵 App Entregador (500m)
-            </button>
-          </div>
-
-          <button
-            onClick={() => setOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-sm transition active:scale-95 sm:px-5 sm:text-sm"
-          >
-            <ShoppingCart className="h-4 w-4" />
-            <span className="hidden sm:inline">Carrinho ·</span>
-            <span>{count}</span>
-          </button>
-        </div>
-
-        {/* Location & Delivery Radius Bar (Compact Mobile-First) */}
-        {activeTab === "loja" && (
-          <div className="border-t bg-card/60">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2 text-xs sm:px-5">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF6B00]" />
+              {/* Desktop Address Selector */}
+              <div className="hidden min-w-0 flex-1 items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 md:flex md:max-w-sm">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
                 <select
                   value={selectedZoneId}
                   onChange={(e) => {
@@ -276,313 +358,445 @@ function Index() {
                     setSelectedZoneId(zone.id);
                     setCustomAddress(zone.label);
                   }}
-                  className="w-full max-w-full truncate rounded-lg border bg-background px-2 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary sm:w-auto"
+                  className="w-full truncate bg-transparent text-xs font-semibold text-foreground outline-none"
                 >
                   {DELIVERY_ZONES.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.label} ({z.distanciaKm} km • {brl(z.frete)})
+                    <option
+                      key={z.id}
+                      value={z.id}
+                      className="bg-card text-foreground"
+                    >
+                      {z.label} ({brl(z.frete)})
                     </option>
                   ))}
                 </select>
               </div>
+            </div>
 
-              <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground sm:gap-4 sm:text-xs">
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 font-bold text-accent">
-                  ⚡ {selectedZone.tempoMin}
-                </span>
-              </div>
+            {/* Right Actions */}
+            <div className="flex items-center gap-2">
+              {latestOrder && (
+                <button
+                  onClick={() => setOrdersOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-full border bg-card px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary sm:inline-flex"
+                >
+                  <ReceiptText className="h-3.5 w-3.5 text-primary" />
+                  <span>Meus Pedidos</span>
+                </button>
+              )}
+
+              <button
+                onClick={() => setCartOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-sm transition hover:brightness-110 active:scale-95 sm:px-5 sm:text-sm"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                <span>{count > 0 ? `${count} · ${brl(subtotal)}` : "Sacola"}</span>
+              </button>
             </div>
           </div>
-        )}
+
+          {/* Mobile Address Bar + Search Bar */}
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-1.5 text-xs md:hidden">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <select
+                  value={selectedZoneId}
+                  onChange={(e) => {
+                    const zone =
+                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ??
+                      DEFAULT_DELIVERY_ZONE;
+                    setSelectedZoneId(zone.id);
+                    setCustomAddress(zone.label);
+                  }}
+                  className="w-full truncate bg-transparent font-semibold text-foreground outline-none"
+                >
+                  {DELIVERY_ZONES.map((z) => (
+                    <option
+                      key={z.id}
+                      value={z.id}
+                      className="bg-card text-foreground"
+                    >
+                      {z.label} ({brl(z.frete)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
+                ⚡ {selectedZone.tempoMin}
+              </span>
+            </div>
+
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="O que vamos beber hoje? Ex: cerveja, whisky, gelo..."
+                className="w-full rounded-full border bg-card py-2.5 pr-9 pl-10 text-sm outline-none transition focus:border-primary"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch("")}
+                  aria-label="Limpar busca"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </header>
 
-      {/* Toast Notification on Order Created */}
+      {/* Order Confirmation Toast */}
       {orderSuccessToast && (
-        <div className="mx-auto mt-4 max-w-6xl px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/50 bg-accent/15 px-5 py-3.5 text-sm font-bold text-accent">
+        <div className="mx-auto mt-3 max-w-6xl px-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/50 bg-accent/15 px-4 py-3 text-xs font-bold text-accent sm:text-sm">
             <span className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4" />
+              <Sparkles className="h-4 w-4 shrink-0" />
               {orderSuccessToast}
             </span>
             <button
-              onClick={() => setActiveTab("entregador")}
-              className="rounded-xl bg-accent px-3.5 py-1.5 text-xs font-extrabold text-accent-foreground"
+              onClick={() => setOrdersOpen(true)}
+              className="rounded-xl bg-accent px-3 py-1.5 text-xs font-extrabold text-accent-foreground"
             >
-              Acompanhar Entrega →
+              Ver status →
             </button>
           </div>
         </div>
       )}
 
-      {/* Render Selected Module */}
-      {activeTab === "entregador" ? (
-        <DriverPanel />
-      ) : (
-        <>
-          {/* Hero Section (Compact on Mobile so catalog appears immediately) */}
-          <section className="relative overflow-hidden">
+      <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-5 sm:pt-6">
+        {/* Promo Hero Banner (App Style) */}
+        {!search && cat === "Todas" && (
+          <section className="relative mb-6 overflow-hidden rounded-3xl border bg-card">
             <img
               src={hero}
               alt="Bebidas geladas no gelo"
-              className="absolute inset-0 h-full w-full object-cover opacity-40"
+              className="absolute inset-0 h-full w-full object-cover opacity-45"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-background/75 to-background/25" />
-            <div className="relative mx-auto max-w-6xl px-4 py-7 sm:px-5 md:py-20">
-              <div className="mb-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="inline-block rounded-full bg-accent px-3 py-0.5 text-[11px] font-extrabold text-accent-foreground sm:px-3.5 sm:py-1 sm:text-xs">
-                  ⚡ Entrega em {selectedZone.tempoMin}
-                </span>
-                <span className="inline-block rounded-full border border-white/15 bg-background/70 px-3 py-0.5 text-[11px] font-bold text-foreground backdrop-blur sm:px-3.5 sm:py-1 sm:text-xs">
-                  🍺 -2°C • Alerta 500m
-                </span>
+            <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/20" />
+            <div className="relative flex flex-col justify-between gap-4 p-5 sm:p-8 md:flex-row md:items-center">
+              <div className="max-w-xl">
+                <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-0.5 text-[11px] font-extrabold text-primary-foreground">
+                    ⚡ Entrega em {selectedZone.tempoMin}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-3 py-0.5 text-[11px] font-bold text-sky-300 backdrop-blur">
+                    <ThermometerSnowflake className="h-3 w-3" />
+                    Trincando a -2°C
+                  </span>
+                </div>
+                <h1 className="text-2xl font-extrabold leading-tight sm:text-4xl">
+                  Sua bebida gelada em minutos.
+                </h1>
+                <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
+                  Cervejas, destilados, vinhos e conveniência no precinho de adega com Pix instantâneo.
+                </p>
               </div>
-              <h1 className="max-w-2xl text-2xl font-extrabold leading-tight sm:text-4xl md:text-6xl">
-                Bebida gelada na sua porta em minutos.
-              </h1>
-              <p className="mt-2 max-w-xl text-xs text-muted-foreground sm:mt-4 sm:text-base md:text-lg">
-                Cervejas, destilados, vinhos e gelo com Pix instantâneo e aviso no
-                WhatsApp quando o entregador estiver a 500m.
-              </p>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2.5 sm:mt-7 sm:gap-3">
-                <a
-                  href="#cardapio"
-                  className="rounded-full bg-primary px-5 py-2.5 text-xs font-bold text-primary-foreground shadow-glow transition active:scale-95 sm:px-7 sm:py-3.5 sm:text-sm"
-                >
-                  Ver Cardápio
-                </a>
-                <button
-                  onClick={() => setActiveTab("entregador")}
-                  className="rounded-full border border-white/20 bg-card/80 px-4 py-2.5 text-xs font-bold backdrop-blur transition hover:border-primary active:scale-95 sm:px-6 sm:py-3.5 sm:text-sm"
-                >
-                  🛵 App Entregador
-                </button>
-              </div>
+              <a
+                href="#catalogo"
+                className="inline-flex w-fit items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-xs font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
+              >
+                <Flame className="h-4 w-4" />
+                Pedir Agora
+              </a>
             </div>
           </section>
+        )}
 
-          {/* Live Order Tracking Banner */}
-          {latestOrder && (
-            <section className="mx-auto max-w-6xl px-4 pt-3 sm:px-5 sm:pt-4">
-              <div className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-card p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                <div className="flex items-start gap-3 sm:items-center">
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/20 text-xl sm:h-11 sm:w-11 sm:text-2xl">
-                    🛵
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-extrabold text-primary uppercase sm:text-xs">
-                        Ao Vivo • {latestOrder.codigo}
-                      </span>
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold sm:text-[11px]">
-                        {latestOrder.status}
-                      </span>
-                      {latestOrder.notificadoGeofence && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent sm:text-[11px]">
-                          <BellRing className="h-3 w-3" /> 500m!
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      <strong className="text-foreground">
-                        {latestOrder.entregador?.nome}
-                      </strong>{" "}
-                      a{" "}
-                      <strong className="text-primary">
-                        {latestOrder.distanciaMetros}m
-                      </strong>{" "}
-                      de {latestOrder.cliente.endereco}
-                    </p>
-                  </div>
+        {/* Active Customer Order Status Strip (No Driver App UI) */}
+        {latestOrder && (
+          <section className="mb-6">
+            <button
+              onClick={() => setOrdersOpen(true)}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-card px-4 py-3 text-left transition hover:border-primary"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+                  <Clock className="h-5 w-5" />
                 </div>
-
-                <button
-                  onClick={() => setActiveTab("entregador")}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary/15 px-4 py-2 text-xs font-bold text-primary transition hover:bg-primary hover:text-primary-foreground sm:w-auto"
-                >
-                  <Truck className="h-4 w-4" />
-                  Acompanhar Entrega
-                </button>
-              </div>
-            </section>
-          )}
-
-          {/* Storefront Catalog */}
-          <main id="cardapio" className="mx-auto max-w-6xl px-4 pt-5 sm:px-5 sm:pt-8">
-            <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
-              {/* Search first on mobile for fast thumb typing */}
-              <div className="relative w-full sm:order-2 sm:w-64">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar cerveja, whisky, gelo..."
-                  className="w-full rounded-full border bg-card py-2.5 pr-4 pl-10 text-sm outline-none focus:border-primary"
-                />
-              </div>
-
-              {/* Horizontal Swipeable Category Pills */}
-              <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none sm:order-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-                {CATS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setCat(c)}
-                    className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition active:scale-95 sm:text-sm ${
-                      cat === c
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-card hover:border-primary"
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {list.map((p) => (
-                <div
-                  key={p.id}
-                  className="group relative flex flex-col rounded-2xl border bg-card p-3 transition hover:border-primary sm:p-4"
-                >
-                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold sm:mb-2 sm:text-[11px]">
-                    <span className="truncate text-muted-foreground uppercase">
-                      {p.cat}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-primary">
+                      Pedido {latestOrder.codigo}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-sky-300 sm:gap-1 sm:px-2">
-                      <ThermometerSnowflake className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                      {p.temp}
+                    <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
+                      {latestOrder.status === "EM_ROTA"
+                        ? "Saiu para entrega"
+                        : latestOrder.status === "PROXIMO_500M"
+                          ? "Chegando!"
+                          : latestOrder.status === "ENTREGUE"
+                            ? "Entregue"
+                            : "Em preparo"}
                     </span>
                   </div>
-
-                  <div className="mb-2.5 grid aspect-square place-items-center rounded-xl bg-muted text-5xl transition group-hover:scale-[1.02] sm:mb-3 sm:text-6xl">
-                    {p.emoji}
-                  </div>
-                  <h3 className="text-sm font-semibold leading-tight sm:text-base">
-                    {p.name}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground sm:text-xs">
-                    {p.desc}
+                  <p className="truncate text-xs text-muted-foreground">
+                    Entrega em {latestOrder.cliente.endereco}
                   </p>
-
-                  <div className="mt-auto flex flex-col gap-2 pt-3 sm:flex-row sm:items-center sm:justify-between sm:pt-4">
-                    <span className="text-base font-extrabold text-[#2ECC71] sm:text-lg">
-                      {brl(p.price)}
-                    </span>
-                    {cart[p.id] ? (
-                      <div className="flex items-center justify-between rounded-full bg-secondary/60 p-1 sm:justify-end sm:gap-2 sm:bg-transparent sm:p-0">
-                        <button
-                          aria-label="Remover"
-                          onClick={() => change(p.id, -1)}
-                          className="grid h-9 w-9 place-items-center rounded-full bg-secondary font-bold active:scale-95 sm:h-8 sm:w-8"
-                        >
-                          −
-                        </button>
-                        <span className="w-5 text-center text-sm font-bold">
-                          {cart[p.id]}
-                        </span>
-                        <button
-                          aria-label="Adicionar"
-                          onClick={() => change(p.id, 1)}
-                          className="grid h-9 w-9 place-items-center rounded-full bg-primary font-bold text-primary-foreground active:scale-95 sm:h-8 sm:w-8"
-                        >
-                          +
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => change(p.id, 1)}
-                        className="w-full rounded-xl bg-[#FF6B00] py-2.5 text-xs font-extrabold text-white transition hover:bg-[#ff7b1a] active:scale-95 sm:w-auto sm:px-3.5 sm:py-2"
-                      >
-                        + ADICIONAR
-                      </button>
-                    )}
-                  </div>
                 </div>
+              </div>
+              <span className="shrink-0 text-xs font-bold text-primary">
+                Detalhes →
+              </span>
+            </button>
+          </section>
+        )}
+
+        {/* Category Strip */}
+        <section className="mb-6">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+            {CATS.map((c) => {
+              const active = cat === c.id;
+              return (
+                <button
+                  key={c.id}
+                  onClick={() => setCat(c.id)}
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold transition active:scale-95 sm:text-sm ${
+                    active
+                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                      : "bg-card text-foreground hover:border-primary/60"
+                  }`}
+                >
+                  <span className="text-base">{c.emoji}</span>
+                  <span>{c.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Featured Section */}
+        {cat === "Todas" && !search.trim() && (
+          <section className="mb-8">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-extrabold sm:text-xl">
+                Geladas em Destaque
+              </h2>
+              <span className="text-xs font-semibold text-primary">
+                Mais pedidos
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+              {featuredProducts.map((p) => (
+                <ProductCard
+                  key={`feat-${p.id}`}
+                  product={p}
+                  qty={cart[p.id] ?? 0}
+                  onChange={change}
+                />
               ))}
             </div>
-          </main>
-        </>
-      )}
+          </section>
+        )}
 
-      {/* Floating Cart Bar (Positioned above Bottom Nav on Mobile) */}
-      {count > 0 && !open && activeTab === "loja" && (
+        {/* Full Catalog */}
+        <section id="catalogo">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-extrabold sm:text-xl">
+              {cat === "Todas" ? "Todo o Cardápio" : cat}
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {list.length} {list.length === 1 ? "produto" : "produtos"}
+            </span>
+          </div>
+
+          {list.length === 0 ? (
+            <div className="rounded-2xl border bg-card p-10 text-center">
+              <p className="text-sm font-semibold text-muted-foreground">
+                Nenhuma bebida encontrada para "{search}".
+              </p>
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setCat("Todas");
+                }}
+                className="mt-3 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground"
+              >
+                Ver todo o cardápio
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+              {list.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  qty={cart[p.id] ?? 0}
+                  onChange={change}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {/* Floating Cart Bar (Desktop & Mobile above bottom nav) */}
+      {count > 0 && !cartOpen && (
         <button
-          onClick={() => setOpen(true)}
-          className="fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center justify-between rounded-full bg-primary px-5 py-3.5 text-sm font-bold text-primary-foreground shadow-glow transition active:scale-95 md:bottom-5 md:px-6 md:py-4"
+          onClick={() => setCartOpen(true)}
+          className="fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center justify-between rounded-full bg-primary px-5 py-3.5 text-sm font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 md:bottom-6"
         >
-          <span>Ver carrinho ({count} {count === 1 ? "item" : "itens"})</span>
-          <span className="font-extrabold">{brl(subtotal)}</span>
+          <span>
+            Ver sacola ({count} {count === 1 ? "item" : "itens"})
+          </span>
+          <span>{brl(subtotal)}</span>
         </button>
       )}
 
-      {/* Mobile-First Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-md md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3">
+        <div className="mx-auto grid max-w-md grid-cols-4">
           <button
-            onClick={() => setActiveTab("loja")}
-            className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold transition ${
-              activeTab === "loja" ? "text-primary" : "text-muted-foreground"
-            }`}
+            onClick={() => {
+              setCat("Todas");
+              setSearch("");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-primary"
           >
-            <Store className="h-5 w-5" />
-            <span>Cardápio</span>
+            <Home className="h-5 w-5" />
+            <span>Início</span>
           </button>
 
           <button
-            onClick={() => setActiveTab("entregador")}
-            className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold transition ${
-              activeTab === "entregador"
-                ? "text-primary"
-                : "text-muted-foreground"
-            }`}
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+              setTimeout(() => searchInputRef.current?.focus(), 200);
+            }}
+            className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground"
           >
-            <Bike className="h-5 w-5" />
-            <span>Entregador</span>
+            <Search className="h-5 w-5" />
+            <span>Buscar</span>
           </button>
 
           <button
-            onClick={() => setOpen(true)}
-            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground transition hover:text-primary"
+            onClick={() => setOrdersOpen(true)}
+            className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground"
+          >
+            <ReceiptText className="h-5 w-5" />
+            <span>Pedidos</span>
+          </button>
+
+          <button
+            onClick={() => setCartOpen(true)}
+            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-primary"
           >
             <div className="relative">
-              <ShoppingCart className="h-5 w-5" />
+              <ShoppingBag className="h-5 w-5" />
               {count > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground">
                   {count}
                 </span>
               )}
             </div>
-            <span>Carrinho</span>
+            <span>Sacola</span>
           </button>
         </div>
       </nav>
 
-      {/* Complete Checkout Drawer (Bottom Sheet on Mobile, Side Drawer on Desktop) */}
-      {open && (
+      {/* Customer Orders Modal (Simple tracking without Driver App) */}
+      {ordersOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-stretch md:justify-end"
-          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-center"
+          onClick={() => setOrdersOpen(false)}
         >
-          <aside
-            className="flex max-h-[92vh] w-full flex-col rounded-t-3xl border-t bg-card p-5 overflow-y-auto md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-t-0 md:border-l md:p-6"
+          <div
+            className="w-full max-w-md rounded-t-3xl border bg-card p-5 md:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Mobile drag handle indicator */}
+            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-muted md:hidden" />
+            <div className="mb-4 flex items-center justify-between border-b pb-3">
+              <h2 className="text-lg font-extrabold">Meus Pedidos</h2>
+              <button
+                onClick={() => setOrdersOpen(false)}
+                className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {orders.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Você ainda não fez nenhum pedido hoje.
+              </p>
+            ) : (
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+                {orders.map((o) => (
+                  <div
+                    key={o.id}
+                    className="rounded-2xl border bg-background p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-primary">
+                        Pedido {o.codigo}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {o.status === "EM_ROTA"
+                          ? "Saiu para entrega"
+                          : o.status === "PROXIMO_500M"
+                            ? "Chegando!"
+                            : o.status === "ENTREGUE"
+                              ? "Entregue"
+                              : "Em preparo"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      📍 {o.cliente.endereco}
+                    </p>
+                    <div className="border-t pt-2 text-xs space-y-1">
+                      {o.itens.map((it) => (
+                        <div
+                          key={it.productId}
+                          className="flex justify-between text-muted-foreground"
+                        >
+                          <span>
+                            {it.qty}x {it.name}
+                          </span>
+                          <span>{brl(it.price * it.qty)}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex justify-between border-t pt-2 text-sm font-extrabold">
+                      <span>Total ({o.metodoPgto})</span>
+                      <span className="text-primary">{brl(o.total)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Checkout Drawer / Bottom Sheet */}
+      {cartOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-stretch md:justify-end"
+          onClick={() => setCartOpen(false)}
+        >
+          <aside
+            className="flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-3xl border-t bg-card p-5 md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-t-0 md:border-l md:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mx-auto mb-3 h-1.5 w-12 shrink-0 rounded-full bg-muted md:hidden" />
 
             <div className="mb-4 flex items-center justify-between border-b pb-3.5">
               <div>
                 <h2 className="text-xl font-extrabold sm:text-2xl">
-                  Finalizar Pedido
+                  Sua Sacola
                 </h2>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
-                  Entrega Expressa (+18)
+                  Entrega expressa • {selectedZone.tempoMin}
                 </p>
               </div>
               <button
-                onClick={() => setOpen(false)}
-                aria-label="Fechar carrinho"
+                onClick={() => setCartOpen(false)}
+                aria-label="Fechar sacola"
                 className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
@@ -592,22 +806,28 @@ function Index() {
 
             {items.length === 0 ? (
               <p className="py-12 text-center text-muted-foreground">
-                Seu carrinho está vazio. Adicione bebidas geladas para continuar!
+                Sua sacola está vazia. Adicione bebidas geladas para continuar!
               </p>
             ) : (
               <div className="flex flex-1 flex-col justify-between space-y-5">
                 {/* Cart Items List */}
-                <ul className="max-h-48 space-y-2.5 overflow-auto pr-1">
+                <ul className="max-h-52 space-y-2.5 overflow-auto pr-1">
                   {items.map((i) => (
                     <li
                       key={i.id}
                       className="flex items-center gap-3 rounded-xl border bg-background p-2.5"
                     >
-                      <span className="text-2xl">{i.emoji}</span>
-                      <div className="flex-1 text-sm">
-                        <p className="font-semibold leading-tight">{i.name}</p>
+                      <img
+                        src={i.image}
+                        alt={i.name}
+                        className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted"
+                      />
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className="truncate font-semibold leading-tight">
+                          {i.name}
+                        </p>
                         <p className="text-xs text-muted-foreground">
-                          {brl(i.price)} cada • Subtotal {brl(i.price * i.qty)}
+                          {brl(i.price)} • Subtotal {brl(i.price * i.qty)}
                         </p>
                       </div>
                       <button
@@ -659,7 +879,7 @@ function Index() {
                 {/* Payment Method Selector */}
                 <div className="space-y-3 border-t pt-4 text-xs">
                   <p className="font-bold tracking-wider text-muted-foreground uppercase">
-                    2. Escolha a Forma de Pagamento
+                    2. Forma de Pagamento
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     <button
@@ -672,7 +892,7 @@ function Index() {
                       }`}
                     >
                       <QrCode className="h-4 w-4" />
-                      <span>Pix Instantâneo</span>
+                      <span>Pix</span>
                     </button>
                     <button
                       type="button"
@@ -684,7 +904,7 @@ function Index() {
                       }`}
                     >
                       <CreditCard className="h-4 w-4" />
-                      <span>Cartão Crédito</span>
+                      <span>Cartão</span>
                     </button>
                     <button
                       type="button"
@@ -696,23 +916,22 @@ function Index() {
                       }`}
                     >
                       <MessageCircle className="h-4 w-4" />
-                      <span>Via WhatsApp</span>
+                      <span>WhatsApp</span>
                     </button>
                   </div>
 
-                  {/* Dynamic Payment Details Box */}
                   {paymentMethod === "PIX" && (
-                    <div className="rounded-2xl border bg-background p-3.5 space-y-2.5">
+                    <div className="space-y-2.5 rounded-2xl border bg-background p-3.5">
                       <div className="flex items-center gap-3">
-                        <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl bg-white p-1.5 text-black">
-                          <QrCode className="h-12 w-12" />
+                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white p-1.5 text-black">
+                          <QrCode className="h-10 w-10" />
                         </div>
                         <div className="space-y-1">
                           <span className="inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                            QR Code Dinâmico em Tempo Real
+                            Aprovação imediata
                           </span>
                           <p className="text-muted-foreground">
-                            Aprovação imediata e liberação automática para o entregador mais próximo.
+                            Copie o código Pix abaixo para finalizar seu pedido.
                           </p>
                         </div>
                       </div>
@@ -739,7 +958,7 @@ function Index() {
                           ) : (
                             <>
                               <Copy className="h-3.5 w-3.5" />
-                              Pix Copia e Cola
+                              Copiar Pix
                             </>
                           )}
                         </button>
@@ -748,7 +967,7 @@ function Index() {
                   )}
 
                   {paymentMethod === "CARTAO_CREDITO" && (
-                    <div className="rounded-2xl border bg-background p-3.5 space-y-2">
+                    <div className="space-y-2 rounded-2xl border bg-background p-3.5">
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                         <span>Cartão de Crédito</span>
                         <span className="inline-flex items-center gap-1 text-emerald-400">
@@ -792,29 +1011,27 @@ function Index() {
                     <span>{brl(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-sm text-muted-foreground">
-                    <span>
-                      Frete por Raio ({selectedZone.distanciaKm} km)
-                    </span>
+                    <span>Taxa de entrega ({selectedZone.distanciaKm} km)</span>
                     <span>{brl(fee)}</span>
                   </div>
                   <div className="flex justify-between text-lg font-extrabold">
-                    <span>Total a Pagar</span>
+                    <span>Total</span>
                     <span className="text-primary">{brl(total)}</span>
                   </div>
 
                   <button
                     disabled={!customAddress.trim()}
                     onClick={handleFinalizeOrder}
-                    className="mt-2 w-full rounded-full bg-accent py-3.5 text-sm font-extrabold text-accent-foreground shadow-lg transition hover:opacity-95 disabled:opacity-40"
+                    className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
                   >
                     {paymentMethod === "PIX"
-                      ? `Confirmar Pagamento Pix (${brl(total)})`
+                      ? `Confirmar Pedido Pix (${brl(total)})`
                       : paymentMethod === "CARTAO_CREDITO"
                         ? `Pagar com Cartão (${brl(total)})`
                         : `Enviar Pedido pelo WhatsApp (${brl(total)})`}
                   </button>
                   <p className="text-center text-[11px] text-muted-foreground">
-                    🔞 Venda proibida para menores de 18 anos. Documento pode ser solicitado na entrega.
+                    🔞 Venda proibida para menores de 18 anos.
                   </p>
                 </div>
               </div>
