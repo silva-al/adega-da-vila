@@ -1125,42 +1125,39 @@ function Index() {
                       setSelectedBrand(null);
                       setCat("Combos");
                     }}
-                    className={`col-span-2 row-span-2 flex h-full flex-col justify-between rounded-2xl border bg-[#120f0a] p-2.5 text-left transition active:scale-[0.98] sm:p-3 ${
-                      active
-                        ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
-                        : "border-amber-500/45 hover:border-amber-400"
-                    }`}
+                    className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full border border-orange-400/70 px-2 py-0.5 text-[8px] font-bold tracking-wider text-orange-300 uppercase sm:text-[9px]">
-                        Categoria Especial
-                      </span>
-                      <Wine className="h-3.5 w-3.5 shrink-0 text-amber-400 sm:h-4 sm:w-4" />
+                    <div
+                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 bg-[#120f0a] p-1 transition sm:h-20 sm:p-1.5 ${
+                        active
+                          ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
+                          : "border-amber-500/50 group-hover:border-amber-400"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between px-0.5">
+                        <span className="rounded-full border border-orange-400/70 px-1 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
+                          Especial
+                        </span>
+                        <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {c.images.map((img, idx) => (
+                          <div
+                            key={idx}
+                            className="flex h-9 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 sm:h-11"
+                          >
+                            <img
+                              src={img}
+                              alt={c.label}
+                              className="h-full w-full object-contain"
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-
-                    <div className="my-1.5 grid grid-cols-3 gap-1.5">
-                      {c.images.map((img, idx) => (
-                        <div
-                          key={idx}
-                          className="flex h-14 items-center justify-center overflow-hidden rounded-xl bg-white p-1 sm:h-16"
-                        >
-                          <img
-                            src={img}
-                            alt={c.label}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-amber-500/35 pt-1.5 text-center">
-                      <p className="text-sm font-extrabold leading-tight text-amber-300 sm:text-base">
-                        {c.label}
-                      </p>
-                      <p className="mt-0.5 text-[9px] text-amber-50/80 sm:text-[10px]">
-                        Combinações especiais para brindar
-                      </p>
-                    </div>
+                    <span className="line-clamp-1 text-[11px] font-bold text-amber-300 sm:text-xs">
+                      {c.label}
+                    </span>
                   </button>
                 );
               }
