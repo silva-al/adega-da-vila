@@ -560,9 +560,9 @@ function Index() {
       )}
 
       <main className="mx-auto max-w-6xl px-4 pt-4 sm:px-5 sm:pt-6">
-        {/* Visual Category Grid with Product Images */}
+        {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
         <section className="mb-6">
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-3">
+          <div className="grid grid-flow-col grid-rows-2 auto-cols-[108px] gap-2.5 overflow-x-auto pb-2 scrollbar-none sm:auto-cols-[132px] sm:gap-3">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
               return (
