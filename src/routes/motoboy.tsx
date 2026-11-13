@@ -9,11 +9,13 @@ import {
   PackageCheck,
   RotateCcw,
   Store,
+  XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   acceptOrderForDelivery,
   brl,
+  cancelOrderDelivery,
   resetGeofenceCacheForOrder,
   updateOrderDistance,
   useStore,
@@ -45,6 +47,7 @@ function MotoboyPage() {
   const { orders, driver } = useStore();
   const [tab, setTab] = useState<"novos" | "em_rota" | "entregues">("novos");
   const [toast, setToast] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   const { novos, emRota, entregues } = useMemo(() => {
     const n: Pedido[] = [];
@@ -188,6 +191,7 @@ function MotoboyPage() {
             const isNew = order.status === "PENDENTE" || order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
+            const isCancelled = order.status === "CANCELADO";
             const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
 
             return (
@@ -214,7 +218,9 @@ function MotoboyPage() {
                               ? "bg-amber-500/20 text-amber-300"
                               : isActive
                                 ? "bg-sky-500/15 text-sky-300"
-                                : "bg-emerald-500/15 text-emerald-400"
+                                : isCancelled
+                                  ? "bg-destructive/15 text-destructive"
+                                  : "bg-emerald-500/15 text-emerald-400"
                         }`}
                       >
                         <Clock className="h-3 w-3" />
@@ -224,7 +230,9 @@ function MotoboyPage() {
                             ? "Chegando (<500m)"
                             : isActive
                               ? "Em Rota"
-                              : "Entregue"}
+                              : isCancelled
+                                ? "Cancelada"
+                                : "Entregue"}
                       </span>
                     </div>
                     <p className="mt-1 text-xs font-bold text-foreground">{order.cliente.nome}</p>
@@ -358,10 +366,68 @@ function MotoboyPage() {
                     </>
                   )}
 
-                  {isDelivered && (
-                    <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                        <CheckCircle2 className="h-4 w-4" /> Entrega concluída
+                  {(isNew || isActive) && (
+                    <div className="pt-1">
+                      {confirmCancelId === order.id ? (
+                        <div className="flex items-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-2">
+                          <span className="flex-1 text-[11px] font-bold text-destructive">
+                            Confirmar cancelamento desta entrega?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelId(null)}
+                            className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                          >
+                            Não
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cancelOrderDelivery(order.id);
+                              setConfirmCancelId(null);
+                              setTab("entregues");
+                              notify(`Entrega ${order.codigo} cancelada.`);
+                            }}
+                            className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                          >
+                            Sim, cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(order.id)}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                        >
+                          <XCircle className="h-4 w-4" />
+                          <span>Cancelar Entrega</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {(isDelivered || isCancelled) && (
+                    <div
+                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+                        isCancelled
+                          ? "border-destructive/30 bg-destructive/10"
+                          : "border-emerald-500/30 bg-emerald-500/10"
+                      }`}
+                    >
+                      <span
+                        className={`inline-flex items-center gap-1.5 font-bold ${
+                          isCancelled ? "text-destructive" : "text-emerald-400"
+                        }`}
+                      >
+                        {isCancelled ? (
+                          <>
+                            <XCircle className="h-4 w-4" /> Entrega cancelada
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="h-4 w-4" /> Entrega concluída
+                          </>
+                        )}
                       </span>
                       <button
                         type="button"

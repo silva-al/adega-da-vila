@@ -2001,9 +2001,11 @@ function Index() {
                             ? "Chegando!"
                             : o.status === "ENTREGUE"
                               ? "Entregue"
-                              : o.status === "PENDENTE"
-                                ? "Aguardando motoboy"
-                                : "Em preparo"}
+                              : o.status === "CANCELADO"
+                                ? "Entrega cancelada"
+                                : o.status === "PENDENTE"
+                                  ? "Aguardando motoboy"
+                                  : "Em preparo"}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">📍 {o.cliente.endereco}</p>

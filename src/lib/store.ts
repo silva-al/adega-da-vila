@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-export type OrderStatus = "PENDENTE" | "PREPARANDO" | "EM_ROTA" | "PROXIMO_500M" | "ENTREGUE";
+export type OrderStatus =
+  | "PENDENTE"
+  | "PREPARANDO"
+  | "EM_ROTA"
+  | "PROXIMO_500M"
+  | "ENTREGUE"
+  | "CANCELADO";
 
 export type PaymentMethod = "PIX" | "CARTAO_CREDITO" | "WHATSAPP";
 
@@ -1825,6 +1831,15 @@ export function acceptOrderForDelivery(orderId: string) {
       o.id === orderId && (o.status === "PENDENTE" || o.status === "PREPARANDO")
         ? { ...o, status: "EM_ROTA" }
         : o,
+    ),
+  }));
+}
+
+export function cancelOrderDelivery(orderId: string) {
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, status: "CANCELADO" } : o,
     ),
   }));
 }
