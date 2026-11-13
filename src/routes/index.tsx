@@ -83,6 +83,34 @@ function playProximityAlertSound() {
   }
 }
 
+function sendCustomerNotification(title: string, body: string, tag: string) {
+  if (
+    typeof window === "undefined" ||
+    !("Notification" in window) ||
+    window.Notification.permission !== "granted"
+  ) {
+    return;
+  }
+  const options: NotificationOptions = { body, tag };
+  if ("serviceWorker" in navigator) {
+    void navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(title, options))
+      .catch(() => {
+        try {
+          new window.Notification(title, options);
+        } catch {
+          // ignore
+        }
+      });
+  } else {
+    try {
+      new window.Notification(title, options);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -666,34 +694,11 @@ function Index() {
       }
     }
 
-    if (
-      typeof window !== "undefined" &&
-      "Notification" in window &&
-      window.Notification.permission === "granted"
-    ) {
-      const title = `🍺 Pedido ${arrivingOrder.codigo} chegando!`;
-      const options: NotificationOptions = {
-        body: `Seu entregador está a menos de 500m de ${arrivingOrder.cliente.endereco}. Prepare-se para receber!`,
-        tag: `adega-500m-${arrivingOrder.id}`,
-      };
-      if ("serviceWorker" in navigator) {
-        void navigator.serviceWorker.ready
-          .then((reg) => reg.showNotification(title, options))
-          .catch(() => {
-            try {
-              new window.Notification(title, options);
-            } catch {
-              // ignore
-            }
-          });
-      } else {
-        try {
-          new window.Notification(title, options);
-        } catch {
-          // ignore
-        }
-      }
-    }
+    sendCustomerNotification(
+      `🍺 Pedido ${arrivingOrder.codigo} chegando!`,
+      `Seu entregador está a menos de 500m de ${arrivingOrder.cliente.endereco}. Prepare-se para receber!`,
+      `adega-500m-${arrivingOrder.id}`,
+    );
   }, [orders, myOrderIds, pinnedOrderId]);
 
   const isPoppingRef = useRef(false);
@@ -1357,6 +1362,70 @@ function Index() {
       ),
     [orders],
   );
+  const didInitRouteNotifRef = useRef(false);
+  const lastNotifiedRouteStateRef = useRef<
+    Map<string, { status: Pedido["status"]; pos: number; total: number }>
+  >(new Map());
+
+  useEffect(() => {
+    const isMyOrder = (o: Pedido) =>
+      myOrderIds.length === 0 || myOrderIds.includes(o.id) || o.id === pinnedOrderId;
+
+    if (!didInitRouteNotifRef.current) {
+      didInitRouteNotifRef.current = true;
+      activeRouteOrders.forEach((o, idx) => {
+        if (isMyOrder(o)) {
+          lastNotifiedRouteStateRef.current.set(o.id, {
+            status: o.status,
+            pos: idx + 1,
+            total: activeRouteOrders.length,
+          });
+        }
+      });
+      return;
+    }
+
+    const total = activeRouteOrders.length;
+    activeRouteOrders.forEach((o, idx) => {
+      if (!isMyOrder(o)) return;
+      const pos = idx + 1;
+      const prev = lastNotifiedRouteStateRef.current.get(o.id);
+
+      if (!prev) {
+        if (pos === 1) {
+          sendCustomerNotification(
+            `🛵 Pedido ${o.codigo} saiu para entrega!`,
+            total === 1
+              ? "Sua entrega iniciou! O motoboy já está a caminho do seu endereço."
+              : `Sua entrega é a 1ª de ${total} na rota. O motoboy já está a caminho!`,
+            `adega-route-start-${o.id}`,
+          );
+        } else {
+          const ahead = pos - 1;
+          sendCustomerNotification(
+            `🛵 Pedido ${o.codigo} saiu para entrega!`,
+            `Sua entrega é a ${pos}ª de ${total} na rota (${ahead} ${ahead === 1 ? "entrega na sua frente" : "entregas na sua frente"}). Avisaremos quando a sua iniciar!`,
+            `adega-route-queue-${o.id}-${pos}`,
+          );
+        }
+      } else if (prev.pos > 1 && pos === 1) {
+        sendCustomerNotification(
+          `🚀 Sua entrega do pedido ${o.codigo} iniciou!`,
+          `Você agora é a 1ª entrega da rota (1 de ${total}). O motoboy está a caminho do seu endereço!`,
+          `adega-route-turn-${o.id}`,
+        );
+      } else if (prev.pos > pos && pos > 1) {
+        const ahead = pos - 1;
+        sendCustomerNotification(
+          `📍 Fila da entrega ${o.codigo} avançou!`,
+          `Sua entrega agora é a ${pos}ª de ${total} (${ahead} ${ahead === 1 ? "entrega na sua frente" : "entregas na sua frente"}).`,
+          `adega-route-pos-${o.id}-${pos}`,
+        );
+      }
+
+      lastNotifiedRouteStateRef.current.set(o.id, { status: o.status, pos, total });
+    });
+  }, [activeRouteOrders, myOrderIds, pinnedOrderId]);
   const trackingOrder = useMemo(() => {
     if (pinnedOrderId) {
       const pinned = activeOrders.find((o) => o.id === pinnedOrderId);
@@ -2854,7 +2923,9 @@ function Index() {
                             <div className="space-y-0.5">
                               <p className="font-extrabold text-emerald-300">
                                 {routeIdx >= 0
-                                  ? `Sua entrega é a Entrega ${routeIdx + 1} de ${activeRouteOrders.length}`
+                                  ? routeIdx === 0
+                                    ? `🚀 Sua entrega iniciou! (1ª de ${activeRouteOrders.length})`
+                                    : `Sua entrega é a ${routeIdx + 1}ª de ${activeRouteOrders.length} (${routeIdx} na sua frente)`
                                   : "Aguardando saída do motoboy"}
                               </p>
                               {distM !== null && (

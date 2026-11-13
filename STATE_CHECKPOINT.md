@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:08 (-03:00)  
+**Última atualização:** 2026-11-13 18:12 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Notificações de prioridade/fila e início da entrega do cliente (`src/routes/index.tsx`)**:
+  - Extraído `sendCustomerNotification()` e adicionado monitoramento em `activeRouteOrders` via `lastNotifiedRouteStateRef` para notificar o cliente quando o pedido entra na rota (ex: `"Sua entrega é a 2ª de 3 na rota (1 entrega na sua frente)"`), quando a fila avança, e quando chega a vez dele (`"🚀 Sua entrega do pedido ... iniciou! Você agora é a 1ª entrega da rota"`).
+  - Atualizado o texto em **Meus Pedidos** para destacar `"🚀 Sua entrega iniciou! (1ª de X)"` ou `"Sua entrega é a Xª de Y (Z na sua frente)"`.
 - **Continuação automática da rota entre entregas no `/motoboy` (`src/routes/motoboy.tsx`)**:
   - Ao confirmar uma entrega quando há 2 ou mais pedidos em rota (`Confirmar Entregue e Iniciar Próxima Rota`), o sistema agora calcula a próxima parada mais próxima a partir do endereço recém-entregue e abre o Google Maps com origem no endereço da entrega concluída (em vez de voltar à Adega), mantendo a Adega como origem automática quando há apenas 1 entrega.
 - **Substituição do favicon da Lovable pela logo da Adega da Vila (`public/favicon.ico`, `src/routes/__root.tsx`)**:
