@@ -20,11 +20,21 @@ import {
   clearCancelledOrders,
   deleteOrder,
   resetGeofenceCacheForOrder,
+  updateActiveDeliveriesDriverLocation,
   updateOrderDistance,
   useStore,
   type Pedido,
 } from "@/lib/store";
 import { geocodeAppAddress } from "@/lib/geocode";
+import {
+  ADEGA_ORIGIN,
+  getMapsDestination,
+  getOrderCoords,
+  getOrderDistanceKm,
+  haversineMeters,
+  sortOrdersNearestToFarthest,
+  type CoordsMap,
+} from "@/lib/routeOrder";
 
 export const Route = createFileRoute("/motoboy")({
   head: () => ({
@@ -39,72 +49,9 @@ export const Route = createFileRoute("/motoboy")({
   component: MotoboyPage,
 });
 
-const ADEGA_ORIGIN = {
-  lat: -22.8742,
-  lng: -47.2138,
-  address: "R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662",
-};
-
-function stripComplementForMaps(address: string): string {
-  return address
-    .replace(/\s*\([^)]*\)/g, "")
-    .replace(/\s*[-–,]\s*(casa|apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|lote|quadra|sala|loja|andar)\b[^•,]*/gi, "")
-    .replace(/\s*•\s*/g, ", ")
-    .replace(/\s*\/\s*/g, ", ")
-    .replace(/\s{2,}/g, " ")
-    .replace(/,\s*,+/g, ",")
-    .replace(/^,\s*|,\s*$/g, "")
-    .trim();
-}
-
-function getMapsDestination(order: Pedido): string {
-  // GPS do celular do cliente no momento do pedido = porta da casa (precisão máxima)
-  if (
-    order.cliente.localizacaoPrecisa &&
-    Number.isFinite(order.cliente.lat) &&
-    Number.isFinite(order.cliente.lng)
-  ) {
-    return `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
-  }
-  const rawAddr = order.cliente.endereco?.trim();
-  if (rawAddr && rawAddr.includes("•")) {
-    // Formato do app: "Rua X, 182 (Casa B) • Bairro - Cidade/UF • CEP 00000-000"
-    // Convertido para o padrão do Google: "Rua X, 182 - Bairro, Cidade - UF, 00000-000"
-    const parts = rawAddr.split("•").map((p) => p.trim()).filter(Boolean);
-    const street = stripComplementForMaps(parts[0] ?? "");
-    let bairro = "";
-    let cidadeUf = "";
-    let cep = "";
-    for (const part of parts.slice(1)) {
-      const cepMatch = part.match(/\d{5}-?\d{3}/);
-      if (/^CEP\b/i.test(part) && cepMatch) {
-        cep = cepMatch[0];
-        continue;
-      }
-      const [b, c] = part.split(/\s+-\s+/);
-      if (c) {
-        bairro = b?.trim() ?? "";
-        cidadeUf = c.trim().replace(/\s*\/\s*/, " - ");
-      } else {
-        cidadeUf = part.replace(/\s*\/\s*/, " - ");
-      }
-    }
-    const formatted = [
-      bairro ? `${street} - ${bairro}` : street,
-      cidadeUf,
-      cep,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    if (formatted) return formatted;
-  }
-  const cleanAddr = rawAddr ? stripComplementForMaps(rawAddr) : "";
-  return cleanAddr || `${order.cliente.lat},${order.cliente.lng}`;
-}
-
 function buildMapsDirectionsUrl(order: Pedido): string {
   const destination = getMapsDestination(order);
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=driving`;
 }
 
 function buildMultiStopMapsUrl(stops: Pedido[]): string {
@@ -115,74 +62,8 @@ function buildMultiStopMapsUrl(stops: Pedido[]): string {
   const segments = [
     ADEGA_ORIGIN.address,
     ...limited.map((s) => getMapsDestination(s)),
-  ].map((s) => encodeURIComponent(s));
+  ].map((s) => encodeURIComponent(s).replace(/%2C/gi, ","));
   return `https://www.google.com/maps/dir/${segments.join("/")}`;
-}
-
-function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371000;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-type CoordsMap = Record<string, { lat: number; lng: number }>;
-
-function getOrderCoords(order: Pedido, geocodedCoords: CoordsMap): { lat: number; lng: number } {
-  if (order.cliente.localizacaoPrecisa) {
-    return { lat: order.cliente.lat, lng: order.cliente.lng };
-  }
-  return geocodedCoords[order.id] ?? { lat: order.cliente.lat, lng: order.cliente.lng };
-}
-
-function getOrderDistanceKm(order: Pedido, geocodedCoords: CoordsMap): number {
-  const coords = getOrderCoords(order, geocodedCoords);
-  const straightMeters = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, coords.lat, coords.lng);
-  if (geocodedCoords[order.id] && straightMeters >= 30) {
-    return Number(((straightMeters * 1.25) / 1000).toFixed(1));
-  }
-  if (straightMeters >= 50) {
-    return Number(((straightMeters * 1.25) / 1000).toFixed(1));
-  }
-  if (order.distanciaMetros > 0) {
-    return Number((order.distanciaMetros / 1000).toFixed(1));
-  }
-  return 1.2;
-}
-
-function sortOrdersNearestToFarthest(
-  list: Pedido[],
-  origin: { lat: number; lng: number },
-  geocodedCoords: CoordsMap = {},
-): Pedido[] {
-  if (list.length <= 1) return list;
-  const remaining = [...list];
-  const ordered: Pedido[] = [];
-  let current = { lat: origin.lat, lng: origin.lng };
-
-  while (remaining.length > 0) {
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const o = remaining[i];
-      if (!o) continue;
-      const c = getOrderCoords(o, geocodedCoords);
-      const d = haversineMeters(current.lat, current.lng, c.lat, c.lng);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    const chosen = remaining.splice(bestIdx, 1)[0];
-    if (!chosen) break;
-    ordered.push(chosen);
-    current = getOrderCoords(chosen, geocodedCoords);
-  }
-  return ordered;
 }
 
 type MotoboyTab = "novos" | "em_rota" | "entregues";
@@ -213,6 +94,9 @@ function MotoboyPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
+  const [driverGpsStatus, setDriverGpsStatus] = useState<"idle" | "active" | "error">("idle");
+  const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
+  const [gpsRetryCount, setGpsRetryCount] = useState(0);
   const attemptedGeocodeRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -298,6 +182,7 @@ function MotoboyPage() {
       !("geolocation" in navigator) ||
       emRota.length === 0
     ) {
+      setDriverGpsStatus("idle");
       return;
     }
 
@@ -305,6 +190,9 @@ function MotoboyPage() {
       (pos) => {
         const driverLat = pos.coords.latitude;
         const driverLng = pos.coords.longitude;
+        setDriverGpsStatus("active");
+        setDriverGpsAccuracy(Math.round(pos.coords.accuracy));
+        updateActiveDeliveriesDriverLocation(driverLat, driverLng, pos.coords.accuracy);
 
         for (const order of emRota) {
           if (
@@ -315,12 +203,14 @@ function MotoboyPage() {
             continue;
           }
 
-          const hasGeocoded = Boolean(geocodedCoords[order.id]);
+          const hasExactOrGeocoded = Boolean(
+            order.cliente.localizacaoPrecisa || geocodedCoords[order.id],
+          );
           const coords = getOrderCoords(order, geocodedCoords);
           const sameAsAdega =
             Math.abs(coords.lat - ADEGA_ORIGIN.lat) < 0.0001 &&
             Math.abs(coords.lng - ADEGA_ORIGIN.lng) < 0.0001;
-          if (!hasGeocoded && sameAsAdega) continue;
+          if (!hasExactOrGeocoded && sameAsAdega) continue;
 
           const distMeters = Math.round(
             haversineMeters(driverLat, driverLng, coords.lat, coords.lng),
@@ -336,12 +226,13 @@ function MotoboyPage() {
       },
       () => {
         // Sem permissão de GPS no aparelho: mantém o botão manual Chegando (<500m)
+        setDriverGpsStatus("error");
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [emRota, geocodedCoords]);
+  }, [emRota, geocodedCoords, gpsRetryCount]);
 
   return (
     <div className="min-h-screen bg-background pb-12 text-foreground">
@@ -446,6 +337,35 @@ function MotoboyPage() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+        {emRota.length > 0 && (
+          <div
+            className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-[11px] font-bold ${
+              driverGpsStatus === "active"
+                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                : driverGpsStatus === "error"
+                  ? "border-destructive/40 bg-destructive/10 text-destructive"
+                  : "border-sky-500/35 bg-sky-500/10 text-sky-300"
+            }`}
+          >
+            <span>
+              {driverGpsStatus === "active"
+                ? `📡 GPS ao vivo transmitindo para os clientes${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} • aviso 500m automático`
+                : driverGpsStatus === "error"
+                  ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
+                  : "📡 Conectando GPS do motoboy..."}
+            </span>
+            {driverGpsStatus === "error" && (
+              <button
+                type="button"
+                onClick={() => setGpsRetryCount((c) => c + 1)}
+                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
+              >
+                Ativar GPS
+              </button>
+            )}
+          </div>
+        )}
+
         {tab === "novos" && emRota.length > 0 && (
           <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -669,6 +589,17 @@ function MotoboyPage() {
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
                         Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
+                      </p>
+                      <p
+                        className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          order.cliente.localizacaoPrecisa
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {order.cliente.localizacaoPrecisa
+                          ? `🎯 GPS exato do local do pedido${order.cliente.accuracyMetros ? ` (±${order.cliente.accuracyMetros}m)` : ""}`
+                          : "📍 Endereço digitado (cliente sem GPS ativo)"}
                       </p>
                     </div>
                   </div>

@@ -22,6 +22,7 @@ export interface Usuario {
   lng: number;
   /** true = coordenada do GPS do celular do cliente (porta da casa) */
   localizacaoPrecisa?: boolean;
+  accuracyMetros?: number;
   criadoEm: string;
 }
 
@@ -34,6 +35,8 @@ export interface Entregador {
   disponivel: boolean;
   lat: number;
   lng: number;
+  gpsAtualizadoEm?: string;
+  gpsAccuracyMetros?: number;
   backgroundGeoAtivo: boolean;
   antiGpsFakeOk: boolean;
 }
@@ -2359,6 +2362,7 @@ export function createNewOrder(params: {
   itens: OrderItem[];
   distanciaKm: number;
   localizacaoPrecisa?: boolean;
+  accuracyMetros?: number;
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
   const id = `ped-${Date.now()}`;
@@ -2372,6 +2376,7 @@ export function createNewOrder(params: {
     lat: params.lat,
     lng: params.lng,
     localizacaoPrecisa: Boolean(params.localizacaoPrecisa),
+    ...(params.accuracyMetros !== undefined ? { accuracyMetros: params.accuracyMetros } : {}),
     criadoEm: new Date().toISOString(),
   };
 
@@ -2394,6 +2399,7 @@ export function createNewOrder(params: {
   };
 
   markPendingInsert(newOrder.id);
+  rememberMyOrderId(newOrder.id);
   setState((prev) => ({
     ...prev,
     orders: [newOrder, ...prev.orders],
@@ -2403,11 +2409,37 @@ export function createNewOrder(params: {
   return newOrder;
 }
 
+const MY_ORDER_IDS_KEY = "adega_da_vila_my_order_ids_v1";
+
+export function getMyOrderIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(MY_ORDER_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberMyOrderId(orderId: string) {
+  if (typeof window === "undefined" || !orderId) return;
+  try {
+    const current = getMyOrderIds();
+    const next = [orderId, ...current.filter((id) => id !== orderId)].slice(0, 20);
+    window.localStorage.setItem(MY_ORDER_IDS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function updateOrderClienteCoords(
   orderId: string,
   lat: number,
   lng: number,
   localizacaoPrecisa: boolean,
+  accuracyMetros?: number,
 ) {
   let updatedCliente: Usuario | undefined;
   setState((prev) => ({
@@ -2416,7 +2448,13 @@ export function updateOrderClienteCoords(
       if (o.id !== orderId) return o;
       // Nunca troca uma coordenada de GPS do cliente por uma aproximada
       if (o.cliente.localizacaoPrecisa && !localizacaoPrecisa) return o;
-      updatedCliente = { ...o.cliente, lat, lng, localizacaoPrecisa };
+      updatedCliente = {
+        ...o.cliente,
+        lat,
+        lng,
+        localizacaoPrecisa,
+        ...(accuracyMetros !== undefined ? { accuracyMetros } : {}),
+      };
       return { ...o, cliente: updatedCliente };
     }),
   }));
@@ -2431,6 +2469,77 @@ export function updateOrderClienteCoords(
       .eq("id", orderId);
     if (error) console.error("Erro ao salvar coordenadas do pedido:", error.message);
   });
+}
+
+let lastDriverSyncAt = 0;
+let lastDriverSyncLat: number | null = null;
+let lastDriverSyncLng: number | null = null;
+
+function approxMetersBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const dLat = (lat2 - lat1) * 111320;
+  const dLng = (lng2 - lng1) * 111320 * Math.cos((lat1 * Math.PI) / 180);
+  return Math.hypot(dLat, dLng);
+}
+
+/**
+ * Atualiza a posição GPS ao vivo do motoboy nas entregas ativas (EM_ROTA / PROXIMO_500M)
+ * para o cliente conseguir acompanhar pelo app em tempo real via Supabase Realtime.
+ */
+export function updateActiveDeliveriesDriverLocation(
+  lat: number,
+  lng: number,
+  accuracyMetros?: number,
+) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const now = Date.now();
+  const movedMeters =
+    lastDriverSyncLat !== null && lastDriverSyncLng !== null
+      ? approxMetersBetween(lastDriverSyncLat, lastDriverSyncLng, lat, lng)
+      : Number.POSITIVE_INFINITY;
+
+  // Throttle para evitar spam no banco: envia no máximo a cada 5s ou 15m percorridos
+  if (now - lastDriverSyncAt < 5_000 && movedMeters < 15) {
+    return;
+  }
+  lastDriverSyncAt = now;
+  lastDriverSyncLat = lat;
+  lastDriverSyncLng = lng;
+
+  const nowIso = new Date(now).toISOString();
+  const updatedDriver: Entregador = {
+    ...memoryState.driver,
+    lat,
+    lng,
+    gpsAtualizadoEm: nowIso,
+    ...(accuracyMetros !== undefined ? { gpsAccuracyMetros: Math.round(accuracyMetros) } : {}),
+  };
+
+  const activeIds: string[] = [];
+  setState((prev) => ({
+    ...prev,
+    driver: updatedDriver,
+    orders: prev.orders.map((o) => {
+      if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") return o;
+      activeIds.push(o.id);
+      return { ...o, entregador: updatedDriver };
+    }),
+  }));
+
+  const client = supabase;
+  if (!client || activeIds.length === 0) return;
+
+  for (const orderId of activeIds) {
+    if (isOrderDeleted(orderId)) continue;
+    enqueueOrderWrite(orderId, async () => {
+      if (isOrderDeleted(orderId)) return;
+      const { error } = await client
+        .from("orders")
+        .update({ entregador: updatedDriver, updated_at: nowIso })
+        .eq("id", orderId)
+        .in("status", ["EM_ROTA", "PROXIMO_500M"]);
+      if (error) console.error("Erro ao atualizar GPS do motoboy:", error.message);
+    });
+  }
 }
 
 export function acceptOrderForDelivery(orderId: string) {

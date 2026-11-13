@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 15:01 (-03:00)  
+**Última atualização:** 2026-11-13 15:25 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **GPS de precisão cirúrgica + Notificações em segundo plano + Card ao vivo "Pedido em andamento" com fila e mapa do motoboy** em `public/sw.js`, `src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx` e `src/routes/index.tsx`:
+  - **Localização exata no pedido (`src/routes/index.tsx`, `src/routes/motoboy.tsx`)**: coleta progressiva de GPS via `watchPosition` (até 15s, parando antes com precisão `<= 15m`), mantendo menor margem de erro até `150m`, alerta quando impreciso (`> 150m`) e opção de confirmar uso do GPS salvo no pedido (`accuracyMetros`). No `/motoboy`, coordenadas exatas são enviadas ao Google Maps sem perda por encoding (`%2C` preservado como `,`) e com badge indicando GPS exato vs endereço digitado.
+  - **Notificações confiáveis no Android Chrome (`public/sw.js`, `src/routes/index.tsx`)**: Service Worker dedicado (`public/sw.js`) para `ServiceWorkerRegistration.showNotification` com foco ao clicar, botões explícitos de ativação na tela de Checkout, no Card Flutuante e no modal *Meus Pedidos*, além de instruções caso bloqueado (`denied`) e correção de hidratação SSR para `notifPermission`.
+  - **Rastreamento ao vivo + Fila exata no App do Cliente (`src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`)**: `/motoboy` envia continuamente a posição GPS do entregador ao Supabase (`updateActiveDeliveriesDriverLocation` com fila sequencial e filtro apenas em `EM_ROTA`/`PROXIMO_500M`); cliente vê card flutuante **Pedido em andamento** com número exato na fila (**"Sua entrega é a Entrega X de Y"** alinhado ao algoritmo `sortOrdersNearestToFarthest`), distância, ETA, frescor do GPS, mapa OpenStreetMap embutido + link de rota no Google Maps.
+  - **Correções de auditoria**: remoção do conflito de `sessionStorage` na navegação inicial de `/`, uso consistente de `OrderStatus` (`PENDENTE`/`PREPARANDO`/`EM_ROTA`/`PROXIMO_500M`), chave única nos itens em *Meus Pedidos* e badge de pedidos ativos no header e barra inferior mobile.
 - **Blindagem definitiva de todas as 3 abas (`Novos`, `Em Rota`, `Entregues`) e exclusões contra regressão no F5/Realtime** em `src/lib/supabase.ts`, `src/lib/store.ts` e `src/routes/motoboy.tsx`:
   - `keepaliveFetch` em `src/lib/supabase.ts`: requisições `PATCH`, `DELETE`, `POST` e `PUT` (< 60KB) usam `keepalive: true` para não serem abortadas se o usuário atualizar a página logo após clicar.
   - Persistência de `pendingDeletes` (`adega_da_vila_pending_deletes_v1`), `pendingMutations` (`adega_da_vila_pending_mutations_v1`) e `pendingInserts` (`adega_da_vila_pending_inserts_v1`) em `localStorage`, aplicadas em `sanitizeOrders`, `loadInitialState`, `handleExternalSync`, `select("*")` e Realtime `INSERT`/`UPDATE`.
@@ -55,8 +60,12 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
+- `public/sw.js` (novo)
+- `src/lib/routeOrder.ts` (novo)
 - `src/lib/store.ts`
+- `src/routes/motoboy.tsx`
+- `src/routes/index.tsx`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel em `https://adega-da-vila.vercel.app` (aguardando build do push mais recente).
+- Deploy automático na Vercel em `https://adega-da-vila.vercel.app` após push em `origin/main` e teste real em dois celulares (cliente em `/` e entregador em `/motoboy`) para confirmar permissão de notificação, precisão do GPS e rastreio ao vivo.
