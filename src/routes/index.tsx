@@ -75,7 +75,6 @@ function ProductCard({
   compact?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
-  const isSvg = p.image.endsWith(".svg") || p.image.endsWith(".png");
 
   return (
     <div
@@ -87,9 +86,9 @@ function ProductCard({
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden text-left ${
+        className={`relative w-full overflow-hidden bg-white text-left ${
           compact ? "h-28 sm:h-32" : "aspect-square"
-        } ${isSvg ? "bg-white" : "bg-[#18181b]"}`}
+        }`}
       >
         {!imgError ? (
           <img
@@ -97,9 +96,7 @@ function ProductCard({
             alt={p.name}
             loading="lazy"
             onError={() => setImgError(true)}
-            className={`h-full w-full transition duration-300 group-hover:scale-105 ${
-              isSvg ? "object-contain p-1" : "object-cover"
-            }`}
+            className="h-full w-full object-contain p-1 transition duration-300 group-hover:scale-105"
           />
         ) : (
           <div className="grid h-full w-full place-items-center text-5xl">{p.emoji}</div>
@@ -849,16 +846,12 @@ function Index() {
 
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
               <div
-                className={`relative aspect-square w-40 shrink-0 self-center overflow-hidden rounded-2xl border sm:w-48 ${
-                  selectedProduct.image.endsWith(".svg") ? "bg-white" : "bg-[#18181b]"
-                }`}
+                className="relative aspect-square w-40 shrink-0 self-center overflow-hidden rounded-2xl border bg-white sm:w-48"
               >
                 <img
                   src={selectedProduct.image}
                   alt={selectedProduct.name}
-                  className={`h-full w-full ${
-                    selectedProduct.image.endsWith(".svg") ? "object-contain p-3" : "object-cover"
-                  }`}
+                  className="h-full w-full object-contain p-2"
                 />
                 {selectedProduct.discountPct && (
                   <span className="absolute top-2 left-2 rounded-md bg-[#E74C3C] px-2 py-0.5 text-xs font-extrabold text-white">

@@ -1,17 +1,17 @@
 # State Checkpoint — Adega da Vila
 
-- **Data/Hora**: 2026-11-13 00:05 (-03:00)
+- **Data/Hora**: 2026-11-13 00:12 (-03:00)
 - **Branch**: `main`
-- **Último Commit Base**: `1c76040`
+- **Último Commit Base**: `dd9628b`
 
 ## Últimas Alterações Entregues
-1. **Restauração das Imagens Nítidas (SVG) no Celular**:
-   - Removidos os recortes `.png` ampliados de baixa resolução que ficavam borrados no celular.
-   - Restaurados todos os caminhos em `src/lib/store.ts` para os vetores `.svg` nítidos em `public/brands/` e `public/products/` (incluindo `spaten-330.svg`, `spaten-600.svg` e `spaten-banner.svg`).
-   - Mantidos os cards compactos, 2 fileiras de categorias com rolagem lateral, prateleiras sem repetição com revezamento ao voltar para o início e recomendações na sacola/pagamento.
+1. **90 Fotos Reais em Alta Resolução (400×400) para Todos os Produtos**:
+   - Substituídos todos os desenhos `.svg` de `public/products/` por **90 fotos reais de estúdio em 400×400 (`.jpg`)** em fundo branco, incluindo cervejas, packs, destilados, vinhos, energéticos, refris, drinks prontos, salgadinhos, chocolates, água, gelo e carvão.
+   - Atualizados os caminhos em `src/lib/store.ts` e padronizado o fundo branco (`bg-white object-contain`) em `src/routes/index.tsx` para cards, categorias e modal do produto.
 
 ## Arquivos Alterados
-- `public/products/spaten-330.svg`, `spaten-600.svg` (adicionados)
-- `public/products/*.png`, `public/brands/*.png` (removidos)
+- `public/products/*.jpg` (90 fotos reais em 400×400)
+- `public/products/*.svg` (removidos)
 - `src/lib/store.ts` (modificado)
+- `src/routes/index.tsx` (modificado)
 - `STATE_CHECKPOINT.md` (atualizado)

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-  <rect width="240" height="240" fill="#FFFFFF"/>
-  <ellipse cx="120" cy="218" rx="30" ry="7" fill="#E4E4E7"/>
-  <path d="M110 18 h20 v52 c0 14 16 24 16 44 v90 c0 8-6 12-12 12 h-28 c-6 0-12-4-12-12 v-90 c0-20 16-30 16-44 z" fill="#27080B"/>
-  <rect x="110" y="18" width="20" height="24" rx="2" fill="#7F1D1D"/>
-  <rect x="94" y="118" width="52" height="66" rx="4" fill="#F8FAFC" stroke="#D4AF37" stroke-width="1.5"/>
-  <text x="120" y="148" text-anchor="middle" fill="#18181B" font-family="Georgia, serif" font-size="10" font-weight="bold">CABERNET</text>
-  <text x="120" y="166" text-anchor="middle" fill="#18181B" font-family="Arial, sans-serif" font-size="8" font-weight="700">Tinto Seco</text>
-</svg>
