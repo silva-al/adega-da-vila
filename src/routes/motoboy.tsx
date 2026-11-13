@@ -142,13 +142,57 @@ function sortOrdersNearestToFarthest(
   return ordered;
 }
 
+type MotoboyTab = "novos" | "em_rota" | "entregues";
+
+const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
+
+function isValidMotoboyTab(value: string | null): value is MotoboyTab {
+  return value === "novos" || value === "em_rota" || value === "entregues";
+}
+
+function getInitialMotoboyTab(): MotoboyTab {
+  if (typeof window === "undefined") return "novos";
+  const fromQuery = new URLSearchParams(window.location.search).get("aba");
+  if (isValidMotoboyTab(fromQuery)) return fromQuery;
+  try {
+    const fromStorage = window.localStorage.getItem(MOTOBOY_TAB_STORAGE_KEY);
+    if (isValidMotoboyTab(fromStorage)) return fromStorage;
+  } catch {
+    // ignore storage errors
+  }
+  return "novos";
+}
+
 function MotoboyPage() {
   const { orders, driver } = useStore();
-  const [tab, setTab] = useState<"novos" | "em_rota" | "entregues">("novos");
+  const [tab, setTab] = useState<MotoboyTab>("novos");
+  const hasRestoredTabRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
   const attemptedGeocodeRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const initial = getInitialMotoboyTab();
+    hasRestoredTabRef.current = true;
+    if (initial !== "novos") {
+      setTab(initial);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasRestoredTabRef.current) return;
+    try {
+      window.localStorage.setItem(MOTOBOY_TAB_STORAGE_KEY, tab);
+    } catch {
+      // ignore storage errors
+    }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("aba") !== tab) {
+      url.searchParams.set("aba", tab);
+      window.history.replaceState(window.history.state, "", url.toString());
+    }
+  }, [tab]);
 
   useEffect(() => {
     const pendingToGeocode = orders.filter(

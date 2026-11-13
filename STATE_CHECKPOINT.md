@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 14:26 (-03:00)  
+**Última atualização:** 2026-11-13 14:27 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Persistência da página/aba ao atualizar o navegador** em `src/routes/motoboy.tsx` e `src/routes/index.tsx`:
+  - `/motoboy`: aba ativa (`novos`, `em_rota`, `entregues`) sincronizada com `?aba=` na URL e `localStorage` (`adega_motoboy_tab`) de forma segura para SSR, mantendo o motoboy exatamente na mesma aba ao dar F5/atualizar.
+  - `/`: categoria (`cat`), marca (`selectedBrand`), aba de combos (`comboTab`) e gaveta *Meus Pedidos* (`ordersOpen`) preservados em `sessionStorage` (`adega_home_view_state`) ao atualizar a página.
 - **Correção de múltiplas paradas no Google Maps Android (`Entregar todas as rotas`)** em `src/routes/motoboy.tsx`:
   - `buildMultiStopMapsUrl` passou a gerar URL universal por caminho (`https://www.google.com/maps/dir/<origem>/<entrega1>/<entrega2>/...`) em vez de `?api=1&...&waypoints=...|...`, que fazia o app do Google Maps no Android ignorar as paradas intermediárias e abrir só 1 destino.
   - `stripComplementForMaps` passou a substituir `/` (ex: `Hortolândia/SP`) por `, `, evitando que barras extras quebrem os segmentos de parada na URL.

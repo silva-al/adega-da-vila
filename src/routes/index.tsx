@@ -409,6 +409,45 @@ function Index() {
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
+  const hasRestoredViewRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem("adega_home_view_state");
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          cat?: string;
+          selectedBrand?: string | null;
+          comboTab?: "all" | "whisky" | "gin";
+          ordersOpen?: boolean;
+        };
+        if (typeof parsed.cat === "string" && parsed.cat) setCat(parsed.cat);
+        if (parsed.selectedBrand === null || typeof parsed.selectedBrand === "string") {
+          setSelectedBrand(parsed.selectedBrand);
+        }
+        if (parsed.comboTab === "all" || parsed.comboTab === "whisky" || parsed.comboTab === "gin") {
+          setComboTab(parsed.comboTab);
+        }
+        if (typeof parsed.ordersOpen === "boolean") setOrdersOpen(parsed.ordersOpen);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    hasRestoredViewRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !hasRestoredViewRef.current) return;
+    try {
+      window.sessionStorage.setItem(
+        "adega_home_view_state",
+        JSON.stringify({ cat, selectedBrand, comboTab, ordersOpen }),
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [cat, selectedBrand, comboTab, ordersOpen]);
   const [purchaseMode, setPurchaseMode] = useState<"bottle" | "combo">("bottle");
   const [iceFlavors, setIceFlavors] = useState<Record<string, number>>({
     "Gelo de Coco": 4,
