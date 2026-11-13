@@ -80,16 +80,16 @@ function ProductCard({
   return (
     <div
       className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${
-        compact ? "w-[168px] shrink-0 sm:w-[192px]" : ""
+        compact ? "w-[136px] shrink-0 sm:w-[152px]" : ""
       }`}
     >
       {/* Image Area (clickable to open quick view) */}
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative aspect-square w-full overflow-hidden text-left ${
-          isSvg ? "bg-white" : "bg-[#18181b]"
-        }`}
+        className={`relative w-full overflow-hidden text-left ${
+          compact ? "h-28 sm:h-32" : "aspect-square"
+        } ${isSvg ? "bg-white" : "bg-[#18181b]"}`}
       >
         {!imgError ? (
           <img
@@ -98,27 +98,27 @@ function ProductCard({
             loading="lazy"
             onError={() => setImgError(true)}
             className={`h-full w-full transition duration-300 group-hover:scale-105 ${
-              isSvg ? "object-contain p-2.5" : "object-cover"
+              isSvg ? "object-contain p-1" : "object-cover"
             }`}
           />
         ) : (
-          <div className="grid h-full w-full place-items-center text-6xl">{p.emoji}</div>
+          <div className="grid h-full w-full place-items-center text-5xl">{p.emoji}</div>
         )}
 
         {/* Top Badges */}
-        <div className="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-1">
+        <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-start justify-between gap-1">
           {p.discountPct ? (
-            <span className="rounded-md bg-[#E74C3C] px-2 py-0.5 text-[11px] font-extrabold text-white shadow">
+            <span className="rounded bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow">
               -{p.discountPct}%
             </span>
           ) : p.badge ? (
-            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-primary-foreground shadow">
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-extrabold text-primary-foreground shadow">
               {p.badge}
             </span>
           ) : (
             <span />
           )}
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-bold text-sky-300 backdrop-blur-sm">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 backdrop-blur-sm">
             <ThermometerSnowflake className="h-2.5 w-2.5" />
             {p.temp}
           </span>
@@ -128,7 +128,7 @@ function ProductCard({
         {p.returnable && (
           <span
             title="Garrafa retornável (Apenas o líquido)"
-            className="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/95 px-2 py-0.5 text-[9px] font-extrabold text-white shadow"
+            className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-600/95 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow"
           >
             ♻️ Retornável
           </span>
@@ -136,45 +136,51 @@ function ProductCard({
       </button>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col p-3 sm:p-3.5">
-        <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {p.cat}
-        </span>
+      <div className={`flex flex-1 flex-col ${compact ? "p-2 sm:p-2.5" : "p-3 sm:p-3.5"}`}>
+        {!compact && (
+          <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            {p.cat}
+          </span>
+        )}
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className="mt-0.5 line-clamp-2 text-left text-sm font-bold leading-snug hover:text-primary sm:text-[15px]"
+          className={`line-clamp-2 text-left font-bold leading-snug hover:text-primary ${
+            compact ? "min-h-[2.25rem] text-xs" : "mt-0.5 text-sm sm:text-[15px]"
+          }`}
         >
           {p.name}
         </button>
-        <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
+        {!compact && (
+          <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
+        )}
 
-        <div className="mt-auto pt-3">
-          <div className="mb-2 flex items-baseline gap-1.5">
-            <span className="text-base font-extrabold text-foreground sm:text-lg">
+        <div className={`mt-auto ${compact ? "pt-1.5" : "pt-3"}`}>
+          <div className="mb-1.5 flex items-baseline gap-1.5">
+            <span className={`font-extrabold text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
             {p.originalPrice && (
-              <span className="text-[11px] text-muted-foreground line-through">
+              <span className="text-[10px] text-muted-foreground line-through">
                 {brl(p.originalPrice)}
               </span>
             )}
           </div>
 
           {qty > 0 ? (
-            <div className="flex items-center justify-between rounded-xl border border-primary/40 bg-primary/10 p-1">
+            <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 p-0.5">
               <button
                 aria-label="Remover"
                 onClick={() => onChange(p.id, -1)}
-                className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
+                className="grid h-7 w-7 place-items-center rounded-md bg-secondary text-xs font-bold text-foreground transition active:scale-95"
               >
                 −
               </button>
-              <span className="text-sm font-extrabold text-primary">{qty}</span>
+              <span className="text-xs font-extrabold text-primary">{qty}</span>
               <button
                 aria-label="Adicionar"
                 onClick={() => onChange(p.id, 1)}
-                className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground transition active:scale-95"
+                className="grid h-7 w-7 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground transition active:scale-95"
               >
                 +
               </button>
@@ -182,7 +188,9 @@ function ProductCard({
           ) : (
             <button
               onClick={() => onChange(p.id, 1)}
-              className="w-full rounded-xl bg-primary py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95"
+              className={`w-full rounded-lg bg-primary font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95 ${
+                compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
+              }`}
             >
               + Adicionar
             </button>
@@ -686,7 +694,7 @@ function Index() {
                     {activeBrandObj.name}
                   </h2>
                   {activeBrandObj.banner && (
-                    <div className="mb-5 max-w-md overflow-hidden rounded-2xl border bg-card shadow-sm">
+                    <div className="mb-5 max-w-2xl overflow-hidden rounded-2xl border bg-card shadow-sm">
                       <img
                         src={activeBrandObj.banner}
                         alt={`Banner ${activeBrandObj.name}`}
@@ -727,13 +735,22 @@ function Index() {
                   </p>
                 </div>
               ) : (
-                <HorizontalShelf
-                  title={activeBrandObj ? `Produtos ${activeBrandObj.name}` : "Resultados para você"}
-                  products={list}
-                  cart={cart}
-                  onChange={change}
-                  onSelect={setSelectedProduct}
-                />
+                <div className="space-y-6">
+                  <HorizontalShelf
+                    title={activeBrandObj ? `Produtos ${activeBrandObj.name}` : "Resultados para você"}
+                    products={list}
+                    cart={cart}
+                    onChange={change}
+                    onSelect={setSelectedProduct}
+                  />
+                  <HorizontalShelf
+                    title="Indicações de Bebidas para Você"
+                    products={PRODUCTS.filter((p) => !list.some((x) => x.id === p.id)).slice(0, 12)}
+                    cart={cart}
+                    onChange={change}
+                    onSelect={setSelectedProduct}
+                  />
+                </div>
               )}
             </section>
           );
