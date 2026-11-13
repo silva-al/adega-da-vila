@@ -1640,14 +1640,19 @@ export function calculateDistanceMeters(
   return Math.round(R * c);
 }
 
+export type ProductOverride = Partial<Pick<Product, "name" | "price" | "image">>;
+
 interface StoreState {
   orders: Pedido[];
   driver: Entregador;
   whatsappLogs: WhatsAppNotificationLog[];
   redisCache: Record<string, string>;
+  productOverrides: Record<number, ProductOverride>;
+  products: Product[];
 }
 
 const STORAGE_KEY = "adega_da_vila_state_v1";
+const PRODUCT_OVERRIDES_KEY = "adega_da_vila_product_overrides_v1";
 const PENDING_MUTATIONS_KEY = "adega_da_vila_pending_mutations_v1";
 const PENDING_DELETES_KEY = "adega_da_vila_pending_deletes_v1";
 const PENDING_INSERTS_KEY = "adega_da_vila_pending_inserts_v1";
@@ -1884,13 +1889,48 @@ function sanitizeOrders(orders: Pedido[]): Pedido[] {
     });
 }
 
+function loadProductOverridesFromStorage(): Record<number, ProductOverride> {
+  const parsed = readJsonStorage<Record<string, ProductOverride>>(PRODUCT_OVERRIDES_KEY);
+  const out: Record<number, ProductOverride> = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    const id = Number(k);
+    if (Number.isFinite(id) && v && typeof v === "object") {
+      out[id] = v;
+    }
+  }
+  return out;
+}
+
+function saveProductOverridesToStorage(overrides: Record<number, ProductOverride>) {
+  writeJsonStorage(PRODUCT_OVERRIDES_KEY, overrides);
+}
+
+function applyProductOverrides(overrides: Record<number, ProductOverride>): Product[] {
+  return PRODUCTS.map((p) => {
+    const ov = overrides[p.id];
+    if (!ov) return p;
+    return {
+      ...p,
+      ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
+      ...(typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price >= 0
+        ? { price: ov.price }
+        : {}),
+      ...(typeof ov.image === "string" && ov.image.trim() ? { image: ov.image.trim() } : {}),
+    };
+  });
+}
+
 function loadInitialState(): StoreState {
+  const productOverrides = loadProductOverridesFromStorage();
+  const products = applyProductOverrides(productOverrides);
   if (typeof window === "undefined") {
     return {
       orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
       driver: DEFAULT_DRIVER,
       whatsappLogs: [],
       redisCache: {},
+      productOverrides,
+      products,
     };
   }
   try {
@@ -1900,7 +1940,11 @@ function loadInitialState(): StoreState {
       if (Array.isArray(parsed.orders)) {
         parsed.orders = sanitizeOrders(parsed.orders);
       }
-      return parsed;
+      return {
+        ...parsed,
+        productOverrides,
+        products,
+      };
     }
   } catch {
     // ignore storage errors
@@ -1910,6 +1954,8 @@ function loadInitialState(): StoreState {
     driver: DEFAULT_DRIVER,
     whatsappLogs: [],
     redisCache: {},
+    productOverrides,
+    products,
   };
 }
 
@@ -1930,6 +1976,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (
       e.key === STORAGE_KEY ||
+      e.key === PRODUCT_OVERRIDES_KEY ||
       e.key === PENDING_MUTATIONS_KEY ||
       e.key === PENDING_DELETES_KEY ||
       e.key === PENDING_INSERTS_KEY
@@ -2140,10 +2187,12 @@ function initSupabaseRealtime() {
   supabaseInitialized = true;
 
   fetchAndReconcileSupabaseOrders();
+  fetchProductOverridesFromSupabase();
 
   const handleVisibilityOrFocus = () => {
     if (document.visibilityState === "visible") {
       fetchAndReconcileSupabaseOrders();
+      fetchProductOverridesFromSupabase();
     }
   };
   document.addEventListener("visibilitychange", handleVisibilityOrFocus);
@@ -2743,6 +2792,110 @@ export function clearCancelledOrders() {
     orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
   }));
   syncClearCancelledInSupabase(cancelledIds);
+}
+
+function syncProductOverrideToSupabase(productId: number, override: ProductOverride | null) {
+  if (!isSupabaseConfigured || !supabase) return;
+  if (!override) {
+    void supabase
+      .from("product_overrides")
+      .delete()
+      .eq("product_id", productId)
+      .then(() => undefined, () => undefined);
+    return;
+  }
+  void supabase
+    .from("product_overrides")
+    .upsert(
+      {
+        product_id: productId,
+        name: override.name ?? null,
+        price: override.price ?? null,
+        image: override.image ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "product_id" },
+    )
+    .then(() => undefined, () => undefined);
+}
+
+export function fetchProductOverridesFromSupabase() {
+  if (!isSupabaseConfigured || !supabase) return;
+  void supabase
+    .from("product_overrides")
+    .select("product_id,name,price,image")
+    .then(
+      ({ data, error }) => {
+        if (error || !Array.isArray(data)) return;
+        const remoteOverrides: Record<number, ProductOverride> = {};
+        for (const row of data as Array<{
+          product_id: number;
+          name?: string | null;
+          price?: number | null;
+          image?: string | null;
+        }>) {
+          remoteOverrides[row.product_id] = {
+            ...(typeof row.name === "string" && row.name ? { name: row.name } : {}),
+            ...(typeof row.price === "number" ? { price: Number(row.price) } : {}),
+            ...(typeof row.image === "string" && row.image ? { image: row.image } : {}),
+          };
+        }
+        saveProductOverridesToStorage(remoteOverrides);
+        setState((prev) => ({
+          ...prev,
+          productOverrides: remoteOverrides,
+          products: applyProductOverrides(remoteOverrides),
+        }));
+      },
+      () => undefined,
+    );
+}
+
+export function updateProductOverride(productId: number, patch: ProductOverride) {
+  const current = memoryState.productOverrides[productId] ?? {};
+  const nextOverride: ProductOverride = {
+    ...current,
+    ...patch,
+  };
+  const nextOverrides = {
+    ...memoryState.productOverrides,
+    [productId]: nextOverride,
+  };
+  saveProductOverridesToStorage(nextOverrides);
+  setState((prev) => ({
+    ...prev,
+    productOverrides: nextOverrides,
+    products: applyProductOverrides(nextOverrides),
+  }));
+  syncProductOverrideToSupabase(productId, nextOverride);
+}
+
+export function resetProductOverride(productId: number) {
+  const nextOverrides = { ...memoryState.productOverrides };
+  delete nextOverrides[productId];
+  saveProductOverridesToStorage(nextOverrides);
+  setState((prev) => ({
+    ...prev,
+    productOverrides: nextOverrides,
+    products: applyProductOverrides(nextOverrides),
+  }));
+  syncProductOverrideToSupabase(productId, null);
+}
+
+export function resetAllProductOverrides() {
+  saveProductOverridesToStorage({});
+  setState((prev) => ({
+    ...prev,
+    productOverrides: {},
+    products: PRODUCTS,
+  }));
+  if (isSupabaseConfigured && supabase) {
+    void supabase
+      .from("product_overrides")
+      .delete()
+      .gte("product_id", 0)
+      .then(() => undefined, () => undefined);
+  }
 }
 
 export function resetGeofenceCacheForOrder(orderId: string) {

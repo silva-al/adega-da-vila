@@ -414,7 +414,7 @@ function HorizontalShelf({
 }
 
 function Index() {
-  const { orders } = useStore();
+  const { orders, products: catalogProducts } = useStore();
   const [isAdultConfirmed, setIsAdultConfirmed] = useState<boolean>(true);
   const [ageLoaded, setAgeLoaded] = useState(false);
 
@@ -713,7 +713,7 @@ function Index() {
     setSearch(nav.search);
     prevSearchRef.current = nav.search;
     setSelectedProduct(
-      nav.productId != null ? (PRODUCTS.find((p) => p.id === nav.productId) ?? null) : null,
+      nav.productId != null ? (catalogProducts.find((p) => p.id === nav.productId) ?? null) : null,
     );
     setCartOpen(nav.cartOpen);
     setOrdersOpen(nav.ordersOpen);
@@ -954,13 +954,13 @@ function Index() {
     const ofertaPriorityIds = new Set([37, 39, 41, 51, 69, 65, 73]);
 
     // Reserve dedicated discounted items for Ofertas & Black Friday first so nothing repeats
-    map["ofertas"] = PRODUCTS.filter((p) => ofertaPriorityIds.has(p.id));
+    map["ofertas"] = catalogProducts.filter((p) => ofertaPriorityIds.has(p.id));
     for (const p of map["ofertas"]) usedIds.add(p.id);
 
     for (const s of HOME_SECTIONS) {
       if (s.id === "ofertas") continue;
       const itemsForSec: Product[] = [];
-      for (const p of PRODUCTS) {
+      for (const p of catalogProducts) {
         if (usedIds.has(p.id)) continue;
         const matches = p.section === s.id || (p.sections?.includes(s.id) ?? false);
         if (matches) {
@@ -971,7 +971,7 @@ function Index() {
       map[s.id] = itemsForSec;
     }
     return map;
-  }, []);
+  }, [catalogProducts]);
 
   const orderedSections = useMemo(() => {
     const valid = HOME_SECTIONS.filter((s) => (sectionMap[s.id]?.length ?? 0) > 0);
@@ -988,7 +988,7 @@ function Index() {
       "Chocolates",
       "Salgadinhos",
     ]);
-    const filtered = PRODUCTS.filter((p) => {
+    const filtered = catalogProducts.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
         (cat === "Conveniência"
@@ -1011,7 +1011,7 @@ function Index() {
       return [...filtered].sort((a, b) => priority(a.id) - priority(b.id));
     }
     return filtered;
-  }, [cat, selectedBrand, search]);
+  }, [cat, selectedBrand, search, catalogProducts]);
 
   const { indicationProducts, dedupedSectionProducts } = useMemo(() => {
     const shownIds = new Set<number>();
@@ -1026,14 +1026,14 @@ function Index() {
     const indications: Product[] = [];
     if (hasActiveFilter && list.length > 0) {
       // Pick products not in current results AND not in the very next shelf (Recomendados)
-      for (const p of PRODUCTS) {
+      for (const p of catalogProducts) {
         if (shownIds.has(p.id) || firstSectionIds.has(p.id)) continue;
         indications.push(p);
         shownIds.add(p.id);
         if (indications.length >= 12) break;
       }
       if (indications.length < 12) {
-        for (const p of PRODUCTS) {
+        for (const p of catalogProducts) {
           if (shownIds.has(p.id)) continue;
           indications.push(p);
           shownIds.add(p.id);
@@ -1054,15 +1054,15 @@ function Index() {
     }
 
     return { indicationProducts: indications, dedupedSectionProducts: secProducts };
-  }, [hasActiveFilter, list, orderedSections, sectionMap]);
+  }, [hasActiveFilter, list, orderedSections, sectionMap, catalogProducts]);
 
   const items = useMemo(
     () =>
-      PRODUCTS.filter((p) => cart[p.id]).map((p) => ({
+      catalogProducts.filter((p) => cart[p.id]).map((p) => ({
         ...p,
         qty: cart[p.id] ?? 0,
       })),
-    [cart],
+    [cart, catalogProducts],
   );
 
   const count =
@@ -1079,7 +1079,7 @@ function Index() {
     const preferredBrands = new Set(items.map((i) => i.brand).filter(Boolean));
     const pastOrderedIds = new Set(orders.flatMap((o) => o.itens.map((it) => it.productId)));
 
-    const scored = PRODUCTS.filter((p) => !cartIds.has(p.id)).map((p) => {
+    const scored = catalogProducts.filter((p) => !cartIds.has(p.id)).map((p) => {
       let score = 0;
       if (p.id === 12) score += 102; // Carvão Vegetal sempre entre os 2 primeiros
       if (p.id === 11) score += 101; // Saco de Gelo sempre entre os 2 primeiros
@@ -1091,7 +1091,7 @@ function Index() {
     });
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, 10).map((s) => s.p);
-  }, [items, orders]);
+  }, [items, orders, catalogProducts]);
 
   const pixPayload = useMemo(() => {
     const val = total.toFixed(2);
@@ -2392,7 +2392,7 @@ function Index() {
             <div className="mt-4 border-t pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
                 title="Outras bebidas para você"
-                products={PRODUCTS.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
+                products={catalogProducts.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
                 cart={cart}
                 onChange={change}
                 onSelect={setSelectedProduct}

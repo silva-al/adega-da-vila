@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:40 (-03:00)  
+**Última atualização:** 2026-11-13 19:01 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Terceiro link `/admin` para editar foto, título e preço dos produtos (`src/routes/admin.tsx`, `src/lib/store.ts`, `src/routes/index.tsx`, `supabase/schema.sql`)**:
+  - Criada a rota `/admin` (`src/routes/admin.tsx`) no mesmo estilo visual da loja, com busca, filtros por categoria e filtro "Somente editados".
+  - Ao clicar em qualquer produto no `/admin`, abre o editor para alterar **foto** (upload de arquivo com compressão automática ou URL), **título**, **preço** e **volume**, além de opção para restaurar ao padrão original.
+  - Adicionado `productOverrides` e `products` dinâmicos em `src/lib/store.ts` (`updateProductOverride`, `resetProductOverride`, `resetAllProductOverrides`) com persistência em `localStorage`, sincronização entre abas via `BroadcastChannel` e suporte à tabela `public.product_overrides` no Supabase (`supabase/schema.sql`).
+  - Atualizada a loja principal (`src/routes/index.tsx`) para consumir `products` dinâmicos de `useStore()`.
 - **Botão Excluir pedido em Meus Pedidos (`src/routes/index.tsx`)**:
   - Adicionado o botão **Excluir pedido** (`deleteOrder(o.id)`) para pedidos com status `CANCELADO` ou `ENTREGUE` na tela **Meus Pedidos**, permitindo limpar o histórico localmente e no Supabase.
 - **Arquitetura pronta para estorno automático PIX / Cartão ao cancelar (`src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`)**:

@@ -56,3 +56,39 @@ begin
   end if;
 end $$;
 
+-- Edições de catálogo feitas pelo painel /admin (foto, título, preço, volume)
+create table if not exists public.product_overrides (
+  product_id integer primary key,
+  name text,
+  price numeric,
+  image text,
+  volume text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.product_overrides enable row level security;
+
+drop policy if exists "Allow public read product_overrides" on public.product_overrides;
+create policy "Allow public read product_overrides"
+  on public.product_overrides for select
+  using (true);
+
+drop policy if exists "Allow public write product_overrides" on public.product_overrides;
+create policy "Allow public write product_overrides"
+  on public.product_overrides for all
+  using (true)
+  with check (true);
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'product_overrides'
+  ) then
+    alter publication supabase_realtime add table public.product_overrides;
+  end if;
+end $$;
+
