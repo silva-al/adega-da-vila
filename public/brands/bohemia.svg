@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#F2F2ED"/>
+  <text x="100" y="106" text-anchor="middle" fill="#18181B" font-family="Arial, sans-serif" font-size="32" font-weight="900" letter-spacing="2">BOHEMIA</text>
+  <line x1="46" y1="118" x2="154" y2="118" stroke="#A1A1AA" stroke-width="1.5"/>
+  <text x="100" y="136" text-anchor="middle" fill="#3F3F46" font-family="Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="4">PURO MALTE</text>
+</svg>

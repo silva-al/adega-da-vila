@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#FFD100"/>
+  <text x="100" y="118" text-anchor="middle" fill="#C8102E" font-family="Arial Black, Impact, sans-serif" font-size="48" font-style="italic" font-weight="900">SKOL</text>
+  <path d="M98 122 C112 126, 126 118, 126 108" fill="none" stroke="#C8102E" stroke-width="5" stroke-linecap="round"/>
+</svg>

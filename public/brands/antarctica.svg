@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#0066B3"/>
+  <circle cx="100" cy="68" r="28" fill="#FFFFFF" opacity="0.2"/>
+  <circle cx="100" cy="68" r="22" fill="#D32F2F" stroke="#FFD100" stroke-width="3"/>
+  <ellipse cx="94" cy="68" rx="5" ry="9" fill="#FFFFFF"/>
+  <ellipse cx="106" cy="68" rx="5" ry="9" fill="#FFFFFF"/>
+  <circle cx="94" cy="66" r="2.2" fill="#111"/>
+  <circle cx="106" cy="66" r="2.2" fill="#111"/>
+  <text x="100" y="138" text-anchor="middle" fill="#FFFFFF" font-family="Impact, 'Arial Black', sans-serif" font-size="30" letter-spacing="1">ANTARCTICA</text>
+</svg>

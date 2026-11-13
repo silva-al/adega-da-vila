@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#E31837"/>
+  <polygon points="28,74 100,86 172,74 172,126 100,114 28,126" fill="#FFFFFF"/>
+  <text x="100" y="108" text-anchor="middle" fill="#E31837" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-style="italic" font-weight="bold">Budweiser</text>
+</svg>

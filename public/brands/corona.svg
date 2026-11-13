@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#0B2240"/>
+  <path d="M72 68 L78 48 L90 58 L100 42 L110 58 L122 48 L128 68 Z" fill="#F2C94C"/>
+  <rect x="72" y="70" width="56" height="6" rx="2" fill="#F2C94C"/>
+  <text x="100" y="120" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="38" font-weight="bold">Corona</text>
+  <text x="100" y="142" text-anchor="middle" fill="#F2C94C" font-family="Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="3">EXTRA</text>
+</svg>
