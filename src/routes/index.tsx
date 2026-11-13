@@ -29,6 +29,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import LiveDeliveryMap from "@/components/LiveDeliveryMap";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import {
   BRANDS,
@@ -2585,26 +2586,14 @@ function Index() {
                     </div>
 
                     {showMotoboyMap && (
-                      <div className="overflow-hidden rounded-xl border">
-                        <iframe
-                          title="Localização do motoboy ao vivo"
-                          loading="lazy"
-                          className="h-44 w-full border-0"
-                          src={`https://www.openstreetmap.org/export/embed.html?bbox=${(
-                            trackingDriverLive.lng - 0.007
-                          ).toFixed(6)},${(trackingDriverLive.lat - 0.007).toFixed(6)},${(
-                            trackingDriverLive.lng + 0.007
-                          ).toFixed(6)},${(trackingDriverLive.lat + 0.007).toFixed(
-                            6
-                          )}&layer=mapnik&marker=${trackingDriverLive.lat.toFixed(
-                            6
-                          )},${trackingDriverLive.lng.toFixed(6)}`}
-                        />
-                        <p className="bg-background px-2 py-1 text-[10px] text-muted-foreground">
-                          Pino azul mostra onde o motoboy está agora ({trackingDriverLive.lat.toFixed(5)},{" "}
-                          {trackingDriverLive.lng.toFixed(5)}).
-                        </p>
-                      </div>
+                      <LiveDeliveryMap
+                        driverLat={trackingDriverLive.lat}
+                        driverLng={trackingDriverLive.lng}
+                        destLat={trackingOrder.cliente.lat}
+                        destLng={trackingOrder.cliente.lng}
+                        driverName={trackingOrder.entregador?.nome || "Motoboy"}
+                        destAddress={trackingOrder.cliente.endereco}
+                      />
                     )}
                   </div>
                 ) : (

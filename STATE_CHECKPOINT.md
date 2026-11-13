@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 15:50 (-03:00)  
+**Última atualização:** 2026-11-13 15:55 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Mapa estilo Uber com traçado das ruas (rota em verde) e ícone de moto em tempo real (`src/components/LiveDeliveryMap.tsx`, `src/routes/index.tsx`)**:
+  - Substituído o iframe genérico antigo do OpenStreetMap por um componente dinâmico de mapa via Leaflet + OSRM.
+  - Desenha a linha verde exata que acompanha o traçado das ruas da cidade ligando a moto do entregador até a casa do cliente.
+  - Ícone de moto estilizado com efeito de pulso ao vivo em movimento (`🛵`) e pino de destino na residência (`🏠`), com enquadramento automático do trajeto.
 - **Finalização direta no App sem redirecionar para WhatsApp + Tela de Confirmação do Pedido + Botão flutuante de atendimento WhatsApp**:
   - Removido o botão de finalizar via WhatsApp da sacola: o cliente escolhe entre **Pix** e **Cartão na Entrega (Maquininha)** e finaliza diretamente pelo app.
   - Implementada tela modal de **Pedido Confirmado** imediata ao finalizar (`PEDIDO CONFIRMADO`), exibindo código do pedido, endereço, itens e botão direto para **Acompanhar Entrega ao Vivo**.
