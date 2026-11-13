@@ -62,10 +62,13 @@ function buildMultiStopMapsUrl(
   stops: Pedido[],
   origin: { lat: number; lng: number },
 ): string {
-  if (stops.length === 0) return "";
-  if (stops.length === 1) return buildMapsDirectionsUrl(stops[0]);
+  const first = stops[0];
+  if (!first) return "";
+  if (stops.length === 1) return buildMapsDirectionsUrl(first);
   const limited = stops.slice(0, 10);
-  const destination = getMapsDestination(limited[limited.length - 1]);
+  const last = limited[limited.length - 1];
+  if (!last) return buildMapsDirectionsUrl(first);
+  const destination = getMapsDestination(last);
   const waypoints = limited
     .slice(0, -1)
     .map((s) => encodeURIComponent(getMapsDestination(s)))
@@ -98,13 +101,15 @@ function sortOrdersNearestToFarthest(
     let bestDist = Infinity;
     for (let i = 0; i < remaining.length; i++) {
       const o = remaining[i];
+      if (!o) continue;
       const d = haversineMeters(current.lat, current.lng, o.cliente.lat, o.cliente.lng);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
       }
     }
-    const [chosen] = remaining.splice(bestIdx, 1);
+    const chosen = remaining.splice(bestIdx, 1)[0];
+    if (!chosen) break;
     ordered.push(chosen);
     current = { lat: chosen.cliente.lat, lng: chosen.cliente.lng };
   }
@@ -563,8 +568,8 @@ function MotoboyPage() {
                         onClick={() => {
                           const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
-                          if (remaining.length > 0) {
-                            const nextStop = sortOrdersNearestToFarthest(remaining, driverGps)[0];
+                          const nextStop = sortOrdersNearestToFarthest(remaining, driverGps)[0];
+                          if (nextStop) {
                             notify(
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
                             );
