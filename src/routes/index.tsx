@@ -598,6 +598,7 @@ function Index() {
   const [cardHolder, setCardHolder] = useState("CARLOS E MENDES");
   const [cardExpiry, setCardExpiry] = useState("09/29");
   const [cardCvv, setCardCvv] = useState("842");
+  const [confirmedOrder, setConfirmedOrder] = useState<Pedido | null>(null);
   const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(null);
   const [proximityAlertOrder, setProximityAlertOrder] = useState<Pedido | null>(null);
   const [notifSupported, setNotifSupported] = useState(false);
@@ -1311,20 +1312,10 @@ function Index() {
       }
     });
 
-    if (paymentMethod === "WHATSAPP") {
-      const lines = allOrderItems
-        .map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`)
-        .join("\n");
-      const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\n\nCliente: ${customerName}\n\n${lines}\n\nFrete (${realDistanceKm}km): ${brl(fee)}\n\n*Total: ${brl(total)}*\n\nAtive a Notificação e Deixe o app em segundo plano pra receber a notificação que está chegando.\n\n📍 Entrega: ${customAddress || selectedZone.label}`;
-      window.open(
-        `https://wa.me/5519995518980?text=${encodeURIComponent(msg)}`,
-        "_blank",
-      );
-    }
-
     setCart({});
     setComboCart([]);
     setCartOpen(false);
+    setConfirmedOrder(newOrder);
     setOrderSuccessToast(
       `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
     );
@@ -3127,7 +3118,7 @@ function Index() {
                   <p className="font-bold tracking-wider text-muted-foreground uppercase">
                     2. Forma de Pagamento
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PIX")}
@@ -3150,19 +3141,7 @@ function Index() {
                       }`}
                     >
                       <CreditCard className="h-4 w-4" />
-                      <span>Cartão</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod("WHATSAPP")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
-                        paymentMethod === "WHATSAPP"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground"
-                      }`}
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      <span>WhatsApp</span>
+                      <span>Cartão na Entrega</span>
                     </button>
                   </div>
 
@@ -3213,39 +3192,19 @@ function Index() {
                   )}
 
                   {paymentMethod === "CARTAO_CREDITO" && (
-                    <div className="space-y-2 rounded-2xl border bg-background p-3.5">
-                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>Cartão de Crédito</span>
-                        <span className="inline-flex items-center gap-1 text-emerald-400">
-                          <Lock className="h-3 w-3" /> Pagamento Seguro
+                    <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <CreditCard className="h-4 w-4 text-primary" />
+                          <span>Pagamento na Maquininha</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                          <Lock className="h-3 w-3" /> Seguro
                         </span>
                       </div>
-                      <input
-                        value={cardNumber}
-                        onChange={(e) => setCardNumber(e.target.value)}
-                        placeholder="Número do Cartão"
-                        className="w-full rounded-lg border bg-card px-3 py-2 font-mono"
-                      />
-                      <div className="grid grid-cols-3 gap-2">
-                        <input
-                          value={cardHolder}
-                          onChange={(e) => setCardHolder(e.target.value)}
-                          placeholder="Titular"
-                          className="col-span-1 rounded-lg border bg-card px-2.5 py-1.5"
-                        />
-                        <input
-                          value={cardExpiry}
-                          onChange={(e) => setCardExpiry(e.target.value)}
-                          placeholder="MM/AA"
-                          className="rounded-lg border bg-card px-2.5 py-1.5 font-mono"
-                        />
-                        <input
-                          value={cardCvv}
-                          onChange={(e) => setCardCvv(e.target.value)}
-                          placeholder="CVV"
-                          className="rounded-lg border bg-card px-2.5 py-1.5 font-mono"
-                        />
-                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        O motoboy leva a maquininha até você na entrega. Aceitamos Débito, Crédito e Vale-Refeição compatível.
+                      </p>
                     </div>
                   )}
                 </div>
@@ -3322,10 +3281,8 @@ function Index() {
                     className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
                   >
                     {paymentMethod === "PIX"
-                      ? `Confirmar Pedido Pix (${brl(total)})`
-                      : paymentMethod === "CARTAO_CREDITO"
-                        ? `Pagar com Cartão (${brl(total)})`
-                        : `Enviar Pedido pelo WhatsApp (${brl(total)})`}
+                      ? `Confirmar Pedido via Pix (${brl(total)})`
+                      : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
                   </button>
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
@@ -3489,6 +3446,92 @@ function Index() {
                 className="mt-2 w-full rounded-full bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-md transition hover:brightness-110"
               >
                 Confirmar Localização
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating WhatsApp Help Button */}
+      <a
+        href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
+        target="_blank"
+        rel="noreferrer"
+        title="Falar com a Adega no WhatsApp"
+        className="fixed bottom-24 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6"
+      >
+        <MessageCircle className="h-6 w-6 fill-white" />
+      </a>
+
+      {/* Order Confirmed Screen / Modal */}
+      {confirmedOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setConfirmedOrder(null)}
+        >
+          <div
+            className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-emerald-500/40 bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-2">
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/20 text-emerald-400">
+                <CheckCircle2 className="h-10 w-10 animate-bounce" />
+              </div>
+              <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-400">
+                PEDIDO CONFIRMADO
+              </span>
+              <h2 className="text-xl font-black text-foreground">
+                Seu pedido foi recebido!
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Código: <strong className="text-primary font-mono text-sm">{confirmedOrder.codigo}</strong>
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-3 rounded-2xl border bg-background/70 p-3.5 text-xs">
+              <div className="flex items-start gap-2">
+                <MapPin className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-bold text-foreground">Endereço de Entrega:</p>
+                  <p className="text-muted-foreground">{confirmedOrder.cliente.endereco}</p>
+                </div>
+              </div>
+
+              <div className="border-t pt-2 space-y-1">
+                <p className="font-bold text-muted-foreground uppercase text-[10px]">Itens solicitados:</p>
+                {confirmedOrder.itens.map((it, idx) => (
+                  <div key={`${confirmedOrder.id}-${it.productId}-${idx}`} className="flex justify-between text-muted-foreground">
+                    <span>{it.qty}x {it.name}</span>
+                    <span className="font-semibold text-foreground">{brl(it.price * it.qty)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t pt-2 flex justify-between font-black text-sm">
+                <span>Total ({confirmedOrder.metodoPgto === "PIX" ? "Pix" : "Cartão na Entrega"}):</span>
+                <span className="text-primary">{brl(confirmedOrder.total)}</span>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPinnedOrderId(confirmedOrder.id);
+                  setTrackingCardCollapsed(false);
+                  setConfirmedOrder(null);
+                }}
+                className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95"
+              >
+                Acompanhar Entrega ao Vivo
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setConfirmedOrder(null)}
+                className="w-full rounded-2xl border bg-card py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
+              >
+                Voltar às Compras
               </button>
             </div>
           </div>

@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 15:38 (-03:00)  
+**Última atualização:** 2026-11-13 15:50 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Finalização direta no App sem redirecionar para WhatsApp + Tela de Confirmação do Pedido + Botão flutuante de atendimento WhatsApp**:
+  - Removido o botão de finalizar via WhatsApp da sacola: o cliente escolhe entre **Pix** e **Cartão na Entrega (Maquininha)** e finaliza diretamente pelo app.
+  - Implementada tela modal de **Pedido Confirmado** imediata ao finalizar (`PEDIDO CONFIRMADO`), exibindo código do pedido, endereço, itens e botão direto para **Acompanhar Entrega ao Vivo**.
+  - Adicionado botão flutuante oficial do WhatsApp no canto inferior da tela para o cliente tirar dúvidas e falar com a loja a qualquer momento.
+  - Sincronização inteligente: o pedido tira uma foto instantânea (snapshot) do GPS no momento do pedido. Se o GPS capturado estiver próximo da residência (<= 800m), ele anexa as coordenadas; se a pessoa estiver longe (trabalho, mercado), prevalece 100% o endereço digitado.
 - **Prioridade absoluta para o endereço digitado pelo cliente (GPS apenas como apoio opcional)** em `src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/index.tsx` e `src/routes/motoboy.tsx`:
   - `getMapsDestination` agora prioriza **sempre** o endereço digitado completo (rua, número, bairro, cidade/UF e CEP, preservando o número e normalizando `nº`) nas rotas individuais e de múltiplas paradas (`A, B, C...`), usando coordenadas apenas se não houver endereço digitado.
   - Em `src/routes/index.tsx`, `useGpsForDelivery` passa a iniciar desmarcado (opt-in explícito), `handleFinalizeOrder` exige rua + número preenchidos e sempre geocodifica o endereço digitado (`geocodeAppAddress`); mesmo quando o GPS de apoio é anexado, ele é descartado (`force=true`) caso fique a mais de 800m do endereço digitado (ex.: cliente pediu e saiu / pediu de outro lugar).
