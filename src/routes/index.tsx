@@ -125,7 +125,7 @@ function ProductCard({
   return (
     <div
       className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${
-        compact ? "w-[136px] shrink-0 sm:w-[152px]" : ""
+        compact ? "w-[122px] shrink-0 sm:w-[138px]" : ""
       }`}
     >
       {/* Image Area (clickable to open quick view) */}
@@ -133,7 +133,7 @@ function ProductCard({
         type="button"
         onClick={() => onSelect?.(p)}
         className={`relative w-full overflow-hidden bg-white text-left ${
-          compact ? "h-28 sm:h-32" : "aspect-square"
+          compact ? "h-24 sm:h-28" : "aspect-square"
         }`}
       >
         {!imgError ? (
@@ -189,7 +189,7 @@ function ProductCard({
           type="button"
           onClick={() => onSelect?.(p)}
           className={`line-clamp-2 text-left font-bold leading-snug hover:text-primary ${
-            compact ? "min-h-[2.25rem] text-xs" : "mt-0.5 text-sm sm:text-[15px]"
+            compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
           }`}
         >
           {p.name}
