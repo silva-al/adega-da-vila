@@ -112,6 +112,7 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Todas", label: "Tudo", images: ["/products/brahma-300.jpg", "/products/corona-330.jpg"] },
   { id: "Ofertas", label: "Ofertas", images: ["/products/corona-350.jpg", "/products/chivas-12.jpg"], badge: "%" },
   { id: "Cervejas", label: "Cerveja Gelada", images: ["/products/brahma-300.jpg", "/products/spaten-350.jpg"] },
+  { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/carvao.jpg", "/products/lacta-caixa.jpg"] },
   { id: "Drinks Prontos", label: "Drinks Prontos", images: ["/products/beats-pink-269.jpg", "/products/beats-senses-ln.jpg", "/products/beats-red-269.jpg"] },
   { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-chardonnay.jpg", "/products/espumante-salton.jpg"] },
   { id: "Salgadinhos", label: "Salgadinhos", images: ["/products/doritos-75g.jpg"] },
@@ -122,7 +123,6 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Águas e Gelo", label: "Águas e Gelo", images: ["/products/agua-gas.jpg", "/products/gelo.jpg"] },
   { id: "Destilados", label: "Destilados", images: ["/products/chivas-12.jpg", "/products/absolut-1l.jpg", "/products/tanqueray-750.jpg"] },
   { id: "Chocolates", label: "Chocolates", images: ["/products/lacta-caixa.jpg", "/products/bis-aoleite.jpg"] },
-  { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/carvao.jpg", "/products/lacta-caixa.jpg"] },
 ];
 
 export const HOME_SECTIONS: { id: ProductSection; title: string; catId: string }[] = [

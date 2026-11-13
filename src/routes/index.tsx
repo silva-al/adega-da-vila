@@ -632,7 +632,7 @@ function Index() {
       "Chocolates",
       "Salgadinhos",
     ]);
-    return PRODUCTS.filter((p) => {
+    const filtered = PRODUCTS.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
         (cat === "Conveniência"
@@ -648,6 +648,11 @@ function Index() {
         (p.brand?.toLowerCase().includes(search.toLowerCase()) ?? false);
       return matchesCat && matchesBrand && matchesSearch;
     });
+    if (cat === "Conveniência") {
+      const priority = (id: number) => (id === 11 ? 0 : id === 12 ? 1 : 2);
+      return [...filtered].sort((a, b) => priority(a.id) - priority(b.id));
+    }
+    return filtered;
   }, [cat, selectedBrand, search]);
 
   const items = useMemo(
