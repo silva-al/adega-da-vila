@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 17:32 (-03:00)  
+**Última atualização:** 2026-11-13 18:01 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Opção de cancelar pedido na tela Meus Pedidos (`src/routes/index.tsx`)**:
+  - Adicionado botão **Cancelar pedido** com confirmação inline (`Confirmar cancelamento deste pedido?` → `Não` / `Sim, cancelar`) para pedidos ativos (`status !== "ENTREGUE" && status !== "CANCELADO"`), chamando `cancelOrderDelivery(o.id)` (que atualiza estado local e sincroniza `CANCELADO` no Supabase) e limpando `pinnedOrderId` quando aplicável.
+  - Badge de status `CANCELADO` atualizado para estilo destrutivo (`bg-destructive/15 text-destructive` com ícone `XCircle` e texto `"Pedido cancelado"`).
 - **Ajuste fino do pino da Adega da Vila para o prédio de esquina e normalização automática de pedidos legados (`src/lib/routeOrder.ts`, `src/lib/store.ts`)**:
   - `ADEGA_ORIGIN`, `DEFAULT_DRIVER` e `DEFAULT_DELIVERY_ZONE` refinados de `-22.87262, -47.21409` para `-22.87269, -47.21411` (~16,5m acima da esquina com a `R. Benedito Gomes da Silva`, centralizando o destino exatamente na fachada de esquina da **Adega da Vila** abaixo da *Dona Rose Refeições*).
   - Adicionado `normalizeDriverOrigin()` aplicado em `rowToOrder()` e `sanitizeOrders()` (`src/lib/store.ts`) para atualizar em memória pedidos antigos no Supabase/`localStorage` que ainda carreguem coordenadas legadas (`-22.8742, -47.2138` na *Rua João Rodrigues Garajaú*, `-23.561, -46.655`, ou `-22.87262, -47.21409` sem telemetria GPS ativa).

@@ -25,6 +25,7 @@ import {
   Bell,
   Bike,
   Navigation,
+  XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LiveDeliveryMap from "@/components/LiveDeliveryMap";
@@ -37,6 +38,7 @@ import {
   DELIVERY_ZONES,
   DEFAULT_DELIVERY_ZONE,
   brl,
+  cancelOrderDelivery,
   createNewOrder,
   getMyOrderIds,
   rememberMyOrderId,
@@ -540,6 +542,7 @@ function Index() {
   const [comboCart, setComboCart] = useState<ComboCartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
   const hasRestoredComboTabRef = useRef(false);
 
@@ -2787,8 +2790,18 @@ function Index() {
                   <div key={o.id} className="rounded-2xl border bg-background p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-extrabold text-primary">Pedido {o.codigo}</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                        <CheckCircle2 className="h-3 w-3" />
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          o.status === "CANCELADO"
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-accent/15 text-accent"
+                        }`}
+                      >
+                        {o.status === "CANCELADO" ? (
+                          <XCircle className="h-3 w-3" />
+                        ) : (
+                          <CheckCircle2 className="h-3 w-3" />
+                        )}
                         {o.status === "EM_ROTA"
                           ? "Saiu para entrega"
                           : o.status === "PROXIMO_500M"
@@ -2806,7 +2819,7 @@ function Index() {
                             : o.status === "ENTREGUE"
                               ? "Entregue"
                               : o.status === "CANCELADO"
-                                ? "Entrega cancelada"
+                                ? "Pedido cancelado"
                                 : o.status === "PENDENTE"
                                   ? "Aguardando motoboy"
                                   : "Em preparo"}
@@ -2884,6 +2897,46 @@ function Index() {
                       <span>Total ({o.metodoPgto})</span>
                       <span className="text-primary">{brl(o.total)}</span>
                     </div>
+                    {o.status !== "ENTREGUE" && o.status !== "CANCELADO" && (
+                      <div className="pt-1">
+                        {confirmCancelOrderId === o.id ? (
+                          <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-2">
+                            <span className="flex-1 text-[11px] font-bold text-destructive">
+                              Confirmar cancelamento deste pedido?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelOrderId(null)}
+                              className="rounded-lg border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground"
+                            >
+                              Não
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                cancelOrderDelivery(o.id);
+                                setConfirmCancelOrderId(null);
+                                if (pinnedOrderId === o.id) {
+                                  setPinnedOrderId(null);
+                                }
+                              }}
+                              className="rounded-lg bg-destructive px-2.5 py-1 text-[11px] font-extrabold text-destructive-foreground"
+                            >
+                              Sim, cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelOrderId(o.id)}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-destructive/35 bg-destructive/10 py-2 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Cancelar pedido</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
