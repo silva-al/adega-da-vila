@@ -214,10 +214,63 @@ function MotoboyPage() {
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
   const fullRouteMapsUrl = useMemo(() => buildMultiStopMapsUrl(emRota), [emRota]);
 
+  const autoNotifiedRef = useRef<Set<string>>(new Set());
+
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 4000);
   };
+
+  useEffect(() => {
+    if (
+      typeof navigator === "undefined" ||
+      !("geolocation" in navigator) ||
+      emRota.length === 0
+    ) {
+      return;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const driverLat = pos.coords.latitude;
+        const driverLng = pos.coords.longitude;
+
+        for (const order of emRota) {
+          if (
+            order.status !== "EM_ROTA" ||
+            order.notificadoGeofence ||
+            autoNotifiedRef.current.has(order.id)
+          ) {
+            continue;
+          }
+
+          const hasGeocoded = Boolean(geocodedCoords[order.id]);
+          const coords = getOrderCoords(order, geocodedCoords);
+          const sameAsAdega =
+            Math.abs(coords.lat - ADEGA_ORIGIN.lat) < 0.0001 &&
+            Math.abs(coords.lng - ADEGA_ORIGIN.lng) < 0.0001;
+          if (!hasGeocoded && sameAsAdega) continue;
+
+          const distMeters = Math.round(
+            haversineMeters(driverLat, driverLng, coords.lat, coords.lng),
+          );
+          if (distMeters <= 500) {
+            autoNotifiedRef.current.add(order.id);
+            updateOrderDistance(order.id, Math.max(1, distMeters));
+            notify(
+              `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Cliente avisado automaticamente!`,
+            );
+          }
+        }
+      },
+      () => {
+        // Sem permissão de GPS no aparelho: mantém o botão manual Chegando (<500m)
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [emRota, geocodedCoords]);
 
   return (
     <div className="min-h-screen bg-background pb-12 text-foreground">

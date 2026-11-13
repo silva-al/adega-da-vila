@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 05:11 (-03:00)  
+**Última atualização:** 2026-11-13 13:52 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Disparo automático de 500m por GPS no `/motoboy`** em `src/routes/motoboy.tsx`:
+  - Adicionado `navigator.geolocation.watchPosition` enquanto há pedidos em `emRota`: ao se aproximar `<= 500m` das coordenadas do endereço do cliente, dispara `updateOrderDistance` automaticamente (atualizando o Supabase Realtime e notificando o celular do cliente sem precisar clicar em **Chegando (<500m)**).
+  - Mantida a origem fixa da Adega (`ADEGA_ORIGIN.address`) nos links do Google Maps e o botão manual **Chegando (<500m)** como fallback.
 - **Configuração concluída no Supabase + Vercel (`adega-da-vila`)**:
   - Tabela `public.orders` e Realtime ativados no projeto Supabase (`ofuvrfpkwxwrvaekosvh`).
   - Variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas na Vercel (`Production and Preview`) e localmente em `.env.local` (ignorado pelo `.gitignore`).
@@ -22,12 +25,8 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
-- `package.json`
-- `src/lib/supabase.ts`
-- `src/lib/store.ts`
-- `supabase/schema.sql`
-- `.env.example`
+- `src/routes/motoboy.tsx`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
-- Acompanhar o deploy automático na aba **Deployments** da Vercel e testar `/` + `/motoboy` em dispositivos diferentes.
+- Deploy automático na Vercel em `https://adega-da-vila.vercel.app` (aguardando build do push mais recente).
