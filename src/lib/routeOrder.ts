@@ -11,6 +11,7 @@ export const ADEGA_ORIGIN = {
 export function stripComplementForMaps(address: string): string {
   return address
     .replace(/\s*\([^)]*\)/g, "")
+    .replace(/,\s*(?:n[º°o]?|num\.?|número)\s*(\d+[A-Za-z]?)\b/gi, ", $1")
     .replace(
       /\s*[-–,]\s*(casa|apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|lote|quadra|sala|loja|andar)\b[^•,]*/gi,
       "",
@@ -24,14 +25,8 @@ export function stripComplementForMaps(address: string): string {
 }
 
 export function getMapsDestination(order: Pedido): string {
-  // GPS do celular do cliente no momento do pedido = porta da casa (precisão máxima)
-  if (
-    order.cliente.localizacaoPrecisa &&
-    Number.isFinite(order.cliente.lat) &&
-    Number.isFinite(order.cliente.lng)
-  ) {
-    return `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
-  }
+  // Prioridade máxima: SEMPRE o endereço digitado pelo cliente (com número da casa),
+  // pois ele pode pedir de outro local ou sair após finalizar o pedido.
   const rawAddr = order.cliente.endereco?.trim();
   if (rawAddr && rawAddr.includes("•")) {
     // Formato do app: "Rua X, 182 (Casa B) • Bairro - Cidade/UF • CEP 00000-000"
@@ -64,7 +59,25 @@ export function getMapsDestination(order: Pedido): string {
     if (formatted) return formatted;
   }
   const cleanAddr = rawAddr ? stripComplementForMaps(rawAddr) : "";
-  return cleanAddr || `${order.cliente.lat},${order.cliente.lng}`;
+  if (cleanAddr && !cleanAddr.includes("Entrega Expressa")) {
+    return cleanAddr;
+  }
+  if (Number.isFinite(order.cliente.lat) && Number.isFinite(order.cliente.lng)) {
+    return `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
+  }
+  return cleanAddr;
+}
+
+export function getOrderGpsPinUrl(order: Pedido): string | null {
+  if (
+    !order.cliente.localizacaoPrecisa ||
+    !Number.isFinite(order.cliente.lat) ||
+    !Number.isFinite(order.cliente.lng)
+  ) {
+    return null;
+  }
+  const dest = `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${dest}&travelmode=driving`;
 }
 
 export function haversineMeters(
@@ -87,10 +100,18 @@ export function getOrderCoords(
   order: Pedido,
   geocodedCoords: CoordsMap = {},
 ): { lat: number; lng: number } {
-  if (order.cliente.localizacaoPrecisa) {
-    return { lat: order.cliente.lat, lng: order.cliente.lng };
+  const geo = geocodedCoords[order.id];
+  if (geo) {
+    // Se há GPS de apoio salvo, usa-o apenas se bater próximo do endereço digitado (<= 800m)
+    if (
+      order.cliente.localizacaoPrecisa &&
+      haversineMeters(geo.lat, geo.lng, order.cliente.lat, order.cliente.lng) <= 800
+    ) {
+      return { lat: order.cliente.lat, lng: order.cliente.lng };
+    }
+    return geo;
   }
-  return geocodedCoords[order.id] ?? { lat: order.cliente.lat, lng: order.cliente.lng };
+  return { lat: order.cliente.lat, lng: order.cliente.lng };
 }
 
 export function getOrderDistanceKm(order: Pedido, geocodedCoords: CoordsMap = {}): number {

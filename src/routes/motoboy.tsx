@@ -31,6 +31,7 @@ import {
   getMapsDestination,
   getOrderCoords,
   getOrderDistanceKm,
+  getOrderGpsPinUrl,
   haversineMeters,
   sortOrdersNearestToFarthest,
   type CoordsMap,
@@ -127,7 +128,6 @@ function MotoboyPage() {
         o.status !== "ENTREGUE" &&
         o.status !== "CANCELADO" &&
         !attemptedGeocodeRef.current.has(o.id) &&
-        !o.cliente.localizacaoPrecisa &&
         Boolean(o.cliente.endereco?.trim()),
     );
     if (pendingToGeocode.length === 0) return;
@@ -590,17 +590,15 @@ function MotoboyPage() {
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
                         Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
                       </p>
-                      <p
-                        className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
-                          order.cliente.localizacaoPrecisa
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {order.cliente.localizacaoPrecisa
-                          ? `🎯 GPS exato do local do pedido${order.cliente.accuracyMetros ? ` (±${order.cliente.accuracyMetros}m)` : ""}`
-                          : "📍 Endereço digitado (cliente sem GPS ativo)"}
+                      <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
+                        📍 Rota no Maps usa este endereço digitado (prioridade)
                       </p>
+                      {order.cliente.localizacaoPrecisa && (
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                          🎯 Pino GPS de apoio anexado
+                          {order.cliente.accuracyMetros ? ` (±${order.cliente.accuracyMetros}m)` : ""}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -665,8 +663,26 @@ function MotoboyPage() {
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 py-3.5 text-sm font-black text-white shadow-md transition hover:brightness-110 active:scale-95"
                       >
                         <Navigation className="h-4 w-4" />
-                        <span>Abrir Rota no Maps (GPS)</span>
+                        <span>Abrir Rota no Maps (Endereço)</span>
                       </a>
+
+                      {(() => {
+                        const pinUrl = getOrderGpsPinUrl(order);
+                        if (!pinUrl) return null;
+                        return (
+                          <a
+                            href={pinUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+                          >
+                            <MapPin className="h-3.5 w-3.5" />
+                            <span>
+                              Ver pino GPS de apoio (se não achar o nº)
+                            </span>
+                          </a>
+                        );
+                      })()}
 
                       <div className="grid grid-cols-2 gap-2">
                         <a

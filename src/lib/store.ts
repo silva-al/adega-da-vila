@@ -2440,21 +2440,27 @@ export function updateOrderClienteCoords(
   lng: number,
   localizacaoPrecisa: boolean,
   accuracyMetros?: number,
+  force = false,
 ) {
   let updatedCliente: Usuario | undefined;
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) => {
       if (o.id !== orderId) return o;
-      // Nunca troca uma coordenada de GPS do cliente por uma aproximada
-      if (o.cliente.localizacaoPrecisa && !localizacaoPrecisa) return o;
-      updatedCliente = {
+      // Sem force=true, nunca troca uma coordenada de GPS de apoio por uma aproximada
+      if (!force && o.cliente.localizacaoPrecisa && !localizacaoPrecisa) return o;
+      const baseCliente: Usuario = {
         ...o.cliente,
         lat,
         lng,
         localizacaoPrecisa,
-        ...(accuracyMetros !== undefined ? { accuracyMetros } : {}),
       };
+      if (accuracyMetros !== undefined) {
+        baseCliente.accuracyMetros = accuracyMetros;
+      } else if (!localizacaoPrecisa) {
+        delete baseCliente.accuracyMetros;
+      }
+      updatedCliente = baseCliente;
       return { ...o, cliente: updatedCliente };
     }),
   }));

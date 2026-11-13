@@ -50,6 +50,7 @@ import {
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
+  getMapsDestination,
   haversineMeters,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
@@ -415,7 +416,7 @@ function Index() {
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
     null,
   );
-  const [useGpsForDelivery, setUseGpsForDelivery] = useState(true);
+  const [useGpsForDelivery, setUseGpsForDelivery] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "imprecise" | "error">(
     "idle",
   );
@@ -483,51 +484,53 @@ function Index() {
   };
 
   const gpsLocationBlock = (
-    <div className="space-y-1.5">
-      <button
-        type="button"
-        onClick={captureCustomerLocation}
-        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-extrabold transition ${
-          gpsStatus === "ok"
-            ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-            : gpsStatus === "imprecise" || gpsStatus === "error"
-              ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
-              : "border-primary/50 bg-primary/10 text-primary hover:brightness-110"
-        }`}
-      >
-        <MapPin className="h-4 w-4 shrink-0" />
-        {gpsStatus === "loading"
-          ? gpsCoords
-            ? `Refinando GPS (±${gpsCoords.accuracy}m)...`
-            : "Capturando localização cirúrgica..."
-          : gpsStatus === "ok" && gpsCoords
-            ? gpsCoords.accuracy <= 35
-              ? `🎯 Precisão cirúrgica salva (±${gpsCoords.accuracy}m) • atualizar`
-              : `📍 Localização salva (±${gpsCoords.accuracy}m) • tentar refinar`
-            : gpsStatus === "imprecise"
-              ? `⚠️ Sinal GPS fraco (±${lastRawAccuracy ?? "?"}m) • tentar de novo`
-              : "📍 Ativar GPS exato (precisão na sua porta)"}
-      </button>
-
-      {gpsCoords && (
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-background/70 px-2.5 py-1.5 text-[11px] font-semibold text-foreground">
-          <input
-            type="checkbox"
-            checked={useGpsForDelivery}
-            onChange={(e) => setUseGpsForDelivery(e.target.checked)}
-            className="h-3.5 w-3.5 accent-emerald-500"
-          />
-          <span>Estou no local da entrega agora (levar direto pro pino do meu GPS)</span>
-        </label>
-      )}
-
-      <p className="text-[10px] text-muted-foreground">
-        {gpsStatus === "error"
-          ? "Localização bloqueada ou indisponível. Libere o GPS no navegador ou o motoboy usará a rua e número digitados."
-          : gpsStatus === "imprecise"
-            ? "Sinal longe do satélite (comum em PC/Wi-Fi). No celular ao ar livre ou perto da janela fica cirúrgico (±10m)."
-            : "O local exato de onde você pedir fica salvo no pedido e vai direto pro Maps do motoboy."}
+    <div className="space-y-1.5 rounded-xl border border-border/60 bg-background/50 p-2.5">
+      <p className="text-[10px] font-bold text-sky-300">
+        📍 Prioridade de entrega: sempre a rua e o número digitados acima (mesmo se você pedir e sair).
       </p>
+
+      <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-background/70 px-2 py-1.5 text-[11px] font-semibold text-foreground">
+        <input
+          type="checkbox"
+          checked={useGpsForDelivery}
+          onChange={(e) => {
+            const checked = e.target.checked;
+            setUseGpsForDelivery(checked);
+            if (checked) {
+              captureCustomerLocation();
+            } else {
+              stopGpsWatch();
+            }
+          }}
+          className="h-3.5 w-3.5 accent-emerald-500"
+        />
+        <span>Estou parado no endereço agora e quero anexar meu GPS como apoio (opcional)</span>
+      </label>
+
+      {useGpsForDelivery && (
+        <button
+          type="button"
+          onClick={captureCustomerLocation}
+          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+            gpsStatus === "ok"
+              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+              : gpsStatus === "imprecise" || gpsStatus === "error"
+                ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
+                : "border-primary/50 bg-primary/10 text-primary hover:brightness-110"
+          }`}
+        >
+          <MapPin className="h-4 w-4 shrink-0" />
+          {gpsStatus === "loading"
+            ? gpsCoords
+              ? `Refinando GPS de apoio (±${gpsCoords.accuracy}m)...`
+              : "Capturando GPS de apoio..."
+            : gpsStatus === "ok" && gpsCoords
+              ? `🎯 GPS de apoio salvo (±${gpsCoords.accuracy}m) • atualizar`
+              : gpsStatus === "imprecise"
+                ? `⚠️ Sinal GPS fraco (±${lastRawAccuracy ?? "?"}m) • tentar de novo`
+                : "📍 Capturar GPS de apoio agora"}
+        </button>
+      )}
     </div>
   );
   const [complement, setComplement] = useState("");
@@ -542,16 +545,16 @@ function Index() {
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
   const hasRestoredComboTabRef = useRef(false);
 
-  // Ao abrir a sacola ou endereço, inicia/refina captura cirúrgica de GPS
+  // Captura GPS apenas se o cliente ativar opcionalmente o GPS de apoio
   useEffect(() => {
-    if ((cartOpen || addressModalOpen) && (gpsStatus === "idle" || !gpsCoords)) {
+    if ((cartOpen || addressModalOpen) && useGpsForDelivery && (gpsStatus === "idle" || !gpsCoords)) {
       captureCustomerLocation();
     }
     if (!cartOpen && !addressModalOpen) {
       stopGpsWatch();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartOpen, addressModalOpen]);
+  }, [cartOpen, addressModalOpen, useGpsForDelivery]);
 
   useEffect(() => {
     return () => stopGpsWatch();
@@ -1221,9 +1224,11 @@ function Index() {
   const handleFinalizeOrder = () => {
     if (items.length === 0 && comboCart.length === 0) return;
 
-    if (street.trim() && !addressNumber.trim()) {
-      window.alert("Informe o número da casa para o motoboy encontrar o endereço certinho.");
-      setTimeout(() => numberInputRef.current?.focus(), 50);
+    if (!street.trim() || !addressNumber.trim()) {
+      window.alert("Informe a rua e o número da casa para o motoboy encontrar o endereço certinho.");
+      if (street.trim() && !addressNumber.trim()) {
+        setTimeout(() => numberInputRef.current?.focus(), 50);
+      }
       return;
     }
 
@@ -1290,28 +1295,21 @@ function Index() {
     setPinnedOrderId(newOrder.id);
     setTrackingCardCollapsed(false);
 
-    if (!preciseGps) {
-      const orderId = newOrder.id;
-      // 1) Aproximação imediata pelo número da casa (OpenStreetMap)
-      void geocodeAppAddress(newOrder.cliente.endereco).then((geo) => {
-        if (geo) updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
-      });
-      // 2) Se permitido usar o GPS do local, tenta capturar no celular de onde o pedido foi feito
-      if (useGpsForDelivery && typeof navigator !== "undefined" && "geolocation" in navigator) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const acc = Math.round(pos.coords.accuracy);
-            if (acc <= 150) {
-              updateOrderClienteCoords(orderId, pos.coords.latitude, pos.coords.longitude, true, acc);
-            }
-          },
-          () => {
-            // sem permissão: fica com a coordenada pelo número da casa
-          },
-          { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 },
-        );
+    const orderId = newOrder.id;
+    // Prioridade máxima: sempre geocodificar a rua e o número digitados
+    void geocodeAppAddress(newOrder.cliente.endereco).then((geo) => {
+      if (!geo) return;
+      if (!preciseGps) {
+        updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
+        return;
       }
-    }
+      // Se o cliente anexou GPS opcional, mas o endereço digitado fica a > 800m (pediu de outro local),
+      // prevalece sempre o endereço digitado.
+      const dist = haversineMeters(geo.lat, geo.lng, preciseGps.lat, preciseGps.lng);
+      if (dist > 800) {
+        updateOrderClienteCoords(orderId, geo.lat, geo.lng, false, undefined, true);
+      }
+    });
 
     if (paymentMethod === "WHATSAPP") {
       const lines = allOrderItems
@@ -2585,12 +2583,7 @@ function Index() {
                           <span>{showMotoboyMap ? "Ocultar mapa" : "Ver no mapa"}</span>
                         </button>
                         <a
-                          href={
-                            typeof trackingOrder.cliente.lat === "number" &&
-                            typeof trackingOrder.cliente.lng === "number"
-                              ? `https://www.google.com/maps/dir/?api=1&origin=${trackingDriverLive.lat},${trackingDriverLive.lng}&destination=${trackingOrder.cliente.lat},${trackingOrder.cliente.lng}&travelmode=driving`
-                              : `https://www.google.com/maps/search/?api=1&query=${trackingDriverLive.lat},${trackingDriverLive.lng}`
-                          }
+                          href={`https://www.google.com/maps/dir/?api=1&origin=${trackingDriverLive.lat},${trackingDriverLive.lng}&destination=${encodeURIComponent(getMapsDestination(trackingOrder)).replace(/%2C/gi, ",")}&travelmode=driving`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2 py-1 text-[10px] font-black text-black hover:brightness-110"
@@ -2635,10 +2628,11 @@ function Index() {
 
                 {/* Saved pin / address summary */}
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {typeof trackingOrder.cliente.accuracyMetros === "number"
-                    ? `🎯 GPS exato do pedido salvo (±${Math.round(trackingOrder.cliente.accuracyMetros)}m) • `
-                    : "📍 "}
-                  {trackingOrder.cliente.endereco}
+                  📍 {trackingOrder.cliente.endereco}
+                  {trackingOrder.cliente.localizacaoPrecisa &&
+                  typeof trackingOrder.cliente.accuracyMetros === "number"
+                    ? ` (GPS apoio ±${Math.round(trackingOrder.cliente.accuracyMetros)}m)`
+                    : ""}
                 </p>
 
                 {/* Explicit notification prompt CTA */}
@@ -2734,8 +2728,10 @@ function Index() {
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {typeof o.cliente.accuracyMetros === "number" ? "🎯 " : "📍 "}
-                      {o.cliente.endereco}
+                      📍 {o.cliente.endereco}
+                      {o.cliente.localizacaoPrecisa && typeof o.cliente.accuracyMetros === "number"
+                        ? ` (GPS apoio ±${Math.round(o.cliente.accuracyMetros)}m)`
+                        : ""}
                     </p>
                     {o.status !== "ENTREGUE" &&
                       o.status !== "CANCELADO" &&

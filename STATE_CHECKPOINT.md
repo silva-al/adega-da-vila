@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 15:25 (-03:00)  
+**Última atualização:** 2026-11-13 15:38 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Prioridade absoluta para o endereço digitado pelo cliente (GPS apenas como apoio opcional)** em `src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/index.tsx` e `src/routes/motoboy.tsx`:
+  - `getMapsDestination` agora prioriza **sempre** o endereço digitado completo (rua, número, bairro, cidade/UF e CEP, preservando o número e normalizando `nº`) nas rotas individuais e de múltiplas paradas (`A, B, C...`), usando coordenadas apenas se não houver endereço digitado.
+  - Em `src/routes/index.tsx`, `useGpsForDelivery` passa a iniciar desmarcado (opt-in explícito), `handleFinalizeOrder` exige rua + número preenchidos e sempre geocodifica o endereço digitado (`geocodeAppAddress`); mesmo quando o GPS de apoio é anexado, ele é descartado (`force=true`) caso fique a mais de 800m do endereço digitado (ex.: cliente pediu e saiu / pediu de outro lugar).
+  - Em `src/routes/motoboy.tsx`, todas as entregas ativas geocodificam o endereço digitado para distância/ordenação, e o pino GPS (quando anexado) aparece apenas como botão secundário de apoio (`Ver pino GPS de apoio`).
 - **GPS de precisão cirúrgica + Notificações em segundo plano + Card ao vivo "Pedido em andamento" com fila e mapa do motoboy** em `public/sw.js`, `src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx` e `src/routes/index.tsx`:
   - **Localização exata no pedido (`src/routes/index.tsx`, `src/routes/motoboy.tsx`)**: coleta progressiva de GPS via `watchPosition` (até 15s, parando antes com precisão `<= 15m`), mantendo menor margem de erro até `150m`, alerta quando impreciso (`> 150m`) e opção de confirmar uso do GPS salvo no pedido (`accuracyMetros`). No `/motoboy`, coordenadas exatas são enviadas ao Google Maps sem perda por encoding (`%2C` preservado como `,`) e com badge indicando GPS exato vs endereço digitado.
   - **Notificações confiáveis no Android Chrome (`public/sw.js`, `src/routes/index.tsx`)**: Service Worker dedicado (`public/sw.js`) para `ServiceWorkerRegistration.showNotification` com foco ao clicar, botões explícitos de ativação na tela de Checkout, no Card Flutuante e no modal *Meus Pedidos*, além de instruções caso bloqueado (`denied`) e correção de hidratação SSR para `notifPermission`.
