@@ -1,10 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 03:08 (-03:00)  
+**Última atualização:** 2026-11-13 05:11 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Sincronização em tempo real com Supabase (pronto para Vercel e múltiplos celulares)** em `src/lib/supabase.ts`, `src/lib/store.ts`, `supabase/schema.sql` e `.env.example`:
+- **Configuração concluída no Supabase + Vercel (`adega-da-vila`)**:
+  - Tabela `public.orders` e Realtime ativados no projeto Supabase (`ofuvrfpkwxwrvaekosvh`).
+  - Variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` configuradas na Vercel (`Production and Preview`) e localmente em `.env.local` (ignorado pelo `.gitignore`).
+- **Sincronização em tempo real com Supabase (pronto para Vercel e múltiplos celulares)** em `src/lib/supabase.ts`, `src/lib/store.ts`, `supabase/schema.sql` e `.env.example`.
   - Instalado `@supabase/supabase-js`.
   - Criado `src/lib/supabase.ts` usando `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (com fallback seguro para modo local caso ainda não configurado).
   - Criado `supabase/schema.sql` com a tabela `public.orders`, políticas RLS e ativação do `supabase_realtime`.
@@ -27,4 +30,4 @@
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
-- Executar `supabase/schema.sql` no SQL Editor do Supabase e adicionar `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis de ambiente da Vercel (e `.env.local` local).
+- Acompanhar o deploy automático na aba **Deployments** da Vercel e testar `/` + `/motoboy` em dispositivos diferentes.
