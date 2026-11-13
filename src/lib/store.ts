@@ -195,8 +195,8 @@ export const DEFAULT_DELIVERY_ZONE: DeliveryZone = {
   distanciaKm: 1.2,
   frete: 5.0,
   tempoMin: "15-22 min",
-  lat: -22.87262,
-  lng: -47.21409,
+  lat: -22.87269,
+  lng: -47.21411,
 };
 
 export const DELIVERY_ZONES: DeliveryZone[] = [
@@ -1523,8 +1523,8 @@ export const DEFAULT_DRIVER: Entregador = {
   veiculo: "Honda CG 160 Titan",
   placa: "BRA2E19",
   disponivel: true,
-  lat: -22.87262,
-  lng: -47.21409,
+  lat: -22.87269,
+  lng: -47.21411,
   backgroundGeoAtivo: true,
   antiGpsFakeOk: true,
 };
@@ -1836,10 +1836,44 @@ function applyPendingMutationToOrder(order: Pedido): Pedido {
   };
 }
 
+/**
+ * Normaliza coordenadas legadas da Adega salvas em pedidos antigos no Supabase/localStorage
+ * (ex.: -22.8742/-47.2138 na Rua João Rodrigues Garajaú ou -22.87262/-47.21409)
+ * para a posição calibrada da esquina da loja (-22.87269, -47.21411).
+ */
+function normalizeDriverOrigin(driver?: Entregador | null): Entregador {
+  if (!driver) return { ...DEFAULT_DRIVER };
+  const lat = Number(driver.lat);
+  const lng = Number(driver.lng);
+  const isLegacyGarajau =
+    Math.abs(lat - -22.8742) < 0.00008 && Math.abs(lng - -47.2138) < 0.00008;
+  const isLegacyPaulista =
+    Math.abs(lat - -23.561) < 0.002 && Math.abs(lng - -46.655) < 0.002;
+  const isPrevAdegaUnmoved =
+    !driver.gpsAtualizadoEm &&
+    Math.abs(lat - -22.87262) < 0.00003 &&
+    Math.abs(lng - -47.21409) < 0.00003;
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || isLegacyGarajau || isLegacyPaulista || isPrevAdegaUnmoved) {
+    return {
+      ...driver,
+      lat: DEFAULT_DRIVER.lat,
+      lng: DEFAULT_DRIVER.lng,
+    };
+  }
+  return driver;
+}
+
 function sanitizeOrders(orders: Pedido[]): Pedido[] {
   return orders
     .filter((o) => (!isSupabaseConfigured || !DEMO_ORDER_IDS.has(o.id)) && !isOrderDeleted(o.id))
-    .map(applyPendingMutationToOrder);
+    .map((o) => {
+      const merged = applyPendingMutationToOrder(o);
+      return {
+        ...merged,
+        entregador: normalizeDriverOrigin(merged.entregador),
+      };
+    });
 }
 
 function loadInitialState(): StoreState {
@@ -1959,7 +1993,7 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
     clienteId: row.cliente?.id ?? `usr-${row.id}`,
     cliente: row.cliente,
     entregadorId: row.entregador?.id ?? DEFAULT_DRIVER.id,
-    entregador: row.entregador ?? DEFAULT_DRIVER,
+    entregador: normalizeDriverOrigin(row.entregador),
     status: row.status,
     subtotal: Number(row.subtotal),
     frete: Number(row.frete),

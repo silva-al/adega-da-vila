@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 17:17 (-03:00)  
+**Última atualização:** 2026-11-13 17:32 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Ajuste fino do pino da Adega da Vila para o prédio de esquina e normalização automática de pedidos legados (`src/lib/routeOrder.ts`, `src/lib/store.ts`)**:
+  - `ADEGA_ORIGIN`, `DEFAULT_DRIVER` e `DEFAULT_DELIVERY_ZONE` refinados de `-22.87262, -47.21409` para `-22.87269, -47.21411` (~16,5m acima da esquina com a `R. Benedito Gomes da Silva`, centralizando o destino exatamente na fachada de esquina da **Adega da Vila** abaixo da *Dona Rose Refeições*).
+  - Adicionado `normalizeDriverOrigin()` aplicado em `rowToOrder()` e `sanitizeOrders()` (`src/lib/store.ts`) para atualizar em memória pedidos antigos no Supabase/`localStorage` que ainda carreguem coordenadas legadas (`-22.8742, -47.2138` na *Rua João Rodrigues Garajaú*, `-23.561, -46.655`, ou `-22.87262, -47.21409` sem telemetria GPS ativa).
 - **Coordenada exata da fachada da Adega da Vila no Google Maps e bloqueio contra GPS fora da loja (`src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`)**:
   - `ADEGA_ORIGIN`, `DEFAULT_DRIVER` e `DEFAULT_DELIVERY_ZONE` ajustados para `-22.87262, -47.21409` (fachada exata da Adega na `R. Agnaldo Roberto Zanre`, ~24,5m acima da esquina com a `R. Benedito Gomes da Silva`, logo abaixo do *Açaí Reino do Sabor* — corrigindo a antiga coordenada `-22.8742, -47.2138` e evitando que o Google Maps interpolasse o nº 550 para cima do quarteirão via `getAdegaOriginParam()` em `buildMapsDirectionsUrl`, `buildMultiStopMapsUrl`, `getOrderGpsPinUrl` e `ADEGA_MAPS_URL`).
   - Em `src/routes/motoboy.tsx`, o `watchPosition` agora só transmite GPS ao vivo e aciona o geofence `< 500m` quando o aparelho estiver na Adega (`<= 450m`), já tiver partido da loja nesta rota (`departedFromAdegaRef`), ou for liberado manualmente via **Usar meu GPS agora** — impedindo que abrir `/motoboy` em outro bairro/residência (como para testar o Google Maps) sobrescreva a moto para a rua do cliente ou dispare `"Motoboy chegando perto!"`.

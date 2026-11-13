@@ -3,10 +3,10 @@ import type { Pedido } from "@/lib/store";
 export type CoordsMap = Record<string, { lat: number; lng: number }>;
 
 export const ADEGA_ORIGIN = {
-  // Ponto exato da fachada da Adega da Vila na R. Agnaldo Roberto Zanre
-  // (~25m acima da esquina com a R. Benedito Gomes da Silva, abaixo do Açaí Reino do Sabor)
-  lat: -22.87262,
-  lng: -47.21409,
+  // Ponto exato da fachada de esquina da Adega da Vila na R. Agnaldo Roberto Zanre
+  // (~16,5m acima da esquina com a R. Benedito Gomes da Silva, abaixo da Dona Rose Refeições)
+  lat: -22.87269,
+  lng: -47.21411,
   address: "R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662",
 };
 
