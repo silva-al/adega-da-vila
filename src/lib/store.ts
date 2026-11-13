@@ -195,8 +195,8 @@ export const DEFAULT_DELIVERY_ZONE: DeliveryZone = {
   distanciaKm: 1.2,
   frete: 5.0,
   tempoMin: "15-22 min",
-  lat: -22.8742,
-  lng: -47.2138,
+  lat: -22.87262,
+  lng: -47.21409,
 };
 
 export const DELIVERY_ZONES: DeliveryZone[] = [
@@ -1523,8 +1523,8 @@ export const DEFAULT_DRIVER: Entregador = {
   veiculo: "Honda CG 160 Titan",
   placa: "BRA2E19",
   disponivel: true,
-  lat: -22.8742,
-  lng: -47.2138,
+  lat: -22.87262,
+  lng: -47.21409,
   backgroundGeoAtivo: true,
   antiGpsFakeOk: true,
 };
@@ -2180,7 +2180,9 @@ function syncInsertOrderToSupabase(order: Pedido) {
 
 function syncUpdateOrderInSupabase(
   orderId: string,
-  patch: Partial<Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence">>,
+  patch: Partial<
+    Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence" | "entregador">
+  >,
   fallbackFullOrder?: Pedido,
 ) {
   if (!supabase || isOrderDeleted(orderId)) return;
@@ -2548,17 +2550,93 @@ export function updateActiveDeliveriesDriverLocation(
   }
 }
 
+/**
+ * Limpa qualquer GPS ao vivo acidental (ex.: abrir o painel do motoboy fora da loja)
+ * e retorna o pino inicial dos pedidos em rota para a fachada da Adega da Vila.
+ */
+export function resetActiveDeliveriesOriginToAdega() {
+  lastDriverSyncAt = 0;
+  lastDriverSyncLat = null;
+  lastDriverSyncLng = null;
+
+  const adegaDriver: Entregador = {
+    ...DEFAULT_DRIVER,
+    lat: DEFAULT_DRIVER.lat,
+    lng: DEFAULT_DRIVER.lng,
+  };
+  const nowIso = new Date().toISOString();
+  const updatedOrders: Pedido[] = [];
+
+  setState((prev) => ({
+    ...prev,
+    driver: adegaDriver,
+    orders: prev.orders.map((o) => {
+      if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") return o;
+      const straightMeters = approxMetersBetween(
+        adegaDriver.lat,
+        adegaDriver.lng,
+        o.cliente.lat,
+        o.cliente.lng,
+      );
+      const nextDist = straightMeters > 100 ? Math.round(straightMeters * 1.25) : Math.max(600, o.distanciaMetros);
+      const nextOrder: Pedido = {
+        ...o,
+        status: "EM_ROTA",
+        distanciaMetros: nextDist,
+        notificadoGeofence: false,
+        entregador: adegaDriver,
+      };
+      updatedOrders.push(nextOrder);
+      return nextOrder;
+    }),
+  }));
+
+  const client = supabase;
+  if (!client || updatedOrders.length === 0) return;
+
+  for (const ord of updatedOrders) {
+    if (isOrderDeleted(ord.id)) continue;
+    markPendingMutation(ord.id, {
+      status: "EM_ROTA",
+      distanciaMetros: ord.distanciaMetros,
+      notificadoGeofence: false,
+    });
+    enqueueOrderWrite(ord.id, async () => {
+      if (isOrderDeleted(ord.id)) return;
+      const { error } = await client
+        .from("orders")
+        .update({
+          status: "EM_ROTA",
+          distancia_metros: ord.distanciaMetros,
+          notificado_geofence: false,
+          entregador: adegaDriver,
+          updated_at: nowIso,
+        })
+        .eq("id", ord.id)
+        .in("status", ["EM_ROTA", "PROXIMO_500M"]);
+      if (error) console.error("Erro ao resetar saída para a Adega:", error.message);
+    });
+  }
+}
+
 export function acceptOrderForDelivery(orderId: string) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || (existing.status !== "PENDENTE" && existing.status !== "PREPARANDO")) return;
+  const freshDriver: Entregador = {
+    ...DEFAULT_DRIVER,
+    lat: DEFAULT_DRIVER.lat,
+    lng: DEFAULT_DRIVER.lng,
+  };
   markPendingMutation(orderId, { status: "EM_ROTA" });
-  const updatedOrder: Pedido = { ...existing, status: "EM_ROTA" };
+  const updatedOrder: Pedido = { ...existing, status: "EM_ROTA", entregador: freshDriver };
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status: "EM_ROTA" } : o)),
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, status: "EM_ROTA", entregador: freshDriver } : o,
+    ),
   }));
-  // Atualiza só o status deste pedido (nunca regrava outros pedidos)
-  syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA" }, updatedOrder);
+  // Atualiza só o status deste pedido (nunca regrava outros pedidos) e fixa origem na Adega
+  syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA", entregador: freshDriver }, updatedOrder);
 }
 
 export function cancelOrderDelivery(orderId: string) {

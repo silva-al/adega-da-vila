@@ -121,9 +121,9 @@ interface ComboCartItem {
   details: string;
 }
 const ADEGA_ADDRESS_LABEL = "Rua Agnaldo Roberto Zanre, 550 — Parque São Miguel, Hortolândia";
-const ADEGA_MAPS_URL = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-  "Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia - SP",
-)}`;
+const ADEGA_MAPS_URL = `https://www.google.com/maps/dir/?api=1&destination=${ADEGA_ORIGIN.lat.toFixed(
+  6,
+)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
 
 type NavState = {
   cat: string;
@@ -1400,6 +1400,10 @@ function Index() {
     };
   }, [trackingOrder, nowTickMs]);
 
+  const isTrackingArrivingClose =
+    trackingOrder?.status === "PROXIMO_500M" &&
+    (!trackingDriverLive || trackingDriverLive.isLive || trackingDriverLive.distMeters <= 500);
+
   useEffect(() => {
     if (!trackingOrder) return;
     const id = window.setInterval(() => setNowTickMs(Date.now()), 5000);
@@ -2458,9 +2462,9 @@ function Index() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="truncate text-xs font-black text-foreground">
-                  {trackingOrder.status === "PROXIMO_500M"
+                  {isTrackingArrivingClose
                     ? "🛵 Motoboy chegando perto!"
-                    : trackingOrder.status === "EM_ROTA"
+                    : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
                       ? "🛵 Motoboy em rota"
                       : trackingOrder.status === "PREPARANDO"
                         ? "🍺 Separando seu pedido"
@@ -2510,9 +2514,9 @@ function Index() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-black tracking-tight text-foreground">
-                      {trackingOrder.status === "PROXIMO_500M"
+                      {isTrackingArrivingClose
                         ? "Motoboy chegando perto!"
-                        : trackingOrder.status === "EM_ROTA"
+                        : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
                           ? "Seu pedido está a caminho"
                           : trackingOrder.status === "PREPARANDO"
                             ? "Separando suas geladas"
@@ -2581,14 +2585,13 @@ function Index() {
             <div className="space-y-3 overflow-y-auto p-4 text-xs">
               {/* 4-step Uber/iFood Progress Strip */}
               {(() => {
-                const step =
-                  trackingOrder.status === "PROXIMO_500M"
-                    ? 4
-                    : trackingOrder.status === "EM_ROTA"
-                      ? 3
-                      : trackingOrder.status === "PREPARANDO"
-                        ? 2
-                        : 1;
+                const step = isTrackingArrivingClose
+                  ? 4
+                  : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
+                    ? 3
+                    : trackingOrder.status === "PREPARANDO"
+                      ? 2
+                      : 1;
                 const labels = ["Recebido", "Separando", "Em rota", "Chegando"];
                 return (
                   <div className="space-y-1.5">
@@ -2789,7 +2792,17 @@ function Index() {
                         {o.status === "EM_ROTA"
                           ? "Saiu para entrega"
                           : o.status === "PROXIMO_500M"
-                            ? "Chegando!"
+                            ? (Boolean(o.entregador?.gpsAtualizadoEm) &&
+                                nowTickMs - Date.parse(o.entregador!.gpsAtualizadoEm!) <=
+                                  5 * 60_000) ||
+                              haversineMeters(
+                                ADEGA_ORIGIN.lat,
+                                ADEGA_ORIGIN.lng,
+                                o.cliente.lat,
+                                o.cliente.lng,
+                              ) <= 500
+                              ? "Chegando!"
+                              : "Saiu para entrega"
                             : o.status === "ENTREGUE"
                               ? "Entregue"
                               : o.status === "CANCELADO"

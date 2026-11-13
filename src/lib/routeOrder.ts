@@ -3,10 +3,20 @@ import type { Pedido } from "@/lib/store";
 export type CoordsMap = Record<string, { lat: number; lng: number }>;
 
 export const ADEGA_ORIGIN = {
-  lat: -22.8742,
-  lng: -47.2138,
+  // Ponto exato da fachada da Adega da Vila na R. Agnaldo Roberto Zanre
+  // (~25m acima da esquina com a R. Benedito Gomes da Silva, abaixo do Açaí Reino do Sabor)
+  lat: -22.87262,
+  lng: -47.21409,
   address: "R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662",
 };
+
+/**
+ * Coordenadas exatas da loja para origin/destination no Google Maps, evitando que
+ * a interpolação textual do número 550 jogue o pino mais acima no quarteirão.
+ */
+export function getAdegaOriginParam(): string {
+  return `${ADEGA_ORIGIN.lat.toFixed(6)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
+}
 
 export function stripComplementForMaps(address: string): string {
   return address
@@ -77,7 +87,7 @@ export function getOrderGpsPinUrl(order: Pedido): string | null {
     return null;
   }
   const dest = `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(ADEGA_ORIGIN.address)}&destination=${dest}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${dest}&travelmode=driving`;
 }
 
 export function haversineMeters(

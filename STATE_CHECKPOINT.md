@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 16:24 (-03:00)  
+**Última atualização:** 2026-11-13 17:17 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Coordenada exata da fachada da Adega da Vila no Google Maps e bloqueio contra GPS fora da loja (`src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`)**:
+  - `ADEGA_ORIGIN`, `DEFAULT_DRIVER` e `DEFAULT_DELIVERY_ZONE` ajustados para `-22.87262, -47.21409` (fachada exata da Adega na `R. Agnaldo Roberto Zanre`, ~24,5m acima da esquina com a `R. Benedito Gomes da Silva`, logo abaixo do *Açaí Reino do Sabor* — corrigindo a antiga coordenada `-22.8742, -47.2138` e evitando que o Google Maps interpolasse o nº 550 para cima do quarteirão via `getAdegaOriginParam()` em `buildMapsDirectionsUrl`, `buildMultiStopMapsUrl`, `getOrderGpsPinUrl` e `ADEGA_MAPS_URL`).
+  - Em `src/routes/motoboy.tsx`, o `watchPosition` agora só transmite GPS ao vivo e aciona o geofence `< 500m` quando o aparelho estiver na Adega (`<= 450m`), já tiver partido da loja nesta rota (`departedFromAdegaRef`), ou for liberado manualmente via **Usar meu GPS agora** — impedindo que abrir `/motoboy` em outro bairro/residência (como para testar o Google Maps) sobrescreva a moto para a rua do cliente ou dispare `"Motoboy chegando perto!"`.
+  - Adicionados `resetActiveDeliveriesOriginToAdega()` e botão **Fixar saída na Adega** em `/motoboy`, reset explícito de `entregador` ao aceitar pedido em `acceptOrderForDelivery()`, e trava em `src/routes/index.tsx` (`isTrackingArrivingClose`) para não exibir `"Motoboy chegando perto!"` quando a moto está aguardando na Adega (> 500m) sem GPS ativo.
 - **Origem fixa da moto na Adega da Vila até o motoboy iniciar o trajeto real (`src/lib/store.ts`, `src/routes/index.tsx`)**:
   - `DEFAULT_DRIVER.lat/lng` configurado exatamente nas coordenadas da Adega (`-22.8742, -47.2138` em Hortolândia/SP).
   - Em `src/routes/index.tsx`, `trackingDriverLive` agora inicia a rota da moto sempre na **Adega da Vila** (`ADEGA_ORIGIN`), mostrando a distância real da loja até o cliente e só atualizando a posição da moto para o GPS do celular quando o motoboy estiver em trânsito com sinal ativo.
