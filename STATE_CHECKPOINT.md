@@ -1,20 +1,19 @@
 # State Checkpoint — Adega da Vila
 
-- **Data/Hora**: 2026-11-12 23:50 (-03:00)
+- **Data/Hora**: 2026-11-13 00:01 (-03:00)
 - **Branch**: `main`
-- **Último Commit Base**: `8918d5b`
+- **Último Commit Base**: `73ac56b`
 
 ## Últimas Alterações Entregues
-1. **Cards Pequenos + Fotos Ampliadas e Nítidas**:
-   - Recortados os 9 cards reais de **Grandes Marcas** (`public/brands/*.png`) e todas as fotos reais dos produtos (`public/products/*.png`) com auto-trim + redimensionamento para preencher ~88% do quadro (`240x240`), eliminando imagens minúsculas.
-   - Banner **Spaten** substituído por `public/brands/spaten-banner.svg` em alta definição (sem pixelização).
-   - Cards compactos (`w-[136px] sm:w-[152px]`, imagem `h-28 sm:h-32`) em `src/routes/index.tsx`.
-2. **Indicação de Bebidas Padrão Abaixo**:
-   - Sempre exibida a prateleira horizontal **"Indicações de Bebidas para Você"** logo abaixo dos resultados de marca/categoria, seguida pelas demais categorias horizontais.
+1. **Nitidez das Imagens no Celular**:
+   - Aplicado filtro `UnsharpMask` + ajuste de contraste e cor em todas as fotos `.png` de `public/products/` e `public/brands/` para melhorar a definição em telas móveis.
+2. **Zero Produtos Repetidos + Revezamento na Página Inicial**:
+   - `sectionMap` em `src/routes/index.tsx` agora garante que nenhum produto se repita entre as prateleiras (incluindo `Ofertas & Black Friday` totalmente distinta de `Retornáveis no Precinho`).
+   - `orderedSections` + `homeRotation` alternam a sequência das prateleiras sempre que o cliente volta para a página inicial.
+3. **Recomendações na Página de Pagamento (Sacola)**:
+   - Adicionado o carrossel horizontal **"Suas mais pedidas & mesmo nicho"** (`checkoutRecommendations`) dentro da Sacola/Pagamento com botão `+` rápido, priorizando marcas/categorias que o cliente consome e itens de pedidos anteriores.
 
 ## Arquivos Alterados
-- `public/brands/*.png` e `public/brands/spaten-banner.svg`
-- `public/products/*.png` (58 fotos reais extraídas e ampliadas)
-- `src/lib/store.ts` (modificado)
+- `public/products/*.png` e `public/brands/*.png` (nitidez reforçada)
 - `src/routes/index.tsx` (modificado)
 - `STATE_CHECKPOINT.md` (atualizado)

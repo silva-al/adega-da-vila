@@ -281,8 +281,16 @@ function Index() {
   const [cat, setCat] = useState("Todas");
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [homeRotation, setHomeRotation] = useState(0);
   const [search, setSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const resetToHome = () => {
+    setSearch("");
+    setCat("Todas");
+    setSelectedBrand(null);
+    setHomeRotation((r) => r + 1);
+  };
 
   const [selectedZoneId, setSelectedZoneId] = useState(DEFAULT_DELIVERY_ZONE.id);
   const [customAddress, setCustomAddress] = useState(DEFAULT_DELIVERY_ZONE.label);
@@ -334,13 +342,35 @@ function Index() {
 
   const sectionMap = useMemo(() => {
     const map: Record<string, Product[]> = {};
+    const usedIds = new Set<number>();
+    const ofertaPriorityIds = new Set([37, 39, 41, 51, 69, 65, 73]);
+
+    // Reserve dedicated discounted items for Ofertas & Black Friday first so nothing repeats
+    map["ofertas"] = PRODUCTS.filter((p) => ofertaPriorityIds.has(p.id));
+    for (const p of map["ofertas"]) usedIds.add(p.id);
+
     for (const s of HOME_SECTIONS) {
-      map[s.id] = PRODUCTS.filter(
-        (p) => p.section === s.id || (p.sections?.includes(s.id) ?? false),
-      );
+      if (s.id === "ofertas") continue;
+      const itemsForSec: Product[] = [];
+      for (const p of PRODUCTS) {
+        if (usedIds.has(p.id)) continue;
+        const matches = p.section === s.id || (p.sections?.includes(s.id) ?? false);
+        if (matches) {
+          itemsForSec.push(p);
+          usedIds.add(p.id);
+        }
+      }
+      map[s.id] = itemsForSec;
     }
     return map;
   }, []);
+
+  const orderedSections = useMemo(() => {
+    const valid = HOME_SECTIONS.filter((s) => (sectionMap[s.id]?.length ?? 0) > 0);
+    if (homeRotation === 0 || valid.length <= 1) return valid;
+    const shift = homeRotation % valid.length;
+    return [...valid.slice(shift), ...valid.slice(0, shift)];
+  }, [sectionMap, homeRotation]);
 
   const list = useMemo(() => {
     return PRODUCTS.filter((p) => {
@@ -372,6 +402,24 @@ function Index() {
   const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
   const fee = selectedZone.frete;
   const total = subtotal + fee;
+
+  const checkoutRecommendations = useMemo(() => {
+    const cartIds = new Set(items.map((i) => i.id));
+    const preferredCats = new Set(items.map((i) => i.cat));
+    const preferredBrands = new Set(items.map((i) => i.brand).filter(Boolean));
+    const pastOrderedIds = new Set(orders.flatMap((o) => o.itens.map((it) => it.productId)));
+
+    const scored = PRODUCTS.filter((p) => !cartIds.has(p.id)).map((p) => {
+      let score = 0;
+      if (pastOrderedIds.has(p.id)) score += 4;
+      if (preferredBrands.has(p.brand)) score += 3;
+      if (preferredCats.has(p.cat)) score += 2;
+      if (p.featured || p.discountPct) score += 1;
+      return { p, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 10).map((s) => s.p);
+  }, [items, orders]);
 
   const pixPayload = useMemo(() => {
     const val = total.toFixed(2);
@@ -577,8 +625,12 @@ function Index() {
                 <button
                   key={c.id}
                   onClick={() => {
-                    setCat(c.id);
-                    if (c.id !== "Cervejas" && c.id !== "Todas") setSelectedBrand(null);
+                    if (c.id === "Todas") {
+                      resetToHome();
+                    } else {
+                      setCat(c.id);
+                      if (c.id !== "Cervejas") setSelectedBrand(null);
+                    }
                   }}
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                 >
@@ -682,7 +734,7 @@ function Index() {
                 <div className="mb-4">
                   <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <button
-                      onClick={() => setSelectedBrand(null)}
+                      onClick={resetToHome}
                       className="hover:text-primary hover:underline"
                     >
                       Página Inicial
@@ -717,11 +769,7 @@ function Index() {
                   </span>
                 </div>
                 <button
-                  onClick={() => {
-                    setSearch("");
-                    setCat("Todas");
-                    setSelectedBrand(null);
-                  }}
+                  onClick={resetToHome}
                   className="rounded-full border bg-card px-3 py-1 text-xs font-bold text-primary transition hover:border-primary"
                 >
                   Limpar filtro ✕
@@ -756,9 +804,9 @@ function Index() {
           );
         })()}
 
-        {/* Horizontal Category Carousels (Always visible so customers discover all varieties) */}
+        {/* Horizontal Category Carousels (Rotated on return to home, zero duplicates) */}
         <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-8">
-          {HOME_SECTIONS.map((sec) => (
+          {orderedSections.map((sec) => (
             <HorizontalShelf
               key={sec.id}
               title={sec.title}
@@ -926,8 +974,7 @@ function Index() {
         <div className="mx-auto grid max-w-md grid-cols-4">
           <button
             onClick={() => {
-              setCat("Todas");
-              setSearch("");
+              resetToHome();
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
             className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-primary"
@@ -1109,6 +1156,47 @@ function Index() {
                     </li>
                   ))}
                 </ul>
+
+                {/* Checkout Recommendations (Mais pedidas & mesmo nicho) */}
+                {checkoutRecommendations.length > 0 && (
+                  <div className="border-t pt-3.5">
+                    <p className="mb-2 text-[11px] font-extrabold tracking-wider text-primary uppercase">
+                      Suas mais pedidas & mesmo nicho
+                    </p>
+                    <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none">
+                      {checkoutRecommendations.map((rec) => (
+                        <div
+                          key={`chk-${rec.id}`}
+                          className="flex w-[118px] shrink-0 flex-col overflow-hidden rounded-xl border bg-background p-2"
+                        >
+                          <div className="mb-1.5 h-16 w-full overflow-hidden rounded-lg bg-white p-1">
+                            <img
+                              src={rec.image}
+                              alt={rec.name}
+                              className="h-full w-full object-contain"
+                            />
+                          </div>
+                          <p className="line-clamp-2 min-h-[2rem] text-[11px] font-bold leading-tight">
+                            {rec.name}
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between gap-1">
+                            <span className="text-xs font-extrabold text-foreground">
+                              {brl(rec.price)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => change(rec.id, 1)}
+                              aria-label={`Adicionar ${rec.name}`}
+                              className="grid h-6 w-6 place-items-center rounded-md bg-primary text-xs font-black text-primary-foreground transition hover:brightness-110 active:scale-95"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Customer & Delivery Data */}
                 <div className="space-y-3 border-t pt-4 text-xs">
