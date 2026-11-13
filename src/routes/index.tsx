@@ -22,6 +22,7 @@ import {
   Loader2,
   Crown,
   Wine,
+  Bell,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
@@ -36,8 +37,37 @@ import {
   createNewOrder,
   useStore,
   type PaymentMethod,
+  type Pedido,
   type Product,
 } from "@/lib/store";
+
+function playProximityAlertSound() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, startOffset: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + duration);
+    };
+    playTone(880, 0, 0.18);
+    playTone(1174.66, 0.2, 0.28);
+  } catch {
+    // ignore audio autoplay restrictions
+  }
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -397,6 +427,68 @@ function Index() {
   const [cardExpiry, setCardExpiry] = useState("09/29");
   const [cardCvv, setCardCvv] = useState("842");
   const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(null);
+  const [proximityAlertOrder, setProximityAlertOrder] = useState<Pedido | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission>(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? window.Notification.permission
+      : "denied",
+  );
+  const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
+  const didInitProximityRef = useRef(false);
+
+  const requestBrowserNotifications = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const perm = await window.Notification.requestPermission();
+      setNotifPermission(perm);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (!didInitProximityRef.current) {
+      didInitProximityRef.current = true;
+      for (const o of orders) {
+        if (o.status === "PROXIMO_500M") {
+          notifiedProximityIdsRef.current.add(o.id);
+        }
+      }
+      return;
+    }
+
+    const arrivingOrder = orders.find(
+      (o) => o.status === "PROXIMO_500M" && !notifiedProximityIdsRef.current.has(o.id),
+    );
+    if (!arrivingOrder) return;
+
+    notifiedProximityIdsRef.current.add(arrivingOrder.id);
+    setProximityAlertOrder(arrivingOrder);
+    playProximityAlertSound();
+
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      try {
+        navigator.vibrate([250, 120, 250, 120, 400]);
+      } catch {
+        // ignore
+      }
+    }
+
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      window.Notification.permission === "granted"
+    ) {
+      try {
+        new window.Notification(`🍺 Pedido ${arrivingOrder.codigo} chegando!`, {
+          body: `Seu entregador está a menos de 500m de ${arrivingOrder.cliente.endereco}. Prepare-se para receber!`,
+          tag: `adega-500m-${arrivingOrder.id}`,
+        });
+      } catch {
+        // ignore
+      }
+    }
+  }, [orders]);
 
   const isPoppingRef = useRef(false);
   const didHydrateNavRef = useRef(false);
@@ -971,6 +1063,9 @@ function Index() {
     setCart({});
     setComboCart([]);
     setCartOpen(false);
+    if (typeof window !== "undefined" && "Notification" in window && window.Notification.permission === "default") {
+      void requestBrowserNotifications();
+    }
     setOrderSuccessToast(
       `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
     );
@@ -982,6 +1077,33 @@ function Index() {
   return (
     <div className="min-h-screen pb-28 md:pb-16">
       {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
+
+      {proximityAlertOrder && (
+        <div className="fixed top-3 right-3 left-3 z-50 mx-auto max-w-xl animate-bounce rounded-2xl border-2 border-amber-400 bg-card/95 p-3.5 shadow-2xl backdrop-blur-md">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500 text-black">
+                <Bell className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs font-black text-amber-400 uppercase">
+                  Motoboy chegando (&lt;500m)!
+                </p>
+                <p className="text-xs font-bold text-foreground">
+                  Pedido {proximityAlertOrder.codigo} está quase na sua porta. Prepare-se para receber!
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProximityAlertOrder(null)}
+              className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* App-style Sticky Header */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
@@ -1982,6 +2104,22 @@ function Index() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {notifPermission !== "granted" && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
+                <span className="font-semibold text-amber-200">
+                  Ative os alertas para ser avisado quando o motoboy estiver a 500m.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void requestBrowserNotifications()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Ativar</span>
+                </button>
+              </div>
+            )}
 
             {orders.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">

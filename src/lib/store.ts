@@ -1662,12 +1662,34 @@ function loadInitialState(): StoreState {
 
 let memoryState: StoreState = loadInitialState();
 const listeners = new Set<() => void>();
+const syncChannel =
+  typeof window !== "undefined" && "BroadcastChannel" in window
+    ? new window.BroadcastChannel("adega_da_vila_sync")
+    : null;
+
+if (typeof window !== "undefined") {
+  const handleExternalSync = () => {
+    memoryState = loadInitialState();
+    listeners.forEach((l) => l());
+  };
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) {
+      handleExternalSync();
+    }
+  });
+
+  syncChannel?.addEventListener("message", () => {
+    handleExternalSync();
+  });
+}
 
 function setState(updater: (prev: StoreState) => StoreState) {
   memoryState = updater(memoryState);
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryState));
+      syncChannel?.postMessage({ updatedAt: Date.now() });
     } catch {
       // ignore
     }
