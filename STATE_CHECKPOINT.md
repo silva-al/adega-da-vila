@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:17 (-03:00)  
+**Última atualização:** 2026-11-13 18:22 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Arquitetura pronta para estorno automático PIX / Cartão ao cancelar (`src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - Criado `src/lib/payments.ts` com `PaymentMetadata`, `PaymentGatewayAdapter`, `registerPaymentGatewayAdapter()`, `prepareCancellationPaymentState()`, `requestAutomaticRefund()` e `createMercadoPagoProxyAdapter()` (pronto para conectar Mercado Pago/Mercado Livre ou outro gateway).
+  - Atualizado `Pedido` e `cancelOrderDelivery()` em `src/lib/store.ts` para registrar automaticamente o tipo de devolução (`PIX_DEVOLUCAO_BANCO` para PIX, `ESTORNO_CARTAO` para Cartão) e disparar `requestAutomaticRefund()`.
+  - Exibido o status do estorno automático em **Meus Pedidos** (`src/routes/index.tsx`) quando o pedido cancelado for `PIX` ou `CARTAO_CREDITO`.
 - **Limpeza de tipagem TypeScript (`src/components/ui/form.tsx`, `src/start.ts`)**:
   - Removido `src/components/ui/form.tsx` (não utilizado no projeto e dependia de `react-hook-form`).
   - Tipados os parâmetros `next` e `ctx` em `src/start.ts`, zerando os erros do `npx tsc --noEmit`.

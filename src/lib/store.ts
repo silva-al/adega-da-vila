@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  createInitialPaymentMetadata,
+  prepareCancellationPaymentState,
+  requestAutomaticRefund,
+  type PaymentMetadata,
+  type RefundRequestOptions,
+} from "@/lib/payments";
 
 export type OrderStatus =
   | "PENDENTE"
@@ -73,6 +80,7 @@ export interface Pedido {
   frete: number;
   total: number;
   metodoPgto: PaymentMethod;
+  pagamento?: PaymentMetadata;
   itens: OrderItem[];
   distanciaMetros: number;
   notificadoGeofence: boolean;
@@ -2428,6 +2436,7 @@ export function createNewOrder(params: {
     frete: params.frete,
     total: params.subtotal + params.frete,
     metodoPgto: params.metodoPgto,
+    pagamento: createInitialPaymentMetadata(params.metodoPgto),
     itens: params.itens,
     distanciaMetros: Math.round(params.distanciaKm * 1000),
     notificadoGeofence: false,
@@ -2673,15 +2682,46 @@ export function acceptOrderForDelivery(orderId: string) {
   syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA", entregador: freshDriver }, updatedOrder);
 }
 
-export function cancelOrderDelivery(orderId: string) {
+export function cancelOrderDelivery(orderId: string, options?: RefundRequestOptions) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
+  const pagamento = existing ? prepareCancellationPaymentState(existing, options) : undefined;
   markPendingMutation(orderId, { status: "CANCELADO" });
-  const updatedOrder = existing ? { ...existing, status: "CANCELADO" as const } : undefined;
+  const updatedOrder = existing
+    ? { ...existing, status: "CANCELADO" as const, ...(pagamento ? { pagamento } : {}) }
+    : undefined;
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) => (o.id === orderId ? { ...o, status: "CANCELADO" } : o)),
+    orders: prev.orders.map((o) =>
+      o.id === orderId
+        ? { ...o, status: "CANCELADO", ...(pagamento ? { pagamento } : {}) }
+        : o,
+    ),
   }));
   syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" }, updatedOrder);
+
+  if (updatedOrder && updatedOrder.metodoPgto !== "WHATSAPP") {
+    void requestAutomaticRefund(updatedOrder, options).then((res) => {
+      setState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                pagamento: {
+                  ...o.pagamento,
+                  gateway: res.gateway,
+                  status: res.status,
+                  ...(res.refundId ? { refundId: res.refundId } : {}),
+                  ...(res.refundedAt ? { refundedAt: res.refundedAt } : {}),
+                  ...(res.error ? { refundError: res.error } : {}),
+                  refundMessage: res.message,
+                },
+              }
+            : o,
+        ),
+      }));
+    });
+  }
 }
 
 export function deleteOrder(orderId: string) {

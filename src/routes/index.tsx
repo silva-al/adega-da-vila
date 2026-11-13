@@ -2968,6 +2968,20 @@ function Index() {
                       <span>Total ({o.metodoPgto})</span>
                       <span className="text-primary">{brl(o.total)}</span>
                     </div>
+                    {o.status === "CANCELADO" &&
+                      (o.metodoPgto === "PIX" || o.metodoPgto === "CARTAO_CREDITO") && (
+                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
+                          {o.pagamento?.status === "ESTORNADO"
+                            ? o.metodoPgto === "PIX"
+                              ? "✅ PIX devolvido automaticamente para o seu banco."
+                              : "✅ Estorno no cartão de crédito confirmado."
+                            : o.pagamento?.status === "FALHA_ESTORNO"
+                              ? `⚠️ Falha ao solicitar estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
+                              : o.metodoPgto === "PIX"
+                                ? "💸 Estorno automático do PIX solicitado para o banco de origem."
+                                : "💳 Estorno automático no cartão de crédito solicitado."}
+                        </div>
+                      )}
                     {o.status !== "ENTREGUE" && o.status !== "CANCELADO" && (
                       <div className="pt-1">
                         {confirmCancelOrderId === o.id ? (
@@ -2985,7 +2999,10 @@ function Index() {
                             <button
                               type="button"
                               onClick={() => {
-                                cancelOrderDelivery(o.id);
+                                cancelOrderDelivery(o.id, {
+                                  reason: "Cancelado pelo cliente",
+                                  cancelledBy: "CLIENTE",
+                                });
                                 setConfirmCancelOrderId(null);
                                 if (pinnedOrderId === o.id) {
                                   setPinnedOrderId(null);

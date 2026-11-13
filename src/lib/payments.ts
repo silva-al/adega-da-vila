@@ -1,0 +1,238 @@
+import type { PaymentMethod, Pedido } from "@/lib/store";
+
+export type PaymentGateway = "MANUAL" | "MERCADO_PAGO" | "OUTRO";
+
+export type PaymentRefundStatus =
+  | "PENDENTE"
+  | "PAGO"
+  | "ESTORNO_SOLICITADO"
+  | "ESTORNADO"
+  | "FALHA_ESTORNO"
+  | "NAO_APLICAVEL";
+
+export type RefundDestinationType = "PIX_DEVOLUCAO_BANCO" | "ESTORNO_CARTAO" | "NENHUM";
+
+export interface PaymentMetadata {
+  gateway: PaymentGateway;
+  status: PaymentRefundStatus;
+  /** ID do pagamento retornado pelo Mercado Pago / provedor (ex: payment.id) */
+  externalPaymentId?: string;
+  /** ID do estorno/devolução retornado pela API ao cancelar */
+  refundId?: string;
+  refundMethod?: RefundDestinationType;
+  refundReason?: string;
+  cancelledBy?: "CLIENTE" | "MOTOBOY" | "LOJA";
+  refundRequestedAt?: string;
+  refundedAt?: string;
+  refundError?: string;
+  refundMessage?: string;
+}
+
+export interface RefundRequestOptions {
+  reason?: string;
+  cancelledBy?: "CLIENTE" | "MOTOBOY" | "LOJA";
+}
+
+export interface RefundResult {
+  ok: boolean;
+  gateway: PaymentGateway;
+  status: PaymentRefundStatus;
+  refundId?: string;
+  refundedAt?: string;
+  message: string;
+  error?: string;
+}
+
+export interface PaymentGatewayAdapter {
+  gateway: PaymentGateway;
+  /**
+   * Executa o estorno na API do provedor (ex: Mercado Pago /v1/payments/{id}/refunds).
+   * Para PIX, a devolução volta automaticamente para a conta bancária de origem do cliente.
+   * Para Cartão de Crédito, o estorno é lançado na fatura pela operadora.
+   */
+  refundPayment: (order: Pedido, options?: RefundRequestOptions) => Promise<RefundResult>;
+}
+
+let activeGatewayAdapter: PaymentGatewayAdapter | null = null;
+
+/**
+ * Registra o adaptador de pagamento ativo (ex.: Mercado Pago / Mercado Livre ou outro gateway).
+ * Basta chamar uma vez na inicialização do app quando a API estiver configurada.
+ */
+export function registerPaymentGatewayAdapter(adapter: PaymentGatewayAdapter | null) {
+  activeGatewayAdapter = adapter;
+}
+
+export function getRegisteredPaymentGatewayAdapter(): PaymentGatewayAdapter | null {
+  return activeGatewayAdapter;
+}
+
+export function getRefundDestinationForMethod(metodoPgto: PaymentMethod): RefundDestinationType {
+  if (metodoPgto === "PIX") return "PIX_DEVOLUCAO_BANCO";
+  if (metodoPgto === "CARTAO_CREDITO") return "ESTORNO_CARTAO";
+  return "NENHUM";
+}
+
+export function createInitialPaymentMetadata(
+  metodoPgto: PaymentMethod,
+  gateway: PaymentGateway = "MANUAL",
+  externalPaymentId?: string,
+): PaymentMetadata {
+  return {
+    gateway,
+    status: metodoPgto === "WHATSAPP" ? "NAO_APLICAVEL" : "PENDENTE",
+    ...(externalPaymentId ? { externalPaymentId } : {}),
+  };
+}
+
+/**
+ * Prepara imediatamente o estado de pagamento/estorno ao cancelar um pedido,
+ * diferenciando PIX (devolução automática ao banco), Cartão (estorno na fatura) e WhatsApp.
+ */
+export function prepareCancellationPaymentState(
+  order: Pedido,
+  options?: RefundRequestOptions,
+): PaymentMetadata {
+  const now = new Date().toISOString();
+  const prev = order.pagamento;
+  const refundMethod = getRefundDestinationForMethod(order.metodoPgto);
+
+  if (order.metodoPgto === "WHATSAPP") {
+    return {
+      gateway: prev?.gateway ?? "MANUAL",
+      status: "NAO_APLICAVEL",
+      refundMethod: "NENHUM",
+      ...(options?.reason ? { refundReason: options.reason } : {}),
+      cancelledBy: options?.cancelledBy ?? "CLIENTE",
+      refundRequestedAt: now,
+      refundMessage: "Pedido no WhatsApp cancelado (sem cobrança online).",
+    };
+  }
+
+  const defaultMessage =
+    order.metodoPgto === "PIX"
+      ? "PIX: devolução automática para o banco do cliente solicitada."
+      : "Cartão: estorno automático na fatura solicitado.";
+
+  return {
+    ...prev,
+    gateway: prev?.gateway ?? activeGatewayAdapter?.gateway ?? "MANUAL",
+    status: "ESTORNO_SOLICITADO",
+    refundMethod,
+    ...(options?.reason ? { refundReason: options.reason } : {}),
+    cancelledBy: options?.cancelledBy ?? "CLIENTE",
+    refundRequestedAt: now,
+    refundMessage: defaultMessage,
+  };
+}
+
+/**
+ * Dispara o estorno automático no gateway configurado (Mercado Pago / outro provedor)
+ * quando um pedido pago via PIX ou Cartão é cancelado.
+ */
+export async function requestAutomaticRefund(
+  order: Pedido,
+  options?: RefundRequestOptions,
+): Promise<RefundResult> {
+  if (order.metodoPgto === "WHATSAPP") {
+    return {
+      ok: true,
+      gateway: order.pagamento?.gateway ?? "MANUAL",
+      status: "NAO_APLICAVEL",
+      message: "Pedido sem pagamento online.",
+    };
+  }
+
+  const adapter = activeGatewayAdapter;
+  if (!adapter || !order.pagamento?.externalPaymentId) {
+    return {
+      ok: true,
+      gateway: order.pagamento?.gateway ?? "MANUAL",
+      status: "ESTORNO_SOLICITADO",
+      message:
+        order.metodoPgto === "PIX"
+          ? "Estorno do PIX preparado para envio automático ao banco assim que a API de pagamento for conectada."
+          : "Estorno do cartão preparado para envio automático à operadora assim que a API de pagamento for conectada.",
+    };
+  }
+
+  try {
+    return await adapter.refundPayment(order, options);
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : "Erro ao solicitar estorno na API";
+    return {
+      ok: false,
+      gateway: adapter.gateway,
+      status: "FALHA_ESTORNO",
+      message: "Falha ao processar estorno automático.",
+      error: errorMessage,
+    };
+  }
+}
+
+/**
+ * Exemplo pronto para Mercado Pago (Mercado Livre):
+ * No seu endpoint backend (com MP_ACCESS_TOKEN no servidor), faça POST para:
+ * https://api.mercadopago.com/v1/payments/{externalPaymentId}/refunds
+ * e registre este adaptador com `registerPaymentGatewayAdapter(createMercadoPagoProxyAdapter())`.
+ */
+export function createMercadoPagoProxyAdapter(
+  refundEndpoint = "/api/payments/mercadopago/refund",
+): PaymentGatewayAdapter {
+  return {
+    gateway: "MERCADO_PAGO",
+    async refundPayment(order, options) {
+      const paymentId = order.pagamento?.externalPaymentId;
+      if (!paymentId) {
+        return {
+          ok: false,
+          gateway: "MERCADO_PAGO",
+          status: "FALHA_ESTORNO",
+          message: "Pedido sem ID de pagamento externo do Mercado Pago.",
+          error: "MISSING_EXTERNAL_PAYMENT_ID",
+        };
+      }
+
+      const res = await fetch(refundEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order.id,
+          orderCode: order.codigo,
+          paymentId,
+          metodoPgto: order.metodoPgto,
+          amount: order.total,
+          reason: options?.reason ?? "Cancelado pelo cliente",
+        }),
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        return {
+          ok: false,
+          gateway: "MERCADO_PAGO",
+          status: "FALHA_ESTORNO",
+          message: "API de estorno retornou erro.",
+          error: text || `HTTP ${res.status}`,
+        };
+      }
+
+      const data = (await res.json().catch(() => ({}))) as {
+        refundId?: string;
+        status?: string;
+      };
+      const refundedAt = new Date().toISOString();
+      return {
+        ok: true,
+        gateway: "MERCADO_PAGO",
+        status: "ESTORNADO",
+        ...(data.refundId ? { refundId: data.refundId } : {}),
+        refundedAt,
+        message:
+          order.metodoPgto === "PIX"
+            ? "PIX devolvido automaticamente para a conta bancária do cliente."
+            : "Estorno no cartão confirmado pelo Mercado Pago.",
+      };
+    },
+  };
+}
