@@ -1,9 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 18:04 (-03:00)  
+**Última atualização:** 2026-11-13 18:07 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Substituição do favicon da Lovable pela logo da Adega da Vila (`public/favicon.ico`, `src/routes/__root.tsx`)**:
+  - Gerado `public/favicon.ico` a partir de `public/logo.png` e atualizados os links de ícone em `src/routes/__root.tsx` (`icon`, `shortcut icon`, `apple-touch-icon` e `og:image`) com cache-busting `?v=2`, além de remover a meta tag `@Lovable`.
 - **Saída automática da Adega sem banner/botões manuais no `/motoboy` (`src/routes/motoboy.tsx`)**:
   - Removido o banner de espera (`standby_far`: *"Saída fixada na Adega da Vila..."*) e os botões manuais **Fixar saída na Adega**, **Usar meu GPS agora** e **Voltar saída p/ Adega** (junto com `manualGpsEnabled` e `driverDistanceFromAdegaKm`), mantendo a saída da Adega da Vila e a ativação do GPS ao vivo totalmente automáticas.
 - **Saída automática da Adega sem banner/botões manuais no `/motoboy` (`src/routes/motoboy.tsx`)**:
