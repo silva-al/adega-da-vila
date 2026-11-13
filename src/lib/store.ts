@@ -1844,6 +1844,20 @@ export function cancelOrderDelivery(orderId: string) {
   }));
 }
 
+export function deleteOrder(orderId: string) {
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.filter((o) => o.id !== orderId),
+  }));
+}
+
+export function clearCancelledOrders() {
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
+  }));
+}
+
 export function resetGeofenceCacheForOrder(orderId: string) {
   const cacheKey = `geofence_notified:${orderId}`;
   setState((prev) => {

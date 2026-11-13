@@ -9,6 +9,7 @@ import {
   PackageCheck,
   RotateCcw,
   Store,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -16,6 +17,8 @@ import {
   acceptOrderForDelivery,
   brl,
   cancelOrderDelivery,
+  clearCancelledOrders,
+  deleteOrder,
   resetGeofenceCacheForOrder,
   updateOrderDistance,
   useStore,
@@ -62,6 +65,7 @@ function MotoboyPage() {
   }, [orders]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
+  const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -171,6 +175,25 @@ function MotoboyPage() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+        {tab === "entregues" && cancelledCount > 0 && (
+          <div className="flex items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs">
+            <span className="font-bold text-destructive">
+              {cancelledCount} {cancelledCount === 1 ? "pedido cancelado" : "pedidos cancelados"}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearCancelledOrders();
+                notify("Pedidos cancelados excluídos da tela.");
+              }}
+              className="inline-flex items-center gap-1 rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground transition hover:brightness-110"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Limpar cancelados</span>
+            </button>
+          </div>
+        )}
+
         {activeList.length === 0 ? (
           <div className="rounded-3xl border bg-card p-8 text-center">
             <Bike className="mx-auto mb-2 h-8 w-8 text-muted-foreground/60" />
@@ -429,16 +452,30 @@ function MotoboyPage() {
                           </>
                         )}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetGeofenceCacheForOrder(order.id);
-                          setTab("em_rota");
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                      >
-                        <RotateCcw className="h-3 w-3" /> Reabrir rota
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetGeofenceCacheForOrder(order.id);
+                            setTab("em_rota");
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Reabrir rota
+                        </button>
+                        {isCancelled && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteOrder(order.id);
+                              notify(`Pedido ${order.codigo} excluído.`);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-2 py-1 text-[11px] font-bold text-destructive transition hover:bg-destructive/25"
+                          >
+                            <Trash2 className="h-3 w-3" /> Excluir
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

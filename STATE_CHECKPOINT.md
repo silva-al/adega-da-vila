@@ -1,18 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 02:02 (-03:00)  
+**Última atualização:** 2026-11-13 02:06 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Botão "Cancelar Entrega" no App do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx`, `src/lib/store.ts` e `src/routes/index.tsx`:
-  - Adicionado status `CANCELADO` e função `cancelOrderDelivery(orderId)` em `src/lib/store.ts`.
-  - Adicionado botão **Cancelar Entrega** nos cards das abas **Novos** e **Em Rota** em `/motoboy`, com confirmação rápida em 2 toques (`Confirmar cancelamento?` → `Sim, cancelar` / `Não`).
-  - Atualizado status no modal **Meus Pedidos** do cliente para exibir `"Entrega cancelada"` quando cancelado.
+- **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`:
+  - Adicionadas as funções `deleteOrder(orderId)` e `clearCancelledOrders()` em `src/lib/store.ts`.
+  - Na aba **Entregues** de `/motoboy`, cada pedido cancelado ganhou botão individual **Excluir** (`Trash2`) e, quando há pedidos cancelados, aparece uma barra no topo com o botão **Limpar cancelados** para remover todos de uma vez da tela.
+- **Botão "Cancelar Entrega"** com confirmação rápida em `/motoboy`.
 
 ## Arquivos alterados nesta etapa
 - `src/routes/motoboy.tsx`
 - `src/lib/store.ts`
-- `src/routes/index.tsx`
 - `STATE_CHECKPOINT.md`
 
 ## Próximos passos / pendências
