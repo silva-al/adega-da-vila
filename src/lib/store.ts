@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type OrderStatus =
-  | "PENDENTE"
-  | "PREPARANDO"
-  | "EM_ROTA"
-  | "PROXIMO_500M"
-  | "ENTREGUE";
+export type OrderStatus = "PENDENTE" | "PREPARANDO" | "EM_ROTA" | "PROXIMO_500M" | "ENTREGUE";
 
 export type PaymentMethod = "PIX" | "CARTAO_CREDITO" | "WHATSAPP";
 
@@ -345,8 +340,7 @@ const INITIAL_ORDERS: Pedido[] = [
   },
 ];
 
-export const brl = (n: number) =>
-  n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
  * LGPD Anonymization helpers for Driver Device
@@ -629,4 +623,3 @@ export function useStore() {
 
   return state;
 }
-

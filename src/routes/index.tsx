@@ -38,8 +38,7 @@ export const Route = createFileRoute("/")({
       { title: "Adega da Vila • Delivery de Bebidas Geladas (+18)" },
       {
         name: "description",
-        content:
-          "Cervejas, destilados, vinhos, refris e gelo trincando na sua porta em minutos.",
+        content: "Cervejas, destilados, vinhos, refris e gelo trincando na sua porta em minutos.",
       },
       {
         property: "og:title",
@@ -92,9 +91,7 @@ function ProductCard({
             className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
           />
         ) : (
-          <div className="grid h-full w-full place-items-center text-6xl">
-            {p.emoji}
-          </div>
+          <div className="grid h-full w-full place-items-center text-6xl">{p.emoji}</div>
         )}
 
         {/* Top Badges */}
@@ -121,9 +118,7 @@ function ProductCard({
         <h3 className="mt-0.5 line-clamp-2 text-sm font-bold leading-snug sm:text-[15px]">
           {p.name}
         </h3>
-        <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">
-          {p.desc}
-        </p>
+        <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
 
         <div className="mt-auto pt-3">
           <div className="mb-2 flex items-baseline gap-1.5">
@@ -178,12 +173,8 @@ function Index() {
   const [search, setSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [selectedZoneId, setSelectedZoneId] = useState(
-    DEFAULT_DELIVERY_ZONE.id,
-  );
-  const [customAddress, setCustomAddress] = useState(
-    DEFAULT_DELIVERY_ZONE.label,
-  );
+  const [selectedZoneId, setSelectedZoneId] = useState(DEFAULT_DELIVERY_ZONE.id);
+  const [customAddress, setCustomAddress] = useState(DEFAULT_DELIVERY_ZONE.label);
 
   const [cart, setCart] = useState<Record<number, number>>({ 1: 2, 11: 1 });
   const [cartOpen, setCartOpen] = useState(false);
@@ -198,9 +189,7 @@ function Index() {
   const [cardHolder, setCardHolder] = useState("CARLOS E MENDES");
   const [cardExpiry, setCardExpiry] = useState("09/29");
   const [cardCvv, setCardCvv] = useState("842");
-  const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(
-    null,
-  );
+  const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -230,14 +219,9 @@ function Index() {
     }
   };
 
-  const selectedZone =
-    DELIVERY_ZONES.find((z) => z.id === selectedZoneId) ??
-    DEFAULT_DELIVERY_ZONE;
+  const selectedZone = DELIVERY_ZONES.find((z) => z.id === selectedZoneId) ?? DEFAULT_DELIVERY_ZONE;
 
-  const featuredProducts = useMemo(
-    () => PRODUCTS.filter((p) => p.featured),
-    [],
-  );
+  const featuredProducts = useMemo(() => PRODUCTS.filter((p) => p.featured), []);
 
   const list = useMemo(() => {
     return PRODUCTS.filter((p) => {
@@ -301,9 +285,7 @@ function Index() {
     });
 
     if (paymentMethod === "WHATSAPP") {
-      const lines = items
-        .map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`)
-        .join("\n");
+      const lines = items.map((i) => `${i.qty}x ${i.name} — ${brl(i.qty * i.price)}`).join("\n");
       const msg = `🍺 *Pedido ${newOrder.codigo} — Adega da Vila*\nCliente: ${customerName}\n\n${lines}\n\nFrete (${selectedZone.distanciaKm}km): ${brl(fee)}\n*Total: ${brl(total)}*\n📍 Entrega: ${customAddress || selectedZone.label}`;
       window.open(
         `https://wa.me/${customerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`,
@@ -323,9 +305,7 @@ function Index() {
 
   return (
     <div className="min-h-screen pb-28 md:pb-16">
-      {ageLoaded && !isAdultConfirmed && (
-        <AgeVerificationModal onConfirm={handleConfirmAge} />
-      )}
+      {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
 
       {/* App-style Sticky Header */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
@@ -353,19 +333,14 @@ function Index() {
                   value={selectedZoneId}
                   onChange={(e) => {
                     const zone =
-                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ??
-                      DEFAULT_DELIVERY_ZONE;
+                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ?? DEFAULT_DELIVERY_ZONE;
                     setSelectedZoneId(zone.id);
                     setCustomAddress(zone.label);
                   }}
                   className="w-full truncate bg-transparent text-xs font-semibold text-foreground outline-none"
                 >
                   {DELIVERY_ZONES.map((z) => (
-                    <option
-                      key={z.id}
-                      value={z.id}
-                      className="bg-card text-foreground"
-                    >
+                    <option key={z.id} value={z.id} className="bg-card text-foreground">
                       {z.label} ({brl(z.frete)})
                     </option>
                   ))}
@@ -404,19 +379,14 @@ function Index() {
                   value={selectedZoneId}
                   onChange={(e) => {
                     const zone =
-                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ??
-                      DEFAULT_DELIVERY_ZONE;
+                      DELIVERY_ZONES.find((z) => z.id === e.target.value) ?? DEFAULT_DELIVERY_ZONE;
                     setSelectedZoneId(zone.id);
                     setCustomAddress(zone.label);
                   }}
                   className="w-full truncate bg-transparent font-semibold text-foreground outline-none"
                 >
                   {DELIVERY_ZONES.map((z) => (
-                    <option
-                      key={z.id}
-                      value={z.id}
-                      className="bg-card text-foreground"
-                    >
+                    <option key={z.id} value={z.id} className="bg-card text-foreground">
                       {z.label} ({brl(z.frete)})
                     </option>
                   ))}
@@ -493,7 +463,8 @@ function Index() {
                   Sua bebida gelada em minutos.
                 </h1>
                 <p className="mt-1.5 text-xs text-muted-foreground sm:text-sm">
-                  Cervejas, destilados, vinhos e conveniência no precinho de adega com Pix instantâneo.
+                  Cervejas, destilados, vinhos e conveniência no precinho de adega com Pix
+                  instantâneo.
                 </p>
               </div>
 
@@ -539,9 +510,7 @@ function Index() {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 text-xs font-bold text-primary">
-                Detalhes →
-              </span>
+              <span className="shrink-0 text-xs font-bold text-primary">Detalhes →</span>
             </button>
           </section>
         )}
@@ -573,12 +542,8 @@ function Index() {
         {cat === "Todas" && !search.trim() && (
           <section className="mb-8">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-extrabold sm:text-xl">
-                Geladas em Destaque
-              </h2>
-              <span className="text-xs font-semibold text-primary">
-                Mais pedidos
-              </span>
+              <h2 className="text-lg font-extrabold sm:text-xl">Geladas em Destaque</h2>
+              <span className="text-xs font-semibold text-primary">Mais pedidos</span>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
               {featuredProducts.map((p) => (
@@ -622,12 +587,7 @@ function Index() {
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {list.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  qty={cart[p.id] ?? 0}
-                  onChange={change}
-                />
+                <ProductCard key={p.id} product={p} qty={cart[p.id] ?? 0} onChange={change} />
               ))}
             </div>
           )}
@@ -726,14 +686,9 @@ function Index() {
             ) : (
               <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
                 {orders.map((o) => (
-                  <div
-                    key={o.id}
-                    className="rounded-2xl border bg-background p-3.5 space-y-2"
-                  >
+                  <div key={o.id} className="rounded-2xl border bg-background p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-extrabold text-primary">
-                        Pedido {o.codigo}
-                      </span>
+                      <span className="text-sm font-extrabold text-primary">Pedido {o.codigo}</span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2.5 py-0.5 text-[11px] font-bold text-accent">
                         <CheckCircle2 className="h-3 w-3" />
                         {o.status === "EM_ROTA"
@@ -745,9 +700,7 @@ function Index() {
                               : "Em preparo"}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      📍 {o.cliente.endereco}
-                    </p>
+                    <p className="text-xs text-muted-foreground">📍 {o.cliente.endereco}</p>
                     <div className="border-t pt-2 text-xs space-y-1">
                       {o.itens.map((it) => (
                         <div
@@ -787,9 +740,7 @@ function Index() {
 
             <div className="mb-4 flex items-center justify-between border-b pb-3.5">
               <div>
-                <h2 className="text-xl font-extrabold sm:text-2xl">
-                  Sua Sacola
-                </h2>
+                <h2 className="text-xl font-extrabold sm:text-2xl">Sua Sacola</h2>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
                   Entrega expressa • {selectedZone.tempoMin}
                 </p>
@@ -823,9 +774,7 @@ function Index() {
                         className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted"
                       />
                       <div className="min-w-0 flex-1 text-sm">
-                        <p className="truncate font-semibold leading-tight">
-                          {i.name}
-                        </p>
+                        <p className="truncate font-semibold leading-tight">{i.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {brl(i.price)} • Subtotal {brl(i.price * i.qty)}
                         </p>
@@ -836,9 +785,7 @@ function Index() {
                       >
                         −
                       </button>
-                      <span className="w-4 text-center text-sm font-bold">
-                        {i.qty}
-                      </span>
+                      <span className="w-4 text-center text-sm font-bold">{i.qty}</span>
                       <button
                         onClick={() => change(i.id, 1)}
                         className="h-7 w-7 rounded-full bg-primary font-bold text-primary-foreground"
