@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-13 19:01 (-03:00)  
+**Última atualização:** 2026-11-14 18:23 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Configuração da chave Pix oficial (`68184839000160`) e gerador EMV BR Code (`src/lib/payments.ts`, `src/routes/index.tsx`)**:
+  - Definida `PIX_KEY = "68184839000160"` e criada a função `generatePixPayload()` em `src/lib/payments.ts` seguindo o padrão EMV BR Code do Banco Central (`br.gov.bcb.pix`, tamanho dinâmico dos campos e cálculo real de checksum `CRC16-CCITT`).
+  - Atualizada a tela de checkout em `src/routes/index.tsx` para usar `generatePixPayload(total)` e exibir `Chave Pix (CNPJ): 68184839000160` ao cliente.
 - **Terceiro link `/admin` para editar foto, título e preço dos produtos (`src/routes/admin.tsx`, `src/lib/store.ts`, `src/routes/index.tsx`, `supabase/schema.sql`)**:
   - Criada a rota `/admin` (`src/routes/admin.tsx`) no mesmo estilo visual da loja, com busca, filtros por categoria e filtro "Somente editados".
   - Ao clicar em qualquer produto no `/admin`, abre o editor para alterar **foto** (upload de arquivo com compressão automática ou URL), **título**, **preço** e **volume**, além de opção para restaurar ao padrão original.

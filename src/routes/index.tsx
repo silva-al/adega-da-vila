@@ -55,6 +55,7 @@ import {
   haversineMeters,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
+import { PIX_KEY, generatePixPayload } from "@/lib/payments";
 
 function playProximityAlertSound() {
   if (typeof window === "undefined") return;
@@ -1093,10 +1094,7 @@ function Index() {
     return scored.slice(0, 10).map((s) => s.p);
   }, [items, orders, catalogProducts]);
 
-  const pixPayload = useMemo(() => {
-    const val = total.toFixed(2);
-    return `00020126580014BR.GOV.BCB.PIX0136adega-da-vila-pix@pagamentos.com.br520400005303986540${val.length}${val}5802BR5913ADEGA DA VILA6009SAO PAULO62070503***6304ABCD`;
-  }, [total]);
+  const pixPayload = useMemo(() => generatePixPayload(total), [total]);
 
   const change = (id: number, d: number) =>
     setCart((c) => {
@@ -3406,6 +3404,9 @@ function Index() {
                           </span>
                           <p className="text-muted-foreground">
                             Copie o código Pix abaixo para finalizar seu pedido.
+                          </p>
+                          <p className="text-[11px] font-medium text-foreground">
+                            Chave Pix (CNPJ): <span className="font-mono">{PIX_KEY}</span>
                           </p>
                         </div>
                       </div>
