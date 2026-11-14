@@ -1,0 +1,277 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { AlertCircle, Loader2, Lock } from "lucide-react";
+
+import { MP_PUBLIC_KEY } from "@/lib/payments";
+
+declare global {
+  interface Window {
+    MercadoPago?: new (
+      publicKey: string,
+      options?: { locale?: string },
+    ) => {
+      bricks: () => {
+        create: (
+          brickType: "cardPayment",
+          containerId: string,
+          settings: Record<string, unknown>,
+        ) => Promise<{ unmount: () => void }>;
+      };
+    };
+  }
+}
+
+let mpSdkPromise: Promise<void> | null = null;
+
+function loadMercadoPagoSdk(): Promise<void> {
+  if (typeof window === "undefined") return Promise.reject(new Error("SSR"));
+  if (window.MercadoPago) return Promise.resolve();
+  if (mpSdkPromise) return mpSdkPromise;
+
+  mpSdkPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://sdk.mercadopago.com/js/v2"]',
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Falha ao carregar SDK Mercado Pago")), {
+        once: true,
+      });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://sdk.mercadopago.com/js/v2";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Falha ao carregar SDK Mercado Pago"));
+    document.head.appendChild(script);
+  });
+
+  return mpSdkPromise;
+}
+
+export interface MercadoPagoCardSuccess {
+  orderId: string;
+  mpOrderId: string;
+  mpPaymentId?: string;
+  approved: boolean;
+  status: string;
+}
+
+interface MercadoPagoCardFormProps {
+  amount: number;
+  disabled?: boolean;
+  disabledReason?: string;
+  description: string;
+  payerEmail?: string;
+  onBeforeSubmit?: () => boolean;
+  onPaymentSuccess: (result: MercadoPagoCardSuccess) => void;
+}
+
+export function MercadoPagoCardForm({
+  amount,
+  disabled = false,
+  disabledReason,
+  description,
+  payerEmail,
+  onBeforeSubmit,
+  onPaymentSuccess,
+}: MercadoPagoCardFormProps) {
+  const reactId = useId().replace(/:/g, "");
+  const containerId = `mp-card-brick-${reactId}`;
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const callbacksRef = useRef({ onBeforeSubmit, onPaymentSuccess, description, payerEmail });
+  callbacksRef.current = { onBeforeSubmit, onPaymentSuccess, description, payerEmail };
+
+  useEffect(() => {
+    if (!MP_PUBLIC_KEY || amount <= 0) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let brickController: { unmount: () => void } | null = null;
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    void loadMercadoPagoSdk()
+      .then(async () => {
+        if (cancelled || !window.MercadoPago) return;
+        const mp = new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
+        const bricksBuilder = mp.bricks();
+
+        brickController = await bricksBuilder.create("cardPayment", containerId, {
+          initialization: {
+            amount: Number(amount.toFixed(2)),
+            ...(callbacksRef.current.payerEmail
+              ? { payer: { email: callbacksRef.current.payerEmail } }
+              : {}),
+          },
+          customization: {
+            visual: {
+              style: {
+                theme: "dark",
+              },
+            },
+            paymentMethods: {
+              maxInstallments: 6,
+            },
+          },
+          callbacks: {
+            onReady: () => {
+              if (!cancelled) setLoading(false);
+            },
+            onError: (err: unknown) => {
+              if (!cancelled) {
+                setLoading(false);
+                const msg =
+                  err && typeof err === "object" && "message" in err
+                    ? String((err as { message?: unknown }).message)
+                    : "Erro no formulário de cartão.";
+                setErrorMsg(msg);
+              }
+            },
+            onSubmit: async (cardFormData: {
+              token?: string;
+              payment_method_id?: string;
+              payment_type_id?: string;
+              installments?: number;
+              issuer_id?: string;
+              payer?: {
+                email?: string;
+                identification?: { type?: string; number?: string };
+              };
+            }) => {
+              if (callbacksRef.current.onBeforeSubmit && !callbacksRef.current.onBeforeSubmit()) {
+                return;
+              }
+
+              setSubmitting(true);
+              setErrorMsg(null);
+              const orderId = `ped-${Date.now()}`;
+
+              try {
+                const res = await fetch("/api/mercadopago/create-order", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    orderId,
+                    amount: Number(amount.toFixed(2)),
+                    description: callbacksRef.current.description,
+                    token: cardFormData.token,
+                    paymentMethodId: cardFormData.payment_method_id,
+                    paymentTypeId: cardFormData.payment_type_id ?? "credit_card",
+                    installments: cardFormData.installments ?? 1,
+                    issuerId: cardFormData.issuer_id,
+                    payerEmail:
+                      cardFormData.payer?.email ||
+                      callbacksRef.current.payerEmail ||
+                      "cliente@adegadavila.com.br",
+                    identificationType: cardFormData.payer?.identification?.type ?? "CPF",
+                    identificationNumber: cardFormData.payer?.identification?.number ?? "",
+                  }),
+                });
+
+                const data = (await res.json().catch(() => ({}))) as {
+                  ok?: boolean;
+                  approved?: boolean;
+                  mpOrderId?: string;
+                  mpPaymentId?: string;
+                  status?: string;
+                  error?: string;
+                };
+
+                if (!res.ok || !data.ok) {
+                  setErrorMsg(
+                    data.error ||
+                      "Não foi possível aprovar o cartão. Verifique os dados ou tente outro cartão.",
+                  );
+                  return;
+                }
+
+                callbacksRef.current.onPaymentSuccess({
+                  orderId,
+                  mpOrderId: data.mpOrderId || orderId,
+                  ...(data.mpPaymentId ? { mpPaymentId: data.mpPaymentId } : {}),
+                  approved: Boolean(data.approved),
+                  status: data.status || "processed",
+                });
+              } catch {
+                setErrorMsg("Erro de conexão ao processar pagamento. Tente novamente.");
+              } finally {
+                setSubmitting(false);
+              }
+            },
+          },
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoading(false);
+          setErrorMsg(err instanceof Error ? err.message : "Falha ao iniciar pagamento.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      try {
+        brickController?.unmount();
+      } catch {
+        // ignore unmount errors
+      }
+    };
+  }, [amount, containerId]);
+
+  if (!MP_PUBLIC_KEY) {
+    return (
+      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+        Chave pública do Mercado Pago não configurada (`VITE_MP_PUBLIC_KEY`).
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5 rounded-2xl border bg-background p-3">
+      <div className="flex items-center justify-between text-xs font-bold text-foreground">
+        <span>Cartão de Crédito ou Débito (Online)</span>
+        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+          <Lock className="h-3 w-3" /> Mercado Pago
+        </span>
+      </div>
+
+      {disabled && disabledReason && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-200">
+          {disabledReason}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-semibold text-destructive">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Carregando formulário seguro de cartão...</span>
+        </div>
+      )}
+
+      <div className={disabled || submitting ? "pointer-events-none opacity-60" : ""}>
+        <div id={containerId} />
+      </div>
+
+      {submitting && (
+        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-primary">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span>Processando pagamento no Mercado Pago...</span>
+        </div>
+      )}
+    </div>
+  );
+}

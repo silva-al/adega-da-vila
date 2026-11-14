@@ -2443,6 +2443,7 @@ export function updateOrderDistance(
 }
 
 export function createNewOrder(params: {
+  id?: string;
   nome: string;
   telefone: string;
   email?: string;
@@ -2450,6 +2451,7 @@ export function createNewOrder(params: {
   lat: number;
   lng: number;
   metodoPgto: PaymentMethod;
+  pagamento?: PaymentMetadata;
   subtotal: number;
   frete: number;
   itens: OrderItem[];
@@ -2458,7 +2460,7 @@ export function createNewOrder(params: {
   accuracyMetros?: number;
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
-  const id = `ped-${Date.now()}`;
+  const id = params.id ?? `ped-${Date.now()}`;
   const cliente: Usuario = {
     id: `usr-${Date.now()}`,
     nome: params.nome.trim() || "Cliente Adega",
@@ -2485,7 +2487,7 @@ export function createNewOrder(params: {
     frete: params.frete,
     total: params.subtotal + params.frete,
     metodoPgto: params.metodoPgto,
-    pagamento: createInitialPaymentMetadata(params.metodoPgto),
+    pagamento: params.pagamento ?? createInitialPaymentMetadata(params.metodoPgto),
     itens: params.itens,
     distanciaMetros: Math.round(params.distanciaKm * 1000),
     notificadoGeofence: false,

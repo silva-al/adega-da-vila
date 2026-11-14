@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-14 18:23 (-03:00)  
+**Última atualização:** 2026-11-14 19:15 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Integração completa com Mercado Pago Orders API + Checkout Transparente + Webhook + Estorno automático (`src/server/mercadopago.ts`, `src/server.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - Criado `src/server/mercadopago.ts` e conectado em `src/server.ts` com os endpoints `/api/mercadopago/create-order` (`POST https://api.mercadopago.com/v1/orders`), `/api/mercadopago/refund` (`POST /v1/orders/{id}/refund`), `/api/mercadopago/webhook` (consulta o status real no Mercado Pago e sincroniza `pagamento` no Supabase) e `/api/mercadopago/health`.
+  - Criado `src/components/MercadoPagoCardForm.tsx` carregando o SDK v2 do Mercado Pago (`CardPayment Brick` em tema escuro, até 6x) dentro da sacola em `src/routes/index.tsx`, mantendo também a opção **Maquininha na Entrega** e **Pix**.
+  - Configurado `registerPaymentGatewayAdapter(createMercadoPagoProxyAdapter("/api/mercadopago/refund"))` automático em `src/lib/payments.ts` quando `VITE_MP_PUBLIC_KEY` estiver presente.
+  - Credenciais locais adicionadas em `.env.local` (ignorado pelo `.gitignore`) e documentadas em `.env.example`.
 - **Configuração da chave Pix oficial (`68184839000160`) e gerador EMV BR Code (`src/lib/payments.ts`, `src/routes/index.tsx`)**:
   - Definida `PIX_KEY = "68184839000160"` e criada a função `generatePixPayload()` em `src/lib/payments.ts` seguindo o padrão EMV BR Code do Banco Central (`br.gov.bcb.pix`, tamanho dinâmico dos campos e cálculo real de checksum `CRC16-CCITT`).
   - Atualizada a tela de checkout em `src/routes/index.tsx` para usar `generatePixPayload(total)` e exibir `Chave Pix (CNPJ): 68184839000160` ao cliente.

@@ -55,7 +55,11 @@ import {
   haversineMeters,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
-import { PIX_KEY, generatePixPayload } from "@/lib/payments";
+import { PIX_KEY, generatePixPayload, isMercadoPagoConfigured } from "@/lib/payments";
+import {
+  MercadoPagoCardForm,
+  type MercadoPagoCardSuccess,
+} from "@/components/MercadoPagoCardForm";
 
 function playProximityAlertSound() {
   if (typeof window === "undefined") return;
@@ -624,6 +628,9 @@ function Index() {
   const [customerName, setCustomerName] = useState("Carlos Eduardo");
   const [customerPhone, setCustomerPhone] = useState("5519995518980");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
+  const [cardMode, setCardMode] = useState<"ONLINE" | "ENTREGA">(
+    isMercadoPagoConfigured ? "ONLINE" : "ENTREGA",
+  );
   const [pixCopied, setPixCopied] = useState(false);
   const [cardNumber, setCardNumber] = useState("4532 •••• •••• 8891");
   const [cardHolder, setCardHolder] = useState("CARLOS E MENDES");
@@ -1226,16 +1233,21 @@ function Index() {
     }
   };
 
-  const handleFinalizeOrder = () => {
-    if (items.length === 0 && comboCart.length === 0) return;
+  const validateCheckoutAddress = () => {
+    if (items.length === 0 && comboCart.length === 0) return false;
 
     if (!street.trim() || !addressNumber.trim()) {
       window.alert("Informe a rua e o número da casa para o motoboy encontrar o endereço certinho.");
       if (street.trim() && !addressNumber.trim()) {
         setTimeout(() => numberInputRef.current?.focus(), 50);
       }
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleFinalizeOrder = (mpPayment?: MercadoPagoCardSuccess) => {
+    if (!validateCheckoutAddress()) return;
 
     const preciseGps =
       useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
@@ -1281,6 +1293,7 @@ function Index() {
     ];
 
     const newOrder = createNewOrder({
+      ...(mpPayment?.orderId ? { id: mpPayment.orderId } : {}),
       nome: customerName,
       telefone: customerPhone,
       endereco: customAddress.trim() || selectedZone.label,
@@ -1289,6 +1302,18 @@ function Index() {
       localizacaoPrecisa: Boolean(preciseGps),
       ...(preciseGps ? { accuracyMetros: preciseGps.accuracy } : {}),
       metodoPgto: paymentMethod,
+      ...(mpPayment
+        ? {
+            pagamento: {
+              gateway: "MERCADO_PAGO",
+              status: mpPayment.approved ? "PAGO" : "PENDENTE",
+              externalPaymentId: mpPayment.mpOrderId,
+              refundMessage: mpPayment.approved
+                ? "Pagamento aprovado online via Mercado Pago."
+                : "Pagamento em processamento no Mercado Pago.",
+            },
+          }
+        : {}),
       subtotal,
       frete: fee,
       distanciaKm: realDistanceKm,
@@ -3388,7 +3413,7 @@ function Index() {
                       }`}
                     >
                       <CreditCard className="h-4 w-4" />
-                      <span>Cartão na Entrega</span>
+                      <span>{isMercadoPagoConfigured ? "Cartão" : "Cartão na Entrega"}</span>
                     </button>
                   </div>
 
@@ -3442,19 +3467,59 @@ function Index() {
                   )}
 
                   {paymentMethod === "CARTAO_CREDITO" && (
-                    <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
-                      <div className="flex items-center justify-between text-xs font-bold text-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <CreditCard className="h-4 w-4 text-primary" />
-                          <span>Pagamento na Maquininha</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                          <Lock className="h-3 w-3" /> Seguro
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        O motoboy leva a maquininha até você na entrega. Aceitamos Débito, Crédito e Vale-Refeição compatível.
-                      </p>
+                    <div className="space-y-2.5">
+                      {isMercadoPagoConfigured && (
+                        <div className="grid grid-cols-2 gap-1.5 rounded-xl border bg-background p-1 text-[11px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setCardMode("ONLINE")}
+                            className={`rounded-lg py-1.5 transition ${
+                              cardMode === "ONLINE"
+                                ? "bg-primary text-primary-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Pagar Online Agora
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCardMode("ENTREGA")}
+                            className={`rounded-lg py-1.5 transition ${
+                              cardMode === "ENTREGA"
+                                ? "bg-primary text-primary-foreground"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Maquininha na Entrega
+                          </button>
+                        </div>
+                      )}
+
+                      {isMercadoPagoConfigured && cardMode === "ONLINE" ? (
+                        <MercadoPagoCardForm
+                          amount={total}
+                          disabled={!street.trim() || !addressNumber.trim()}
+                          disabledReason="Preencha a rua e o número acima antes de digitar o cartão."
+                          description={`Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`}
+                          onBeforeSubmit={validateCheckoutAddress}
+                          onPaymentSuccess={(result) => handleFinalizeOrder(result)}
+                        />
+                      ) : (
+                        <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                          <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                            <span className="flex items-center gap-1.5">
+                              <CreditCard className="h-4 w-4 text-primary" />
+                              <span>Pagamento na Maquininha</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                              <Lock className="h-3 w-3" /> Seguro
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            O motoboy leva a maquininha até você na entrega. Aceitamos Débito, Crédito e Vale-Refeição compatível.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3525,15 +3590,25 @@ function Index() {
                     </p>
                   )}
 
-                  <button
-                    disabled={!customAddress.trim()}
-                    onClick={handleFinalizeOrder}
-                    className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
-                  >
-                    {paymentMethod === "PIX"
-                      ? `Confirmar Pedido via Pix (${brl(total)})`
-                      : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
-                  </button>
+                  {!(
+                    paymentMethod === "CARTAO_CREDITO" &&
+                    cardMode === "ONLINE" &&
+                    isMercadoPagoConfigured
+                  ) ? (
+                    <button
+                      disabled={!customAddress.trim()}
+                      onClick={() => handleFinalizeOrder()}
+                      className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
+                    >
+                      {paymentMethod === "PIX"
+                        ? `Confirmar Pedido via Pix (${brl(total)})`
+                        : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
+                    </button>
+                  ) : (
+                    <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-center text-[11px] font-semibold text-primary">
+                      Finalize clicando em Pagar no formulário do cartão acima.
+                    </p>
+                  )}
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
                   </p>
@@ -3768,7 +3843,15 @@ function Index() {
               </div>
 
               <div className="border-t pt-2 flex justify-between font-black text-sm">
-                <span>Total ({confirmedOrder.metodoPgto === "PIX" ? "Pix" : "Cartão na Entrega"}):</span>
+                <span>
+                  Total (
+                  {confirmedOrder.metodoPgto === "PIX"
+                    ? "Pix"
+                    : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
+                      ? "Cartão Online • Mercado Pago"
+                      : "Cartão na Entrega"}
+                  ):
+                </span>
                 <span className="text-primary">{brl(confirmedOrder.total)}</span>
               </div>
             </div>

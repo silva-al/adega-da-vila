@@ -1,6 +1,8 @@
 import type { PaymentMethod, Pedido } from "@/lib/store";
 
 export const PIX_KEY = "68184839000160";
+export const MP_PUBLIC_KEY = (import.meta.env["VITE_MP_PUBLIC_KEY"] ?? "").trim();
+export const isMercadoPagoConfigured = Boolean(MP_PUBLIC_KEY);
 
 function tlv(id: string, value: string): string {
   return `${id}${String(value.length).padStart(2, "0")}${value}`;
@@ -222,7 +224,7 @@ export async function requestAutomaticRefund(
  * e registre este adaptador com `registerPaymentGatewayAdapter(createMercadoPagoProxyAdapter())`.
  */
 export function createMercadoPagoProxyAdapter(
-  refundEndpoint = "/api/payments/mercadopago/refund",
+  refundEndpoint = "/api/mercadopago/refund",
 ): PaymentGatewayAdapter {
   return {
     gateway: "MERCADO_PAGO",
@@ -280,4 +282,8 @@ export function createMercadoPagoProxyAdapter(
       };
     },
   };
+}
+
+if (isMercadoPagoConfigured) {
+  registerPaymentGatewayAdapter(createMercadoPagoProxyAdapter("/api/mercadopago/refund"));
 }
