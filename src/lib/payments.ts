@@ -71,6 +71,7 @@ export interface PaymentMetadata {
   cancelledBy?: "CLIENTE" | "MOTOBOY" | "LOJA";
   refundRequestedAt?: string;
   refundedAt?: string;
+  paidAt?: string;
   refundError?: string;
   refundMessage?: string;
 }
@@ -130,6 +131,31 @@ export function createInitialPaymentMetadata(
     status: metodoPgto === "WHATSAPP" ? "NAO_APLICAVEL" : "PENDENTE",
     ...(externalPaymentId ? { externalPaymentId } : {}),
   };
+}
+
+/**
+ * Indica se o pedido exige confirmação online via API (Mercado Pago) antes de ir para o motoboy
+ * e ainda está aguardando a aprovação do pagamento.
+ * Pix direto para a chave Nubank da loja usa gateway MANUAL e não bloqueia pela API.
+ */
+export function isAwaitingOnlinePayment(order: Pedido): boolean {
+  if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
+  if (order.status === "EM_ROTA" || order.status === "PROXIMO_500M") return false;
+
+  const requiresOnlineConfirmation = order.pagamento?.gateway === "MERCADO_PAGO";
+  if (!requiresOnlineConfirmation) return false;
+
+  return order.pagamento?.status !== "PAGO";
+}
+
+/**
+ * Um pedido só é liberado para o painel do motoboy quando:
+ * - For pagamento na entrega (Maquininha / Dinheiro, sem gateway online), OU
+ * - For Pix / Cartão Online com status confirmado como "PAGO" pela API do Mercado Pago.
+ */
+export function isOrderReleasedForMotoboy(order: Pedido): boolean {
+  if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
+  return !isAwaitingOnlinePayment(order);
 }
 
 /**

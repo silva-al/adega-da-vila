@@ -44,6 +44,7 @@ import {
   getMyOrderIds,
   rememberMyOrderId,
   updateOrderClienteCoords,
+  updateOrderPaymentStatus,
   useStore,
   type PaymentMethod,
   type Pedido,
@@ -55,7 +56,12 @@ import {
   haversineMeters,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
-import { PIX_KEY, generatePixPayload, isMercadoPagoConfigured } from "@/lib/payments";
+import {
+  PIX_KEY,
+  generatePixPayload,
+  isAwaitingOnlinePayment,
+  isMercadoPagoConfigured,
+} from "@/lib/payments";
 import {
   MercadoPagoCardForm,
   type MercadoPagoCardSuccess,
@@ -632,6 +638,17 @@ function Index() {
     isMercadoPagoConfigured ? "ONLINE" : "ENTREGA",
   );
   const [pixCopied, setPixCopied] = useState(false);
+  const [pixGenerating, setPixGenerating] = useState(false);
+  const [pixError, setPixError] = useState<string | null>(null);
+  const [pendingPixPayment, setPendingPixPayment] = useState<{
+    orderId: string;
+    orderCode: string;
+    mpPaymentId: string;
+    qrCode: string;
+    qrCodeBase64: string;
+    amount: number;
+  } | null>(null);
+  const [checkingPaymentNow, setCheckingPaymentNow] = useState(false);
   const [cardNumber, setCardNumber] = useState("4532 •••• •••• 8891");
   const [cardHolder, setCardHolder] = useState("CARLOS E MENDES");
   const [cardExpiry, setCardExpiry] = useState("09/29");
@@ -1246,8 +1263,11 @@ function Index() {
     return true;
   };
 
-  const handleFinalizeOrder = (mpPayment?: MercadoPagoCardSuccess) => {
-    if (!validateCheckoutAddress()) return;
+  const handleFinalizeOrder = (
+    mpPayment?: MercadoPagoCardSuccess,
+    pixOverride?: { orderId: string; mpPaymentId: string; paid: boolean },
+  ): Pedido | null => {
+    if (!validateCheckoutAddress()) return null;
 
     const preciseGps =
       useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
@@ -1293,7 +1313,11 @@ function Index() {
     ];
 
     const newOrder = createNewOrder({
-      ...(mpPayment?.orderId ? { id: mpPayment.orderId } : {}),
+      ...(mpPayment?.orderId
+        ? { id: mpPayment.orderId }
+        : pixOverride?.orderId
+          ? { id: pixOverride.orderId }
+          : {}),
       nome: customerName,
       telefone: customerPhone,
       endereco: customAddress.trim() || selectedZone.label,
@@ -1308,12 +1332,25 @@ function Index() {
               gateway: "MERCADO_PAGO",
               status: mpPayment.approved ? "PAGO" : "PENDENTE",
               externalPaymentId: mpPayment.mpOrderId,
+              ...(mpPayment.approved ? { paidAt: new Date().toISOString() } : {}),
               refundMessage: mpPayment.approved
                 ? "Pagamento aprovado online via Mercado Pago."
-                : "Pagamento em processamento no Mercado Pago.",
+                : "Pagamento em processamento no Mercado Pago (aguardando aprovação para liberar ao motoboy).",
             },
           }
-        : {}),
+        : pixOverride
+          ? {
+              pagamento: {
+                gateway: "MERCADO_PAGO",
+                status: pixOverride.paid ? "PAGO" : "PENDENTE",
+                externalPaymentId: pixOverride.mpPaymentId,
+                ...(pixOverride.paid ? { paidAt: new Date().toISOString() } : {}),
+                refundMessage: pixOverride.paid
+                  ? "Pagamento Pix confirmado via Mercado Pago."
+                  : "Aguardando confirmação do Pix via Mercado Pago.",
+              },
+            }
+          : {}),
       subtotal,
       frete: fee,
       distanciaKm: realDistanceKm,
@@ -1363,15 +1400,193 @@ function Index() {
       );
     }
 
+    if (pixOverride && !pixOverride.paid) {
+      return newOrder;
+    }
+
     setCart({});
     setComboCart([]);
     setCartOpen(false);
     setConfirmedOrder(newOrder);
     setOrderSuccessToast(
-      `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
+      isAwaitingOnlinePayment(newOrder)
+        ? `Pedido ${newOrder.codigo} registrado! Aguardando confirmação do pagamento pelo banco.`
+        : `Pedido ${newOrder.codigo} confirmado! Já estamos separando suas geladas.`,
     );
     setTimeout(() => setOrderSuccessToast(null), 6000);
+    return newOrder;
   };
+
+  async function handleStartPixPayment() {
+    if (pixGenerating) return;
+    if (!validateCheckoutAddress()) return;
+
+    setPixError(null);
+    setPixGenerating(true);
+    try {
+      const orderId = `ped-${Date.now()}`;
+      const res = await fetch("/api/mercadopago/create-pix", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId,
+          amount: total,
+          payerName: customerName,
+          description: `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        paid?: boolean;
+        mpPaymentId?: string;
+        qrCode?: string;
+        qrCodeBase64?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.mpPaymentId || !data.qrCode) {
+        setPixError(data.error || "Não foi possível gerar o Pix no Mercado Pago. Tente novamente.");
+        return;
+      }
+
+      const createdOrder = handleFinalizeOrder(undefined, {
+        orderId,
+        mpPaymentId: data.mpPaymentId,
+        paid: Boolean(data.paid),
+      });
+      if (!createdOrder) return;
+
+      if (data.paid) {
+        return;
+      }
+
+      setCartOpen(false);
+      setPendingPixPayment({
+        orderId: createdOrder.id,
+        orderCode: createdOrder.codigo,
+        mpPaymentId: data.mpPaymentId,
+        qrCode: data.qrCode,
+        qrCodeBase64: data.qrCodeBase64 ?? "",
+        amount: total,
+      });
+    } catch {
+      setPixError("Erro de conexão ao gerar o Pix. Verifique sua internet e tente novamente.");
+    } finally {
+      setPixGenerating(false);
+    }
+  }
+
+  async function verifyPendingPixPayment(manual = false) {
+    if (!pendingPixPayment) return;
+    if (manual) setCheckingPaymentNow(true);
+    try {
+      const res = await fetch(
+        `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
+          pendingPixPayment.mpPaymentId,
+        )}&orderId=${encodeURIComponent(pendingPixPayment.orderId)}`,
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        paid?: boolean;
+        failed?: boolean;
+        status?: string;
+      };
+      if (data.ok && data.paid) {
+        const paidOrder = updateOrderPaymentStatus(pendingPixPayment.orderId, {
+          status: "PAGO",
+          paidAt: new Date().toISOString(),
+          refundMessage: "Pagamento Pix confirmado automaticamente via Mercado Pago.",
+        });
+        setCart({});
+        setComboCart([]);
+        setPendingPixPayment(null);
+        setPixError(null);
+        if (paidOrder) setConfirmedOrder(paidOrder);
+        setOrderSuccessToast(
+          `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} liberado para a Adega.`,
+        );
+        setTimeout(() => setOrderSuccessToast(null), 6000);
+      } else if (data.ok && data.failed) {
+        setPixError("Este Pix expirou ou foi recusado. Cancele e gere um novo.");
+      } else if (manual) {
+        setPixError("Pagamento ainda não identificado pelo banco. Aguarde alguns segundos e tente novamente.");
+      }
+    } catch {
+      if (manual) {
+        setPixError("Não foi possível consultar o Mercado Pago agora. Tente novamente.");
+      }
+    } finally {
+      if (manual) setCheckingPaymentNow(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingPixPayment) return;
+
+    const syncedOrder = orders.find((o) => o.id === pendingPixPayment.orderId);
+    if (syncedOrder?.pagamento?.status === "PAGO") {
+      setCart({});
+      setComboCart([]);
+      setPendingPixPayment(null);
+      setPixError(null);
+      setConfirmedOrder(syncedOrder);
+      setOrderSuccessToast(
+        `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} liberado para a Adega.`,
+      );
+      setTimeout(() => setOrderSuccessToast(null), 6000);
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      void verifyPendingPixPayment(false);
+    }, 3500);
+
+    return () => window.clearInterval(timer);
+  }, [pendingPixPayment, orders]);
+
+  useEffect(() => {
+    if (
+      !confirmedOrder ||
+      !isAwaitingOnlinePayment(confirmedOrder) ||
+      !confirmedOrder.pagamento?.externalPaymentId
+    ) {
+      return;
+    }
+
+    const synced = orders.find((o) => o.id === confirmedOrder.id);
+    if (synced && synced.pagamento?.status === "PAGO") {
+      setConfirmedOrder(synced);
+      setOrderSuccessToast(
+        `Pagamento confirmado! Pedido ${synced.codigo} liberado para o motoboy.`,
+      );
+      setTimeout(() => setOrderSuccessToast(null), 6000);
+      return;
+    }
+
+    const paymentId = confirmedOrder.pagamento.externalPaymentId;
+    const orderId = confirmedOrder.id;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
+            paymentId,
+          )}&orderId=${encodeURIComponent(orderId)}`,
+        );
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; paid?: boolean };
+        if (data.ok && data.paid) {
+          const updated = updateOrderPaymentStatus(orderId, {
+            status: "PAGO",
+            paidAt: new Date().toISOString(),
+            refundMessage: "Pagamento aprovado automaticamente via Mercado Pago.",
+          });
+          if (updated) setConfirmedOrder(updated);
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, 4000);
+
+    return () => window.clearInterval(timer);
+  }, [confirmedOrder, orders]);
 
   const latestOrder = orders[0];
   const activeOrders = useMemo(
@@ -2992,6 +3207,11 @@ function Index() {
                       <span>Total ({o.metodoPgto})</span>
                       <span className="text-primary">{brl(o.total)}</span>
                     </div>
+                    {isAwaitingOnlinePayment(o) && (
+                      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
+                        ⏳ Aguardando confirmação do pagamento via Mercado Pago — o pedido só é liberado para o motoboy após o pagamento cair na conta.
+                      </div>
+                    )}
                     {o.status === "CANCELADO" &&
                       (o.metodoPgto === "PIX" || o.metodoPgto === "CARTAO_CREDITO") && (
                         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
@@ -3424,11 +3644,11 @@ function Index() {
                           <QrCode className="h-10 w-10" />
                         </div>
                         <div className="space-y-1">
-                          <span className="inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                            Aprovação imediata
+                          <span className="inline-block rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-300">
+                            Pix direto • Nubank
                           </span>
                           <p className="text-muted-foreground">
-                            Copie o código Pix abaixo para finalizar seu pedido.
+                            Copie o código Pix abaixo para pagar direto na conta Nubank da Adega e finalize seu pedido.
                           </p>
                           <p className="text-[11px] font-medium text-foreground">
                             Chave Pix (CNPJ): <span className="font-mono">{PIX_KEY}</span>
@@ -3463,6 +3683,11 @@ function Index() {
                           )}
                         </button>
                       </div>
+                      {pixError && (
+                        <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] font-semibold text-destructive">
+                          {pixError}
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -3596,12 +3821,16 @@ function Index() {
                     isMercadoPagoConfigured
                   ) ? (
                     <button
-                      disabled={!customAddress.trim()}
+                      disabled={!customAddress.trim() || pixGenerating}
                       onClick={() => handleFinalizeOrder()}
                       className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
                     >
                       {paymentMethod === "PIX"
-                        ? `Confirmar Pedido via Pix (${brl(total)})`
+                        ? pixGenerating
+                          ? "Gerando QR Code Pix..."
+                          : isMercadoPagoConfigured
+                            ? `Gerar Pix para Pagar (${brl(total)})`
+                            : `Confirmar Pedido via Pix (${brl(total)})`
                         : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
                     </button>
                   ) : (
@@ -3798,6 +4027,106 @@ function Index() {
         </a>
       )}
 
+      {/* Awaiting Pix Payment Modal */}
+      {pendingPixPayment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+          <div className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-primary/40 bg-card p-6 shadow-2xl">
+            <div className="text-center space-y-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
+                <Clock className="h-3.5 w-3.5 animate-pulse" />
+                AGUARDANDO PAGAMENTO PIX
+              </span>
+              <h2 className="text-xl font-black text-foreground">
+                Pague {brl(pendingPixPayment.amount)} via Pix
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Pedido <strong className="text-primary font-mono">{pendingPixPayment.orderCode}</strong> • O pedido só é liberado para o motoboy após o pagamento cair na conta.
+              </p>
+            </div>
+
+            <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border bg-background/80 p-4">
+              {pendingPixPayment.qrCodeBase64 ? (
+                <img
+                  src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
+                  alt="QR Code Pix Mercado Pago"
+                  className="h-44 w-44 rounded-xl bg-white p-2 shadow"
+                />
+              ) : (
+                <div className="grid h-32 w-32 place-items-center rounded-xl bg-white p-2 text-black">
+                  <QrCode className="h-24 w-24" />
+                </div>
+              )}
+
+              <div className="flex w-full items-center gap-2">
+                <input
+                  readOnly
+                  value={pendingPixPayment.qrCode}
+                  className="flex-1 truncate rounded-lg border bg-card px-2.5 py-2 font-mono text-[10px] text-muted-foreground"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(pendingPixPayment.qrCode);
+                    setPixCopied(true);
+                    setTimeout(() => setPixCopied(false), 2000);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground"
+                >
+                  {pixCopied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar Pix
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                Verificando pagamento automaticamente a cada 3 segundos...
+              </p>
+
+              {pixError && (
+                <p className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-[11px] font-semibold text-amber-200">
+                  {pixError}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-2">
+              <button
+                type="button"
+                disabled={checkingPaymentNow}
+                onClick={() => void verifyPendingPixPayment(true)}
+                className="w-full rounded-2xl bg-emerald-500 py-3 text-sm font-black text-black shadow-lg transition hover:brightness-110 disabled:opacity-60"
+              >
+                {checkingPaymentNow ? "Consultando Mercado Pago..." : "Já paguei — verificar agora"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  cancelOrderDelivery(pendingPixPayment.orderId, {
+                    cancelledBy: "CLIENTE",
+                    reason: "Cliente cancelou antes de concluir o Pix.",
+                  });
+                  setPendingPixPayment(null);
+                  setPixError(null);
+                  setCartOpen(true);
+                }}
+                className="w-full rounded-2xl border bg-background py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
+              >
+                Cancelar e trocar forma de pagamento
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Order Confirmed Screen / Modal */}
       {confirmedOrder && (
         <div
@@ -3805,22 +4134,51 @@ function Index() {
           onClick={() => setConfirmedOrder(null)}
         >
           <div
-            className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-emerald-500/40 bg-card p-6 shadow-2xl"
+            className={`w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border bg-card p-6 shadow-2xl ${
+              isAwaitingOnlinePayment(confirmedOrder)
+                ? "border-amber-500/40"
+                : "border-emerald-500/40"
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-2">
-              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/20 text-emerald-400">
-                <CheckCircle2 className="h-10 w-10 animate-bounce" />
+              <div
+                className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${
+                  isAwaitingOnlinePayment(confirmedOrder)
+                    ? "bg-amber-500/20 text-amber-400"
+                    : "bg-emerald-500/20 text-emerald-400"
+                }`}
+              >
+                {isAwaitingOnlinePayment(confirmedOrder) ? (
+                  <Clock className="h-9 w-9 animate-pulse" />
+                ) : (
+                  <CheckCircle2 className="h-10 w-10 animate-bounce" />
+                )}
               </div>
-              <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-400">
-                PEDIDO CONFIRMADO
+              <span
+                className={`inline-block rounded-full px-3 py-1 text-xs font-black ${
+                  isAwaitingOnlinePayment(confirmedOrder)
+                    ? "bg-amber-500/15 text-amber-300"
+                    : "bg-emerald-500/15 text-emerald-400"
+                }`}
+              >
+                {isAwaitingOnlinePayment(confirmedOrder)
+                  ? "AGUARDANDO CONFIRMAÇÃO"
+                  : "PEDIDO CONFIRMADO"}
               </span>
               <h2 className="text-xl font-black text-foreground">
-                Seu pedido foi recebido!
+                {isAwaitingOnlinePayment(confirmedOrder)
+                  ? "Pagamento em análise pelo banco"
+                  : "Seu pedido foi recebido!"}
               </h2>
               <p className="text-xs text-muted-foreground">
                 Código: <strong className="text-primary font-mono text-sm">{confirmedOrder.codigo}</strong>
               </p>
+              {isAwaitingOnlinePayment(confirmedOrder) && (
+                <p className="text-[11px] font-semibold text-amber-200">
+                  O pedido só será liberado para o motoboy assim que o Mercado Pago confirmar o pagamento.
+                </p>
+              )}
             </div>
 
             <div className="mt-4 space-y-3 rounded-2xl border bg-background/70 p-3.5 text-xs">

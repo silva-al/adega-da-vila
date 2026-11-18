@@ -26,6 +26,7 @@ import {
   type Pedido,
 } from "@/lib/store";
 import { geocodeAppAddress } from "@/lib/geocode";
+import { isOrderReleasedForMotoboy } from "@/lib/payments";
 import {
   ADEGA_ORIGIN,
   getAdegaOriginParam,
@@ -161,8 +162,9 @@ function MotoboyPage() {
     const r: Pedido[] = [];
     const e: Pedido[] = [];
     for (const o of orders) {
-      if (o.status === "PENDENTE" || o.status === "PREPARANDO") n.push(o);
-      else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
+      if (o.status === "PENDENTE" || o.status === "PREPARANDO") {
+        if (isOrderReleasedForMotoboy(o)) n.push(o);
+      } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
       else e.push(o);
     }
     return {
@@ -592,6 +594,20 @@ function MotoboyPage() {
                                 ? "Cancelada"
                                 : "Entregue"}
                       </span>
+                      {order.pagamento?.status === "PAGO" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Pago online ({order.metodoPgto === "PIX" ? "Pix" : "Cartão"})
+                        </span>
+                      ) : order.metodoPgto === "PIX" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-300">
+                          Pix direto (Nubank)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                          Cobrar na entrega (Maquininha)
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs font-bold text-foreground">{order.cliente.nome}</p>
                   </div>

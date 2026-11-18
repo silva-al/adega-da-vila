@@ -291,7 +291,10 @@ async function syncOrderPaymentToSupabase(
     externalPaymentId: mpOrderId,
     status: paymentStatus,
     ...(paymentStatus === "PAGO"
-      ? { refundMessage: "Pagamento confirmado automaticamente via Mercado Pago." }
+      ? {
+          paidAt: (row.pagamento as { paidAt?: string } | undefined)?.paidAt ?? new Date().toISOString(),
+          refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
+        }
       : {}),
   };
 
@@ -352,6 +355,196 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
   return jsonResponse({ received: true });
 }
 
+interface CreatePixBody {
+  orderId?: string;
+  orderCode?: string;
+  amount?: number;
+  description?: string;
+  payerName?: string;
+  payerEmail?: string;
+  identificationType?: string;
+  identificationNumber?: string;
+}
+
+interface MercadoPagoPaymentResponse {
+  id?: string | number;
+  status?: string;
+  status_detail?: string;
+  external_reference?: string;
+  date_of_expiration?: string;
+  point_of_interaction?: {
+    transaction_data?: {
+      qr_code?: string;
+      qr_code_base64?: string;
+      ticket_url?: string;
+    };
+  };
+  message?: string;
+  cause?: Array<{ description?: string; code?: string }>;
+}
+
+async function handleCreatePix(request: Request, env: EnvLike): Promise<Response> {
+  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  if (!accessToken) {
+    return jsonResponse(
+      { ok: false, error: "MP_ACCESS_TOKEN não configurado no servidor." },
+      500,
+    );
+  }
+
+  let body: CreatePixBody;
+  try {
+    body = (await request.json()) as CreatePixBody;
+  } catch {
+    return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
+  }
+
+  const amount = Number(body.amount);
+  const orderId = (body.orderId ?? `ped-${Date.now()}`).trim();
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
+  }
+
+  const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila19.com.br";
+  const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "Cliente";
+  const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
+  const idType = (body.identificationType ?? "CPF").trim() || "CPF";
+
+  const origin = new URL(request.url).origin;
+  const isPublicHttps = origin.startsWith("https://") && !origin.includes("localhost");
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+  const mpPayload: Record<string, unknown> = {
+    transaction_amount: Number(amount.toFixed(2)),
+    description: (body.description ?? `Pedido ${body.orderCode ?? orderId} - Adega da Vila`).slice(
+      0,
+      200,
+    ),
+    payment_method_id: "pix",
+    external_reference: orderId,
+    date_of_expiration: expiresAt,
+    ...(isPublicHttps ? { notification_url: `${origin}/api/mercadopago/webhook` } : {}),
+    payer: {
+      email: payerEmail,
+      first_name: firstName,
+      ...(idNumber
+        ? {
+            identification: {
+              type: idType,
+              number: idNumber,
+            },
+          }
+        : {}),
+    },
+  };
+
+  const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      "X-Idempotency-Key": createIdempotencyKey(),
+    },
+    body: JSON.stringify(mpPayload),
+  });
+
+  const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoPaymentResponse;
+  if (!mpRes.ok || !mpData.id) {
+    const firstErr =
+      mpData.cause?.[0]?.description || mpData.message || `HTTP ${mpRes.status}`;
+    return jsonResponse({ ok: false, error: firstErr, details: mpData }, 502);
+  }
+
+  const txData = mpData.point_of_interaction?.transaction_data;
+  const qrCode = txData?.qr_code ?? "";
+  if (!qrCode) {
+    return jsonResponse(
+      { ok: false, error: "Mercado Pago não retornou o código Pix Copia e Cola." },
+      502,
+    );
+  }
+
+  const normalizedStatus = (mpData.status ?? "pending").toLowerCase();
+  const paid = normalizedStatus === "approved" || normalizedStatus === "processed";
+
+  return jsonResponse({
+    ok: true,
+    paid,
+    mpPaymentId: String(mpData.id),
+    status: normalizedStatus,
+    statusDetail: mpData.status_detail ?? "",
+    qrCode,
+    qrCodeBase64: txData?.qr_code_base64 ?? "",
+    ticketUrl: txData?.ticket_url ?? "",
+    expiresAt: mpData.date_of_expiration ?? expiresAt,
+  });
+}
+
+async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Response> {
+  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  if (!accessToken) {
+    return jsonResponse({ ok: false, error: "MP_ACCESS_TOKEN não configurado." }, 500);
+  }
+
+  const url = new URL(request.url);
+  const paymentId = (url.searchParams.get("paymentId") ?? "").trim();
+  const orderId = (url.searchParams.get("orderId") ?? "").trim();
+
+  if (!paymentId) {
+    return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
+  }
+
+  const isOrderApi = paymentId.toUpperCase().startsWith("ORD");
+  const lookupUrl = isOrderApi
+    ? `https://api.mercadopago.com/v1/orders/${encodeURIComponent(paymentId)}`
+    : `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`;
+
+  const mpRes = await fetch(lookupUrl, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!mpRes.ok) {
+    return jsonResponse({ ok: false, error: `Erro ao consultar Mercado Pago (HTTP ${mpRes.status}).` }, 502);
+  }
+
+  const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse & {
+    status_detail?: string;
+  };
+  const rawStatus = (
+    mpData.status ??
+    mpData.transactions?.payments?.[0]?.status ??
+    "pending"
+  ).toLowerCase();
+  const statusDetail =
+    mpData.transactions?.payments?.[0]?.status_detail ?? mpData.status_detail ?? "";
+
+  const paid = rawStatus === "approved" || rawStatus === "processed";
+  const failed =
+    rawStatus === "rejected" ||
+    rawStatus === "cancelled" ||
+    rawStatus === "expired" ||
+    rawStatus === "failed";
+
+  const resolvedOrderId = orderId || (mpData.external_reference ?? "").trim();
+  if (resolvedOrderId && (paid || rawStatus === "refunded" || rawStatus === "cancelled")) {
+    await syncOrderPaymentToSupabase(
+      env,
+      resolvedOrderId,
+      String(mpData.id ?? paymentId),
+      rawStatus,
+    );
+  }
+
+  return jsonResponse({
+    ok: true,
+    paid,
+    failed,
+    status: rawStatus,
+    statusDetail,
+    mpPaymentId: String(mpData.id ?? paymentId),
+  });
+}
+
 export async function handleMercadoPagoApi(request: Request, env: EnvLike): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -362,6 +555,14 @@ export async function handleMercadoPagoApi(request: Request, env: EnvLike): Prom
 
   if (path === "/api/mercadopago/create-order" && request.method === "POST") {
     return handleCreateOrder(request, env);
+  }
+
+  if (path === "/api/mercadopago/create-pix" && request.method === "POST") {
+    return handleCreatePix(request, env);
+  }
+
+  if (path === "/api/mercadopago/payment-status" && request.method === "GET") {
+    return handlePaymentStatus(request, env);
   }
 
   if (path === "/api/mercadopago/refund" && request.method === "POST") {

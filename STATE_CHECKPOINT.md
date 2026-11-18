@@ -1,9 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-14 19:15 (-03:00)  
+**Última atualização:** 2026-11-18 20:08 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Separação de pagamentos: Pix direto para Nubank (`68184839000160`) + Cartão Online via Mercado Pago com liberação automática ao motoboy (`src/lib/payments.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/server/mercadopago.ts`, `src/lib/store.ts`)**:
+  - **Pix direto Nubank (`src/routes/index.tsx`, `src/lib/payments.ts`)**: a opção **Pix** na sacola sempre exibe a chave Pix CNPJ `68184839000160` e o código Copia e Cola (`generatePixPayload(total)`), finalizando o pedido diretamente sem depender da API do Mercado Pago.
+  - **Cartão Online via Mercado Pago (`src/lib/payments.ts`, `src/routes/motoboy.tsx`)**: `isAwaitingOnlinePayment()` bloqueia do painel `/motoboy` apenas pedidos com `pagamento.gateway === "MERCADO_PAGO"` enquanto `pagamento.status !== "PAGO"`.
+  - **Selo de pagamento no `/motoboy` (`src/routes/motoboy.tsx`)**: aba **Novos** filtra por `isOrderReleasedForMotoboy(o)` e exibe selo explícito (`Pago online (Cartão)`, `Pix direto (Nubank)` ou `Cobrar na entrega (Maquininha)`).
+- **Confirmação obrigatória de pagamento via API do Mercado Pago antes de liberar pedido ao motoboy (`src/server/mercadopago.ts`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`)**:
+  - Criados os endpoints `POST /api/mercadopago/create-pix` (gera QR Code e Copia e Cola dinâmico na API `/v1/payments` do Mercado Pago com `notification_url`) e `GET /api/mercadopago/payment-status` (consulta o status real no Mercado Pago e sincroniza `pagamento.status = "PAGO"` no Supabase).
+  - Adicionados `isAwaitingOnlinePayment()` e `isOrderReleasedForMotoboy()` em `src/lib/payments.ts` e `updateOrderPaymentStatus()` em `src/lib/store.ts`.
+  - No checkout (`src/routes/index.tsx`), pedidos via **Pix** ou **Cartão Online** permanecem bloqueados do painel `/motoboy` enquanto `pagamento.status !== "PAGO"`, com modal **Aguardando Pagamento Pix** fazendo polling automático a cada 3,5s (além de Realtime via webhook).
+  - No `/motoboy` (`src/routes/motoboy.tsx`), a aba **Novos** filtra por `isOrderReleasedForMotoboy(o)` e exibe selo explícito (`Pago online (Pix/Cartão)` vs `Cobrar na entrega (Maquininha/Dinheiro)`).
+  - Domínio personalizado `adegadavila19.com.br` e `www.adegadavila19.com.br` configurado no Registro.br e ativo com HTTPS no Vercel.
 - **Integração completa com Mercado Pago Orders API + Checkout Transparente + Webhook + Estorno automático (`src/server/mercadopago.ts`, `src/server.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`)**:
   - Criado `src/server/mercadopago.ts` e conectado em `src/server.ts` com os endpoints `/api/mercadopago/create-order` (`POST https://api.mercadopago.com/v1/orders`), `/api/mercadopago/refund` (`POST /v1/orders/{id}/refund`), `/api/mercadopago/webhook` (consulta o status real no Mercado Pago e sincroniza `pagamento` no Supabase) e `/api/mercadopago/health`.
   - Criado `src/components/MercadoPagoCardForm.tsx` carregando o SDK v2 do Mercado Pago (`CardPayment Brick` em tema escuro, até 6x) dentro da sacola em `src/routes/index.tsx`, mantendo também a opção **Maquininha na Entrega** e **Pix**.
@@ -130,12 +140,12 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
-- `public/sw.js` (novo)
-- `src/lib/routeOrder.ts` (novo)
-- `src/lib/store.ts`
-- `src/routes/motoboy.tsx`
-- `src/routes/index.tsx`
 - `STATE_CHECKPOINT.md`
+- `src/lib/payments.ts`
+- `src/lib/store.ts`
+- `src/routes/index.tsx`
+- `src/routes/motoboy.tsx`
+- `src/server/mercadopago.ts`
 
 ## Próximos passos / pendências
 - Deploy automático na Vercel em `https://adega-da-vila.vercel.app` após push em `origin/main` e teste real em dois celulares (cliente em `/` e entregador em `/motoboy`) para confirmar permissão de notificação, precisão do GPS e rastreio ao vivo.

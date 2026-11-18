@@ -2573,6 +2573,40 @@ export function updateOrderClienteCoords(
   });
 }
 
+export function updateOrderPaymentStatus(
+  orderId: string,
+  patch: Partial<PaymentMetadata>,
+): Pedido | undefined {
+  let updatedOrder: Pedido | undefined;
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) => {
+      if (o.id !== orderId) return o;
+      const mergedPagamento: PaymentMetadata = {
+        gateway: o.pagamento?.gateway ?? "MERCADO_PAGO",
+        status: o.pagamento?.status ?? "PENDENTE",
+        ...o.pagamento,
+        ...patch,
+      };
+      updatedOrder = { ...o, pagamento: mergedPagamento };
+      return updatedOrder;
+    }),
+  }));
+
+  const client = supabase;
+  if (!updatedOrder || !client || isOrderDeleted(orderId)) return updatedOrder;
+  const pagamentoToSave = updatedOrder.pagamento;
+  enqueueOrderWrite(orderId, async () => {
+    if (isOrderDeleted(orderId)) return;
+    const { error } = await client
+      .from("orders")
+      .update({ pagamento: pagamentoToSave, updated_at: new Date().toISOString() })
+      .eq("id", orderId);
+    if (error) console.error("Erro ao atualizar pagamento do pedido:", error.message);
+  });
+  return updatedOrder;
+}
+
 let lastDriverSyncAt = 0;
 let lastDriverSyncLat: number | null = null;
 let lastDriverSyncLng: number | null = null;
