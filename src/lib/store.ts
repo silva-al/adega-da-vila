@@ -198,14 +198,59 @@ export interface DeliveryZone {
 
 /**
  * Calcula a taxa de entrega conforme a distância em km:
- * - até 2 km: R$ 5,00
- * - até 5 km: R$ 8,00
- * - acima de 5 km: R$ 10,00
+ * - Horário normal sem chuva: até 2 km = R$ 5,00 | até 5 km = R$ 8,00 | > 5 km = R$ 10,00
+ * - Após 00:00 (madrugada) ou chovendo: até 2 km = R$ 7,00 | até 5 km = R$ 10,00 | > 5 km = R$ 12,00
  */
-export function calculateDeliveryFeeByKm(distanceKm: number): number {
-  if (!Number.isFinite(distanceKm) || distanceKm <= 2) return 5.0;
-  if (distanceKm <= 5) return 8.0;
-  return 10.0;
+export function calculateDeliveryFeeByKm(
+  distanceKm: number,
+  options?: { isAfterMidnight?: boolean; isRaining?: boolean },
+): number {
+  const surcharge = Boolean(options?.isAfterMidnight || options?.isRaining);
+  if (!Number.isFinite(distanceKm) || distanceKm <= 2) return surcharge ? 7.0 : 5.0;
+  if (distanceKm <= 5) return surcharge ? 10.0 : 8.0;
+  return surcharge ? 12.0 : 10.0;
+}
+
+/**
+ * Verifica se o horário atual em Brasília (America/Sao_Paulo) já passou da meia-noite (00:00 às 05:59).
+ */
+export function isAfterMidnightNow(now = new Date()): boolean {
+  try {
+    const hourStr = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Sao_Paulo",
+      hour: "numeric",
+      hour12: false,
+    }).format(now);
+    const hour = Number(hourStr) % 24;
+    return hour >= 0 && hour < 6;
+  } catch {
+    const hour = now.getHours();
+    return hour >= 0 && hour < 6;
+  }
+}
+
+/**
+ * Consulta o clima atual em Hortolândia-SP (Open-Meteo, sem chave de API)
+ * para detectar chuva automaticamente.
+ */
+export async function fetchIsRainingHortolandia(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      "https://api.open-meteo.com/v1/forecast?latitude=-22.87269&longitude=-47.21411&current=rain,showers,weather_code&timezone=America%2FSao_Paulo",
+    );
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      current?: { rain?: number; showers?: number; weather_code?: number };
+    };
+    const rain = Number(data.current?.rain ?? 0);
+    const showers = Number(data.current?.showers ?? 0);
+    const code = Number(data.current?.weather_code ?? 0);
+    const isRainCode =
+      (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
+    return rain > 0 || showers > 0 || isRainCode;
+  } catch {
+    return false;
+  }
 }
 
 export const DEFAULT_DELIVERY_ZONE: DeliveryZone = {

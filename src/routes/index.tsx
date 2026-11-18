@@ -42,7 +42,9 @@ import {
   cancelOrderDelivery,
   createNewOrder,
   deleteOrder,
+  fetchIsRainingHortolandia,
   getMyOrderIds,
+  isAfterMidnightNow,
   rememberMyOrderId,
   updateOrderClienteCoords,
   updateOrderPaymentStatus,
@@ -467,6 +469,8 @@ function Index() {
     lat: number;
     lng: number;
   } | null>(null);
+  const [isAfterMidnight, setIsAfterMidnight] = useState(false);
+  const [isRaining, setIsRaining] = useState(false);
   const gpsWatchIdRef = useRef<number | null>(null);
   const gpsTimeoutRef = useRef<number | null>(null);
 
@@ -1102,6 +1106,28 @@ function Index() {
     items.reduce((s, i) => s + i.qty * i.price, 0) +
     comboCart.reduce((s, c) => s + c.qty * c.price, 0);
   useEffect(() => {
+    setIsAfterMidnight(isAfterMidnightNow());
+    const timeTimer = window.setInterval(() => {
+      setIsAfterMidnight(isAfterMidnightNow());
+    }, 30000);
+
+    let cancelled = false;
+    const checkRain = () => {
+      void fetchIsRainingHortolandia().then((raining) => {
+        if (!cancelled) setIsRaining(raining);
+      });
+    };
+    checkRain();
+    const rainTimer = window.setInterval(checkRain, 5 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timeTimer);
+      window.clearInterval(rainTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!cartOpen && !addressModalOpen) return;
     if (!street.trim() || !addressNumber.trim()) {
       setGeocodedAddressCoords(null);
@@ -1165,7 +1191,10 @@ function Index() {
     return { km: selectedZone.distanciaKm, viaGps: false };
   }, [useGpsForDelivery, gpsCoords, geocodedAddressCoords, customAddress, selectedZone.distanciaKm]);
 
-  const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km);
+  const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
+    isAfterMidnight,
+    isRaining,
+  });
   const total = subtotal + fee;
 
   const checkoutRecommendations = useMemo(() => {
@@ -3827,9 +3856,19 @@ function Index() {
                   </div>
                   <div className="flex justify-between text-sm text-muted-foreground">
                     <span>
-                      {deliveryDistanceInfo.viaGps
-                        ? `Taxa de entrega (${deliveryDistanceInfo.km.toFixed(1).replace(".", ",")} km via GPS)`
-                        : `Taxa de entrega (${deliveryDistanceInfo.km.toFixed(1).replace(".", ",")} km)`}
+                      {(() => {
+                        const kmText = deliveryDistanceInfo.km.toFixed(1).replace(".", ",");
+                        const gpsSuffix = deliveryDistanceInfo.viaGps ? " via GPS" : "";
+                        const surchargeLabel =
+                          isAfterMidnight && isRaining
+                            ? " • Após 00h / Chuva"
+                            : isAfterMidnight
+                              ? " • Após 00h"
+                              : isRaining
+                                ? " • Chuva"
+                                : "";
+                        return `Taxa de entrega (${kmText} km${gpsSuffix}${surchargeLabel})`;
+                      })()}
                     </span>
                     <span>{brl(fee)}</span>
                   </div>

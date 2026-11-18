@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 20:18 (-03:00)  
+**Última atualização:** 2026-11-18 20:20 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Regra automática de taxa de entrega (horário normal vs. após 00:00 ou chuva) (`src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - **Horário normal (sem chuva e antes das 00:00):** até `2 km` = **R$ 5,00**, até `5 km` = **R$ 8,00**, acima de `5 km` = **R$ 10,00**.
+  - **Após 00:00 (00:00–05:59 Brasília) ou chovendo em Hortolândia (detecção automática via Open-Meteo):** até `2 km` = **R$ 7,00**, até `5 km` = **R$ 10,00**, acima de `5 km` = **R$ 12,00**.
+  - Adicionados `isAfterMidnightNow()` e `fetchIsRainingHortolandia()` em `src/lib/store.ts` e exibição do motivo (`• Após 00h` / `• Chuva`) no resumo da sacola em `src/routes/index.tsx`.
 - **Regra oficial de taxa de entrega por faixa de km (`src/lib/store.ts`, `src/routes/index.tsx`)**:
   - Criado `calculateDeliveryFeeByKm(distanceKm)` em `src/lib/store.ts`: até `2 km` = **R$ 5,00**, até `5 km` = **R$ 8,00**, acima de `5 km` = **R$ 10,00**, aplicado também em `DELIVERY_ZONES`.
   - Em `src/routes/index.tsx`, o frete (`fee`) e o resumo da sacola agora calculam a distância real a partir da Adega (`ADEGA_ORIGIN`) usando o GPS do cliente (quando próximo ao endereço) ou a geocodificação do endereço digitado (`geocodeAppAddress`).
