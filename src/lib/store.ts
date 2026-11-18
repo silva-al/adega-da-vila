@@ -196,12 +196,24 @@ export interface DeliveryZone {
   lng: number;
 }
 
+/**
+ * Calcula a taxa de entrega conforme a distância em km:
+ * - até 2 km: R$ 5,00
+ * - até 5 km: R$ 8,00
+ * - acima de 5 km: R$ 10,00
+ */
+export function calculateDeliveryFeeByKm(distanceKm: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 2) return 5.0;
+  if (distanceKm <= 5) return 8.0;
+  return 10.0;
+}
+
 export const DEFAULT_DELIVERY_ZONE: DeliveryZone = {
   id: "parque-sao-miguel",
   label: "Rua Agnaldo Roberto Zanre, 550 - Parque São Miguel",
   bairro: "Parque São Miguel, Hortolândia",
   distanciaKm: 1.2,
-  frete: 5.0,
+  frete: calculateDeliveryFeeByKm(1.2),
   tempoMin: "15-22 min",
   lat: -22.87269,
   lng: -47.21411,
@@ -214,7 +226,7 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
     label: "Av. Santana, 800 - Jardim Amanda",
     bairro: "Jardim Amanda, Hortolândia",
     distanciaKm: 2.8,
-    frete: 7.0,
+    frete: calculateDeliveryFeeByKm(2.8),
     tempoMin: "20-28 min",
     lat: -22.8851,
     lng: -47.2245,
@@ -224,7 +236,7 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
     label: "Rua Luiz Camilo de Camargo, 350 - Centro",
     bairro: "Centro, Hortolândia",
     distanciaKm: 3.1,
-    frete: 7.9,
+    frete: calculateDeliveryFeeByKm(3.1),
     tempoMin: "22-30 min",
     lat: -22.8583,
     lng: -47.2202,
@@ -234,7 +246,7 @@ export const DELIVERY_ZONES: DeliveryZone[] = [
     label: "Av. da Emancipação, 1500 - Jardim Rosolen",
     bairro: "Jardim Rosolen, Hortolândia",
     distanciaKm: 3.9,
-    frete: 8.9,
+    frete: calculateDeliveryFeeByKm(3.9),
     tempoMin: "25-35 min",
     lat: -22.8667,
     lng: -47.1984,

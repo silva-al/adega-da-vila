@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 20:08 (-03:00)  
+**Última atualização:** 2026-11-18 20:18 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Regra oficial de taxa de entrega por faixa de km (`src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - Criado `calculateDeliveryFeeByKm(distanceKm)` em `src/lib/store.ts`: até `2 km` = **R$ 5,00**, até `5 km` = **R$ 8,00**, acima de `5 km` = **R$ 10,00**, aplicado também em `DELIVERY_ZONES`.
+  - Em `src/routes/index.tsx`, o frete (`fee`) e o resumo da sacola agora calculam a distância real a partir da Adega (`ADEGA_ORIGIN`) usando o GPS do cliente (quando próximo ao endereço) ou a geocodificação do endereço digitado (`geocodeAppAddress`).
 - **Separação de pagamentos: Pix direto para Nubank (`68184839000160`) + Cartão Online via Mercado Pago com liberação automática ao motoboy (`src/lib/payments.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/server/mercadopago.ts`, `src/lib/store.ts`)**:
   - **Pix direto Nubank (`src/routes/index.tsx`, `src/lib/payments.ts`)**: a opção **Pix** na sacola sempre exibe a chave Pix CNPJ `68184839000160` e o código Copia e Cola (`generatePixPayload(total)`), finalizando o pedido diretamente sem depender da API do Mercado Pago.
   - **Cartão Online via Mercado Pago (`src/lib/payments.ts`, `src/routes/motoboy.tsx`)**: `isAwaitingOnlinePayment()` bloqueia do painel `/motoboy` apenas pedidos com `pagamento.gateway === "MERCADO_PAGO"` enquanto `pagamento.status !== "PAGO"`.

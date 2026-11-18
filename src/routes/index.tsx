@@ -38,6 +38,7 @@ import {
   DELIVERY_ZONES,
   DEFAULT_DELIVERY_ZONE,
   brl,
+  calculateDeliveryFeeByKm,
   cancelOrderDelivery,
   createNewOrder,
   deleteOrder,
@@ -461,6 +462,11 @@ function Index() {
     "idle",
   );
   const [lastRawAccuracy, setLastRawAccuracy] = useState<number | null>(null);
+  const [geocodedAddressCoords, setGeocodedAddressCoords] = useState<{
+    address: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
   const gpsWatchIdRef = useRef<number | null>(null);
   const gpsTimeoutRef = useRef<number | null>(null);
 
@@ -1095,7 +1101,71 @@ function Index() {
   const subtotal =
     items.reduce((s, i) => s + i.qty * i.price, 0) +
     comboCart.reduce((s, c) => s + c.qty * c.price, 0);
-  const fee = selectedZone.frete;
+  useEffect(() => {
+    if (!cartOpen && !addressModalOpen) return;
+    if (!street.trim() || !addressNumber.trim()) {
+      setGeocodedAddressCoords(null);
+      return;
+    }
+    const targetAddress = customAddress.trim();
+    if (!targetAddress) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void geocodeAppAddress(targetAddress).then((geo) => {
+        if (cancelled) return;
+        if (geo) {
+          setGeocodedAddressCoords({ address: targetAddress, lat: geo.lat, lng: geo.lng });
+        }
+      });
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cartOpen, addressModalOpen, street, addressNumber, customAddress]);
+
+  const deliveryDistanceInfo = useMemo(() => {
+    const hasPreciseGps = useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150;
+    const matchingGeo =
+      geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
+        ? geocodedAddressCoords
+        : null;
+
+    if (hasPreciseGps && gpsCoords) {
+      const gpsCloseToAddress =
+        !matchingGeo ||
+        haversineMeters(gpsCoords.lat, gpsCoords.lng, matchingGeo.lat, matchingGeo.lng) <= 1000;
+      if (gpsCloseToAddress) {
+        const km = Math.max(
+          0.2,
+          Math.round(
+            (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, gpsCoords.lat, gpsCoords.lng) /
+              1000) *
+              10,
+          ) / 10,
+        );
+        return { km, viaGps: true };
+      }
+    }
+
+    if (matchingGeo) {
+      const km = Math.max(
+        0.2,
+        Math.round(
+          (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, matchingGeo.lat, matchingGeo.lng) /
+            1000) *
+            10,
+        ) / 10,
+      );
+      return { km, viaGps: false };
+    }
+
+    return { km: selectedZone.distanciaKm, viaGps: false };
+  }, [useGpsForDelivery, gpsCoords, geocodedAddressCoords, customAddress, selectedZone.distanciaKm]);
+
+  const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km);
   const total = subtotal + fee;
 
   const checkoutRecommendations = useMemo(() => {
@@ -3757,27 +3827,9 @@ function Index() {
                   </div>
                   <div className="flex justify-between text-sm text-muted-foreground">
                     <span>
-                      {(() => {
-                        const gpsKm =
-                          useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150
-                            ? Math.max(
-                                0.2,
-                                Math.round(
-                                  (haversineMeters(
-                                    ADEGA_ORIGIN.lat,
-                                    ADEGA_ORIGIN.lng,
-                                    gpsCoords.lat,
-                                    gpsCoords.lng
-                                  ) /
-                                    1000) *
-                                    10
-                                ) / 10
-                              )
-                            : null;
-                        return gpsKm !== null
-                          ? `Taxa de entrega (${gpsKm.toFixed(1).replace(".", ",")} km via GPS)`
-                          : `Taxa de entrega (${selectedZone.distanciaKm} km)`;
-                      })()}
+                      {deliveryDistanceInfo.viaGps
+                        ? `Taxa de entrega (${deliveryDistanceInfo.km.toFixed(1).replace(".", ",")} km via GPS)`
+                        : `Taxa de entrega (${deliveryDistanceInfo.km.toFixed(1).replace(".", ",")} km)`}
                     </span>
                     <span>{brl(fee)}</span>
                   </div>
