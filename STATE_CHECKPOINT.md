@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 22:22 (-03:00)  
+**Última atualização:** 2026-11-18 23:10 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Auditoria Completa Multi-Skills (`007`, `api-security-best-practices`, `react-best-practices`, `database-architect`, `tailwind-design-system`, `verification`) + Hardening de Segurança, PWA e Documentação (`src/server.ts`, `src/server/mercadopago.ts`, `src/routes/__root.tsx`, `public/manifest.json`, `supabase/schema.sql`, `README.md`, `src/test/app-routing.test.tsx`)**:
+  - **Segurança & API Hardening (`007` + `api-security-best-practices`)**: adicionados headers de segurança HTTP globais em `src/server.ts` (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`); validação rigorosa de schemas com `Zod` (`createOrderSchema`, `createPixSchema`, `refundSchema`), rate limiting por IP (`429 Too Many Requests`), sanitização contra SSRF/path injection em `paymentId`/`resourceId`, `fetchWithTimeout` (10s–15s com `AbortController`) e remoção de `details: mpData` de respostas de erro em `src/server/mercadopago.ts`.
+  - **PWA Instalável (`public/manifest.json`, `src/routes/__root.tsx`)**: criado `manifest.json` oficial e meta tags mobile (`theme-color`, `apple-mobile-web-app-capable`), permitindo instalar o app direto na tela inicial do Android e iPhone sem precisar de loja.
+  - **Banco de Dados & Índices (`database-architect`)**: adicionados índices B-Tree (`idx_orders_status_created_at`, `idx_orders_created_at_desc`) e GIN (`idx_orders_cliente_pagamento_gin`) em `supabase/schema.sql`.
+  - **Documentação & Testes (`README.md`, `src/test/app-routing.test.tsx`)**: documentação completa da arquitetura dos 4 links (`/`, `/pedidos`, `/motoboy`, `/admin`) e teste cobrindo todas as 4 rotas.
 - **Pix direto na mesma tela da sacola (sem abrir nova tela pesada) e 100% automático sem botão manual "Já paguei" (`src/routes/index.tsx`)**:
   - **Na mesma tela da sacola (zero modal extra)**: o QR Code do Pix, o botão **Copiar Código Pix (Copia e Cola)** e o botão **Copiar Chave Pix (`68184839000160`)** agora aparecem diretamente dentro da própria sacola assim que o cliente seleciona **Pix** e preenche os dados de entrega — exatamente igual à experiência leve de Crédito e Débito.
   - **Remoção total do botão "Já paguei — verificar agora"**: removido o botão manual para deixar o fluxo 100% automático. A liberação do pedido ocorre exclusivamente quando a API oficial do Mercado Pago (`/v1/payments/{id}` via polling automático a cada 3s + webhook `/api/mercadopago/webhook`) retorna `status === "approved"` / `"processed"` — zero risco de um pedido cair para a loja sem o dinheiro ter entrado na conta.

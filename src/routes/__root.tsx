@@ -81,6 +81,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#0e0b06" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "google", content: "notranslate" },
       { title: "Adega da Vila • Delivery de Bebidas (+18)" },
       { name: "description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
@@ -99,6 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/logo.png?v=2", type: "image/png" },
       { rel: "shortcut icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
       { rel: "apple-touch-icon", href: "/logo.png?v=2" },
+      { rel: "manifest", href: "/manifest.json" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
       { rel: "dns-prefetch", href: "https://api.mercadopago.com" },

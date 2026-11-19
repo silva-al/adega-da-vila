@@ -19,6 +19,16 @@ create table if not exists public.orders (
   updated_at timestamptz not null default now()
 );
 
+-- Índices de alta performance (database-architect) para ordenação e filtros em tempo real
+create index if not exists idx_orders_status_created_at
+  on public.orders (status, created_at desc);
+
+create index if not exists idx_orders_created_at_desc
+  on public.orders (created_at desc);
+
+create index if not exists idx_orders_cliente_pagamento_gin
+  on public.orders using gin (cliente jsonb_path_ops);
+
 alter table public.orders enable row level security;
 
 -- Política aberta para o fluxo de pedidos cliente <-> motoboy (MVP)

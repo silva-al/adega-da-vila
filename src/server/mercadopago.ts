@@ -1,4 +1,76 @@
+import { z } from "zod";
+
 type EnvLike = Record<string, unknown> | undefined;
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_WRITE_REQ = 25;
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(request: Request, bucketSuffix: string): boolean {
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "anon";
+  const key = `${ip}:${bucketSuffix}`;
+  const now = Date.now();
+  const entry = rateLimitBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    if (rateLimitBuckets.size > 1000) {
+      for (const [k, v] of rateLimitBuckets) {
+        if (now >= v.resetAt) rateLimitBuckets.delete(k);
+      }
+    }
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= RATE_LIMIT_MAX_WRITE_REQ;
+}
+
+function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 15_000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
+const createOrderSchema = z.object({
+  orderId: z.string().max(80).optional(),
+  orderCode: z.string().max(32).optional(),
+  amount: z.number().min(0.5).max(50000),
+  description: z.string().max(240).optional(),
+  token: z.string().min(6).max(256),
+  paymentMethodId: z.string().min(2).max(64),
+  paymentTypeId: z.string().max(64).optional(),
+  installments: z.number().int().min(1).max(12).optional(),
+  issuerId: z.string().max(64).optional(),
+  payerName: z.string().max(120).optional(),
+  payerEmail: z.string().max(160).optional(),
+  identificationType: z.string().max(24).optional(),
+  identificationNumber: z.string().max(32).optional(),
+});
+
+const createPixSchema = z.object({
+  orderId: z.string().max(80).optional(),
+  orderCode: z.string().max(32).optional(),
+  amount: z.number().min(0.5).max(50000),
+  description: z.string().max(240).optional(),
+  payerName: z.string().max(120).optional(),
+  payerEmail: z.string().max(160).optional(),
+  identificationType: z.string().max(24).optional(),
+  identificationNumber: z.string().max(32).optional(),
+});
+
+const refundSchema = z.object({
+  paymentId: z.string().min(2).max(120),
+  orderId: z.string().max(80).optional(),
+  reason: z.string().max(240).optional(),
+});
 
 function readEnv(env: EnvLike, key: string): string {
   const fromBinding = env && typeof env[key] === "string" ? (env[key] as string) : "";
@@ -26,21 +98,7 @@ function createIdempotencyKey(): string {
   return `mp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-interface CreateOrderBody {
-  orderId?: string;
-  orderCode?: string;
-  amount?: number;
-  description?: string;
-  token?: string;
-  paymentMethodId?: string;
-  paymentTypeId?: string;
-  installments?: number;
-  issuerId?: string;
-  payerName?: string;
-  payerEmail?: string;
-  identificationType?: string;
-  identificationNumber?: string;
-}
+type CreateOrderBody = z.infer<typeof createOrderSchema>;
 
 interface MercadoPagoOrderResponse {
   id?: string | number;
@@ -89,6 +147,12 @@ function translateCardRejectionDetail(statusDetail?: string): string {
 }
 
 async function handleCreateOrder(request: Request, env: EnvLike): Promise<Response> {
+  if (!checkRateLimit(request, "create-order")) {
+    return jsonResponse(
+      { ok: false, error: "Muitas tentativas seguidas. Aguarde 1 minuto e tente novamente." },
+      429,
+    );
+  }
   const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse(
@@ -99,7 +163,15 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
 
   let body: CreateOrderBody;
   try {
-    body = (await request.json()) as CreateOrderBody;
+    const raw = await request.json();
+    const parsed = createOrderSchema.safeParse(raw);
+    if (!parsed.success) {
+      return jsonResponse(
+        { ok: false, error: "Dados de pagamento incompletos ou valor inválido." },
+        400,
+      );
+    }
+    body = parsed.data;
   } catch {
     return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
   }
@@ -162,7 +234,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     },
   };
 
-  const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+  const mpRes = await fetchWithTimeout("https://api.mercadopago.com/v1/payments", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -184,7 +256,6 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
       {
         ok: false,
         error: firstErr,
-        details: mpData,
       },
       mpRes.status >= 400 && mpRes.status < 500 ? 400 : 502,
     );
@@ -193,9 +264,10 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   // Confirma o status real diretamente na API de consulta do Mercado Pago
   const paymentId = String(mpData.id);
   try {
-    const verifyRes = await fetch(
+    const verifyRes = await fetchWithTimeout(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
+      8_000,
     );
     if (verifyRes.ok) {
       const verifiedData = (await verifyRes.json().catch(() => null)) as MercadoPagoOrderResponse | null;
@@ -242,20 +314,31 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
 }
 
 async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
+  if (!checkRateLimit(request, "refund")) {
+    return jsonResponse(
+      { ok: false, error: "Limite de requisições excedido. Aguarde 1 minuto." },
+      429,
+    );
+  }
   const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse({ ok: false, error: "MP_ACCESS_TOKEN não configurado." }, 500);
   }
 
-  let body: { paymentId?: string; orderId?: string; reason?: string };
+  let body: z.infer<typeof refundSchema>;
   try {
-    body = (await request.json()) as { paymentId?: string; orderId?: string; reason?: string };
+    const raw = await request.json();
+    const parsed = refundSchema.safeParse(raw);
+    if (!parsed.success) {
+      return jsonResponse({ ok: false, error: "paymentId obrigatório e válido." }, 400);
+    }
+    body = parsed.data;
   } catch {
     return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
   }
 
   const externalId = (body.paymentId ?? "").trim();
-  if (!externalId) {
+  if (!externalId || !/^[a-zA-Z0-9_-]+$/.test(externalId)) {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
   }
 
@@ -265,7 +348,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}/refunds`
     : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(externalId)}/refund`;
 
-  const mpRes = await fetch(endpoint, {
+  const mpRes = await fetchWithTimeout(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -394,14 +477,21 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
   }
 
   try {
+    if (!/^[a-zA-Z0-9_-]{2,64}$/.test(resourceId)) {
+      return jsonResponse({ received: true });
+    }
     const isPaymentTopic = (topic === "payment" || !topic) && /^\d+$/.test(resourceId);
     const lookupUrl = isPaymentTopic
       ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(resourceId)}`
       : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(resourceId)}`;
 
-    const mpRes = await fetch(lookupUrl, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const mpRes = await fetchWithTimeout(
+      lookupUrl,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+      10_000,
+    );
     if (mpRes.ok) {
       const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
       const extRef = (mpData.external_reference ?? "").trim();
@@ -417,16 +507,7 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
   return jsonResponse({ received: true });
 }
 
-interface CreatePixBody {
-  orderId?: string;
-  orderCode?: string;
-  amount?: number;
-  description?: string;
-  payerName?: string;
-  payerEmail?: string;
-  identificationType?: string;
-  identificationNumber?: string;
-}
+type CreatePixBody = z.infer<typeof createPixSchema>;
 
 interface MercadoPagoPaymentResponse {
   id?: string | number;
@@ -446,6 +527,12 @@ interface MercadoPagoPaymentResponse {
 }
 
 async function handleCreatePix(request: Request, env: EnvLike): Promise<Response> {
+  if (!checkRateLimit(request, "create-pix")) {
+    return jsonResponse(
+      { ok: false, error: "Muitas tentativas de gerar Pix. Aguarde 1 minuto." },
+      429,
+    );
+  }
   const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse(
@@ -456,7 +543,12 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
 
   let body: CreatePixBody;
   try {
-    body = (await request.json()) as CreatePixBody;
+    const raw = await request.json();
+    const parsed = createPixSchema.safeParse(raw);
+    if (!parsed.success) {
+      return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
+    }
+    body = parsed.data;
   } catch {
     return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
   }
@@ -504,7 +596,7 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     },
   };
 
-  const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+  const mpRes = await fetchWithTimeout("https://api.mercadopago.com/v1/payments", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -518,7 +610,7 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   if (!mpRes.ok || !mpData.id) {
     const firstErr =
       mpData.cause?.[0]?.description || mpData.message || `HTTP ${mpRes.status}`;
-    return jsonResponse({ ok: false, error: firstErr, details: mpData }, 502);
+    return jsonResponse({ ok: false, error: firstErr }, 502);
   }
 
   const txData = mpData.point_of_interaction?.transaction_data;
@@ -564,9 +656,12 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
 
   const url = new URL(request.url);
   const paymentId = (url.searchParams.get("paymentId") ?? "").trim();
-  const orderId = (url.searchParams.get("orderId") ?? "").trim();
+  const orderId = (url.searchParams.get("orderId") ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64);
 
-  if (!paymentId) {
+  if (!paymentId || !/^[a-zA-Z0-9_-]{2,64}$/.test(paymentId)) {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
   }
 
@@ -575,9 +670,13 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     ? `https://api.mercadopago.com/v1/orders/${encodeURIComponent(paymentId)}`
     : `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`;
 
-  const mpRes = await fetch(lookupUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const mpRes = await fetchWithTimeout(
+    lookupUrl,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    10_000,
+  );
 
   if (!mpRes.ok) {
     return jsonResponse({ ok: false, error: `Erro ao consultar Mercado Pago (HTTP ${mpRes.status}).` }, 502);
