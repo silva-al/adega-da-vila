@@ -27,9 +27,17 @@ import {
   Navigation,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import LiveDeliveryMap from "@/components/LiveDeliveryMap";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
+import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
+
+const LiveDeliveryMap = lazy(() => import("@/components/LiveDeliveryMap"));
+const MercadoPagoCardForm = lazy(() => import("@/components/MercadoPagoCardForm"));
+
+function preloadCardCheckout() {
+  if (typeof window === "undefined") return;
+  void import("@/components/MercadoPagoCardForm").then((m) => m.preloadMercadoPagoSdk());
+}
 import {
   BRANDS,
   CATEGORIES,
@@ -65,10 +73,6 @@ import {
   isAwaitingOnlinePayment,
   isMercadoPagoConfigured,
 } from "@/lib/payments";
-import {
-  MercadoPagoCardForm,
-  type MercadoPagoCardSuccess,
-} from "@/components/MercadoPagoCardForm";
 
 function playProximityAlertSound() {
   if (typeof window === "undefined") return;
@@ -604,6 +608,9 @@ function Index() {
 
   // Ao abrir a sacola/endereço com sincronização ativa, captura snapshot do local do pedido
   useEffect(() => {
+    if (cartOpen && isMercadoPagoConfigured) {
+      preloadCardCheckout();
+    }
     if ((cartOpen || addressModalOpen) && useGpsForDelivery && (gpsStatus === "idle" || !gpsCoords)) {
       captureCustomerLocation();
     }
@@ -3087,15 +3094,24 @@ function Index() {
             {/* Large Uber-style Map Area */}
             <div className="px-3">
               {trackingDriverLive ? (
-                <LiveDeliveryMap
-                  driverLat={trackingDriverLive.lat}
-                  driverLng={trackingDriverLive.lng}
-                  destLat={trackingOrder.cliente.lat}
-                  destLng={trackingOrder.cliente.lng}
-                  driverName={trackingOrder.entregador?.nome || "Motoboy"}
-                  destAddress={trackingOrder.cliente.endereco}
-                  heightClassName="h-[42vh] min-h-[250px] max-h-[380px]"
-                />
+                <Suspense
+                  fallback={
+                    <div className="flex h-[42vh] min-h-[250px] max-h-[380px] items-center justify-center rounded-2xl border bg-background/70 text-xs text-muted-foreground">
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Carregando mapa ao vivo...
+                    </div>
+                  }
+                >
+                  <LiveDeliveryMap
+                    driverLat={trackingDriverLive.lat}
+                    driverLng={trackingDriverLive.lng}
+                    destLat={trackingOrder.cliente.lat}
+                    destLng={trackingOrder.cliente.lng}
+                    driverName={trackingOrder.entregador?.nome || "Motoboy"}
+                    destAddress={trackingOrder.cliente.endereco}
+                    heightClassName="h-[42vh] min-h-[250px] max-h-[380px]"
+                  />
+                </Suspense>
               ) : (
                 <div className="flex h-48 flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-emerald-500/30 bg-background/70 px-6 text-center">
                   <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-400">
@@ -3459,17 +3475,23 @@ function Index() {
                       </div>
                     )}
                     {o.status === "CANCELADO" &&
-                      (o.metodoPgto === "PIX" || o.metodoPgto === "CARTAO_CREDITO") && (
+                      (o.metodoPgto === "PIX" ||
+                        o.metodoPgto === "CARTAO_CREDITO" ||
+                        o.metodoPgto === "CARTAO_DEBITO") && (
                         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
                           {o.pagamento?.status === "ESTORNADO"
                             ? o.metodoPgto === "PIX"
                               ? "✅ PIX devolvido automaticamente para o seu banco."
-                              : "✅ Estorno no cartão de crédito confirmado."
+                              : o.metodoPgto === "CARTAO_DEBITO"
+                                ? "✅ Estorno no cartão de débito confirmado."
+                                : "✅ Estorno no cartão de crédito confirmado."
                             : o.pagamento?.status === "FALHA_ESTORNO"
                               ? `⚠️ Falha ao solicitar estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
                               : o.metodoPgto === "PIX"
                                 ? "💸 Estorno automático do PIX solicitado para o banco de origem."
-                                : "💳 Estorno automático no cartão de crédito solicitado."}
+                                : o.metodoPgto === "CARTAO_DEBITO"
+                                  ? "💳 Estorno automático no cartão de débito solicitado."
+                                  : "💳 Estorno automático no cartão de crédito solicitado."}
                         </div>
                       )}
                     {(o.status === "CANCELADO" || o.status === "ENTREGUE") && (
@@ -3870,7 +3892,7 @@ function Index() {
                   <p className="font-bold tracking-wider text-muted-foreground uppercase">
                     2. Forma de Pagamento
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PIX")}
@@ -3885,7 +3907,12 @@ function Index() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod("CARTAO_CREDITO")}
+                      onMouseEnter={preloadCardCheckout}
+                      onFocus={preloadCardCheckout}
+                      onClick={() => {
+                        preloadCardCheckout();
+                        setPaymentMethod("CARTAO_CREDITO");
+                      }}
                       className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
                         paymentMethod === "CARTAO_CREDITO"
                           ? "border-primary bg-primary/15 text-primary"
@@ -3893,7 +3920,24 @@ function Index() {
                       }`}
                     >
                       <CreditCard className="h-4 w-4" />
-                      <span>{isMercadoPagoConfigured ? "Cartão" : "Cartão na Entrega"}</span>
+                      <span>Crédito</span>
+                    </button>
+                    <button
+                      type="button"
+                      onMouseEnter={preloadCardCheckout}
+                      onFocus={preloadCardCheckout}
+                      onClick={() => {
+                        preloadCardCheckout();
+                        setPaymentMethod("CARTAO_DEBITO");
+                      }}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
+                        paymentMethod === "CARTAO_DEBITO"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "bg-background text-muted-foreground"
+                      }`}
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      <span>Débito</span>
                     </button>
                   </div>
 
@@ -3969,7 +4013,7 @@ function Index() {
                     </div>
                   )}
 
-                  {paymentMethod === "CARTAO_CREDITO" && (
+                  {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") && (
                     <div className="space-y-2.5">
                       {isMercadoPagoConfigured && (
                         <div className="grid grid-cols-2 gap-1.5 rounded-xl border bg-background p-1 text-[11px] font-bold">
@@ -3998,9 +4042,48 @@ function Index() {
                         </div>
                       )}
 
-                      {isMercadoPagoConfigured && cardMode === "ONLINE" ? (
+                      {!(isMercadoPagoConfigured && cardMode === "ONLINE") && (
+                        <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                          <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                            <span className="flex items-center gap-1.5">
+                              <CreditCard className="h-4 w-4 text-primary" />
+                              <span>
+                                {paymentMethod === "CARTAO_DEBITO"
+                                  ? "Débito na Maquininha"
+                                  : "Crédito na Maquininha"}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                              <Lock className="h-3 w-3" /> Seguro
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            O motoboy leva a maquininha até você na entrega ({paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"}).
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {isMercadoPagoConfigured && cardMode === "ONLINE" && total > 0 && (
+                    <div
+                      className={
+                        paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO"
+                          ? "block"
+                          : "hidden"
+                      }
+                    >
+                      <Suspense
+                        fallback={
+                          <div className="flex items-center justify-center gap-2 rounded-2xl border bg-background py-6 text-xs text-muted-foreground">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            <span>Carregando formulário de cartão...</span>
+                          </div>
+                        }
+                      >
                         <MercadoPagoCardForm
                           amount={total}
+                          cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
                           disabled={
                             customerName.trim().length < 2 ||
                             customerPhone.replace(/\D/g, "").length < 10 ||
@@ -4013,22 +4096,7 @@ function Index() {
                           onBeforeSubmit={validateCheckoutAddress}
                           onPaymentSuccess={(result) => handleFinalizeOrder(result)}
                         />
-                      ) : (
-                        <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
-                          <div className="flex items-center justify-between text-xs font-bold text-foreground">
-                            <span className="flex items-center gap-1.5">
-                              <CreditCard className="h-4 w-4 text-primary" />
-                              <span>Pagamento na Maquininha</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                              <Lock className="h-3 w-3" /> Seguro
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            O motoboy leva a maquininha até você na entrega. Aceitamos Débito, Crédito e Vale-Refeição compatível.
-                          </p>
-                        </div>
-                      )}
+                      </Suspense>
                     </div>
                   )}
                 </div>
@@ -4098,7 +4166,7 @@ function Index() {
                   )}
 
                   {!(
-                    paymentMethod === "CARTAO_CREDITO" &&
+                    (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
                     cardMode === "ONLINE" &&
                     isMercadoPagoConfigured
                   ) ? (
@@ -4119,7 +4187,7 @@ function Index() {
                           : isMercadoPagoConfigured
                             ? `Gerar Pix para Pagar (${brl(total)})`
                             : `Confirmar Pedido via Pix (${brl(total)})`
-                        : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
+                        : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
                     </button>
                   ) : (
                     <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-center text-[11px] font-semibold text-primary">
@@ -4494,8 +4562,12 @@ function Index() {
                   {confirmedOrder.metodoPgto === "PIX"
                     ? "Pix"
                     : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
-                      ? "Cartão Online • Mercado Pago"
-                      : "Cartão na Entrega"}
+                      ? confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                        ? "Débito Online • Mercado Pago"
+                        : "Crédito Online • Mercado Pago"
+                      : confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                        ? "Débito na Entrega"
+                        : "Crédito na Entrega"}
                   ):
                 </span>
                 <span className="text-primary">{brl(confirmedOrder.total)}</span>

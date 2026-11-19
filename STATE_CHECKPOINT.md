@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 21:08 (-03:00)  
+**Última atualização:** 2026-11-18 21:22 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Separação explícita entre Cartão de Crédito e Cartão de Débito + Otimização de carregamento e segurança Mercado Pago (`src/components/MercadoPagoCardForm.tsx`, `src/routes/index.tsx`, `src/routes/__root.tsx`, `src/routes/motoboy.tsx`, `src/lib/store.ts`, `src/lib/payments.ts`, `src/server/mercadopago.ts`)**:
+  - **Crédito vs. Débito explícitos**: adicionada opção `CARTAO_DEBITO` em `PaymentMethod`, com 3 botões no checkout (**Pix**, **Crédito**, **Débito**), restrição oficial no CardPayment Brick (`excluded: ['credit_card', 'prepaid_card']` para Débito em 1x e `excluded: ['debit_card']` para Crédito em até 6x) e selos claros em *Pedido Confirmado*, *Meus Pedidos* e `/motoboy`.
+  - **Performance e site mais leve (`react-best-practices`)**: `<link rel="preconnect">` para `sdk.mercadopago.com` em `__root.tsx`; `lazy()` para `LiveDeliveryMap` e `MercadoPagoCardForm`; preload automático do SDK + chunk ao abrir a Sacola ou focar Crédito/Débito; reutilização da instância do Brick com `.update({ amount })` em vez de destruir/recriar ao mudar frete ou alternar para Pix.
+  - **Hardening de API (`api-security-best-practices`)**: validação de faixa de valor (`R$ 0,50` a `R$ 50.000`), sanitização de `orderId` e envio de `last_name` no `/v1/payments`.
 - **Correção completa de pagamentos Pix + Cartão no Mercado Pago e recuperação pós-desligamento (`src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/routes/__root.tsx`, `src/lib/error-page.ts`)**:
   - **Recuperação de `src/routes/index.tsx`**: restaurado o arquivo após corrupção por desligamento abrupto (`0x00`), reaplicando todas as edições da sessão anterior e validando com `npx tsc --noEmit` (0 erros).
   - **Cartão Online via `/v1/payments` (`src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`)**: migrada a criação de pagamento no cartão para `/v1/payments` com verificação imediata do status na API do Mercado Pago, tradução detalhada de motivos de recusa (`translateCardRejectionDetail`), passagem de `payerName` e desmontagem segura do CardPayment Brick.

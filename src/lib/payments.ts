@@ -117,7 +117,7 @@ export function getRegisteredPaymentGatewayAdapter(): PaymentGatewayAdapter | nu
 
 export function getRefundDestinationForMethod(metodoPgto: PaymentMethod): RefundDestinationType {
   if (metodoPgto === "PIX") return "PIX_DEVOLUCAO_BANCO";
-  if (metodoPgto === "CARTAO_CREDITO") return "ESTORNO_CARTAO";
+  if (metodoPgto === "CARTAO_CREDITO" || metodoPgto === "CARTAO_DEBITO") return "ESTORNO_CARTAO";
   return "NENHUM";
 }
 
@@ -198,7 +198,9 @@ export function prepareCancellationPaymentState(
   const defaultMessage =
     order.metodoPgto === "PIX"
       ? "PIX: devolução automática para o banco do cliente solicitada."
-      : "Cartão: estorno automático na fatura solicitado.";
+      : order.metodoPgto === "CARTAO_DEBITO"
+        ? "Cartão de Débito: estorno automático solicitado para a operadora."
+        : "Cartão: estorno automático na fatura solicitado.";
 
   return {
     ...prev,

@@ -14,16 +14,20 @@ declare global {
           brickType: "cardPayment",
           containerId: string,
           settings: Record<string, unknown>,
-        ) => Promise<{ unmount: () => void }>;
+        ) => Promise<{
+          unmount: () => void;
+          update?: (settings: Record<string, unknown>) => Promise<void> | void;
+        }>;
       };
     };
   }
 }
 
 let mpSdkPromise: Promise<void> | null = null;
+let cachedMpInstance: InstanceType<NonNullable<Window["MercadoPago"]>> | null = null;
 
-function loadMercadoPagoSdk(): Promise<void> {
-  if (typeof window === "undefined") return Promise.reject(new Error("SSR"));
+export function preloadMercadoPagoSdk(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
   if (window.MercadoPago) return Promise.resolve();
   if (mpSdkPromise) return mpSdkPromise;
 
@@ -32,21 +36,40 @@ function loadMercadoPagoSdk(): Promise<void> {
       'script[src="https://sdk.mercadopago.com/js/v2"]',
     );
     if (existing) {
+      if (window.MercadoPago) {
+        resolve();
+        return;
+      }
       existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Falha ao carregar SDK Mercado Pago")), {
-        once: true,
-      });
+      existing.addEventListener(
+        "error",
+        () => {
+          mpSdkPromise = null;
+          reject(new Error("Falha ao carregar SDK Mercado Pago"));
+        },
+        { once: true },
+      );
       return;
     }
     const script = document.createElement("script");
     script.src = "https://sdk.mercadopago.com/js/v2";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Falha ao carregar SDK Mercado Pago"));
+    script.onerror = () => {
+      mpSdkPromise = null;
+      reject(new Error("Falha ao carregar SDK Mercado Pago"));
+    };
     document.head.appendChild(script);
   });
 
   return mpSdkPromise;
+}
+
+function getMercadoPagoInstance() {
+  if (cachedMpInstance) return cachedMpInstance;
+  if (!window.MercadoPago || !MP_PUBLIC_KEY) return null;
+  cachedMpInstance = new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
+  return cachedMpInstance;
 }
 
 export interface MercadoPagoCardSuccess {
@@ -59,6 +82,7 @@ export interface MercadoPagoCardSuccess {
 
 interface MercadoPagoCardFormProps {
   amount: number;
+  cardType?: "credit" | "debit";
   disabled?: boolean;
   disabledReason?: string;
   description: string;
@@ -70,6 +94,7 @@ interface MercadoPagoCardFormProps {
 
 export function MercadoPagoCardForm({
   amount,
+  cardType = "credit",
   disabled = false,
   disabledReason,
   description,
@@ -83,6 +108,12 @@ export function MercadoPagoCardForm({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const brickControllerRef = useRef<{
+    unmount: () => void;
+    update?: (settings: Record<string, unknown>) => Promise<void> | void;
+  } | null>(null);
+  const amountRef = useRef(amount);
+  amountRef.current = amount;
 
   const callbacksRef = useRef({
     onBeforeSubmit,
@@ -100,13 +131,12 @@ export function MercadoPagoCardForm({
   };
 
   useEffect(() => {
-    if (!MP_PUBLIC_KEY || amount <= 0) {
+    if (!MP_PUBLIC_KEY || amountRef.current <= 0) {
       setLoading(false);
       return;
     }
 
     let cancelled = false;
-    let brickController: { unmount: () => void } | null = null;
 
     setLoading(true);
     setErrorMsg(null);
@@ -114,15 +144,16 @@ export function MercadoPagoCardForm({
     const containerEl = document.getElementById(containerId);
     if (containerEl) containerEl.innerHTML = "";
 
-    void loadMercadoPagoSdk()
+    void preloadMercadoPagoSdk()
       .then(async () => {
-        if (cancelled || !window.MercadoPago) return;
-        const mp = new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
+        if (cancelled) return;
+        const mp = getMercadoPagoInstance();
+        if (!mp) return;
         const bricksBuilder = mp.bricks();
 
         const controller = await bricksBuilder.create("cardPayment", containerId, {
           initialization: {
-            amount: Number(amount.toFixed(2)),
+            amount: Number(Math.max(0.5, amountRef.current).toFixed(2)),
             ...(callbacksRef.current.payerEmail
               ? { payer: { email: callbacksRef.current.payerEmail } }
               : {}),
@@ -134,7 +165,13 @@ export function MercadoPagoCardForm({
               },
             },
             paymentMethods: {
-              maxInstallments: 6,
+              maxInstallments: cardType === "debit" ? 1 : 6,
+              types: {
+                excluded:
+                  cardType === "debit"
+                    ? ["credit_card", "prepaid_card"]
+                    : ["debit_card"],
+              },
             },
           },
           callbacks: {
@@ -176,7 +213,7 @@ export function MercadoPagoCardForm({
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
                     orderId,
-                    amount: Number(amount.toFixed(2)),
+                    amount: Number(amountRef.current.toFixed(2)),
                     description: callbacksRef.current.description,
                     token: cardFormData.token,
                     paymentMethodId: cardFormData.payment_method_id,
@@ -234,7 +271,11 @@ export function MercadoPagoCardForm({
           }
           return;
         }
-        brickController = controller;
+        brickControllerRef.current = controller;
+        const latestAmount = Number(Math.max(0.5, amountRef.current).toFixed(2));
+        if (controller.update && latestAmount > 0) {
+          void Promise.resolve(controller.update({ amount: latestAmount })).catch(() => undefined);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -246,12 +287,25 @@ export function MercadoPagoCardForm({
     return () => {
       cancelled = true;
       try {
-        brickController?.unmount();
+        brickControllerRef.current?.unmount();
       } catch {
         // ignore unmount errors
       }
+      brickControllerRef.current = null;
     };
-  }, [amount, containerId]);
+  }, [containerId, cardType]);
+
+  useEffect(() => {
+    const controller = brickControllerRef.current;
+    if (!controller?.update || amount <= 0) return;
+    try {
+      void Promise.resolve(controller.update({ amount: Number(amount.toFixed(2)) })).catch(
+        () => undefined,
+      );
+    } catch {
+      // ignore update errors while brick initializes
+    }
+  }, [amount]);
 
   if (!MP_PUBLIC_KEY) {
     return (
@@ -264,7 +318,11 @@ export function MercadoPagoCardForm({
   return (
     <div className="space-y-2.5 rounded-2xl border bg-background p-3">
       <div className="flex items-center justify-between text-xs font-bold text-foreground">
-        <span>Cartão de Crédito ou Débito (Online)</span>
+        <span>
+          {cardType === "debit"
+            ? "Cartão de Débito (Online • À vista)"
+            : "Cartão de Crédito (Online • até 6x)"}
+        </span>
         <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
           <Lock className="h-3 w-3" /> Mercado Pago
         </span>
@@ -303,3 +361,5 @@ export function MercadoPagoCardForm({
     </div>
   );
 }
+
+export default MercadoPagoCardForm;

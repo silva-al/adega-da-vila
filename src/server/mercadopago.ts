@@ -108,17 +108,22 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   const token = (body.token ?? "").trim();
   const paymentMethodId = (body.paymentMethodId ?? "").trim();
   const paymentTypeId = (body.paymentTypeId ?? "credit_card").trim() || "credit_card";
-  const orderId = (body.orderId ?? `ped-${Date.now()}`).trim();
+  const orderId = (body.orderId ?? `ped-${Date.now()}`)
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64) || `ped-${Date.now()}`;
 
-  if (!Number.isFinite(amount) || amount <= 0 || !token || !paymentMethodId) {
+  if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000 || !token || !paymentMethodId) {
     return jsonResponse(
-      { ok: false, error: "Dados de pagamento incompletos (valor, token ou bandeira)." },
+      { ok: false, error: "Dados de pagamento incompletos ou valor inválido." },
       400,
     );
   }
 
   const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila19.com.br";
-  const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "";
+  const nameParts = (body.payerName ?? "").trim().split(/\s+/).filter(Boolean);
+  const firstName = nameParts[0] || "";
+  const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
   const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
   const idType = (body.identificationType ?? "CPF").trim() || "CPF";
   const parsedIssuerId = Number(body.issuerId);
@@ -145,6 +150,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     payer: {
       email: payerEmail,
       ...(firstName ? { first_name: firstName } : {}),
+      ...(lastName ? { last_name: lastName } : {}),
       ...(idNumber
         ? {
             identification: {
@@ -456,8 +462,12 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   }
 
   const amount = Number(body.amount);
-  const orderId = (body.orderId ?? `ped-${Date.now()}`).trim();
-  if (!Number.isFinite(amount) || amount <= 0) {
+  const orderId =
+    (body.orderId ?? `ped-${Date.now()}`)
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 64) || `ped-${Date.now()}`;
+  if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000) {
     return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
   }
 

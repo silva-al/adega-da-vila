@@ -16,7 +16,7 @@ export type OrderStatus =
   | "ENTREGUE"
   | "CANCELADO";
 
-export type PaymentMethod = "PIX" | "CARTAO_CREDITO" | "WHATSAPP";
+export type PaymentMethod = "PIX" | "CARTAO_CREDITO" | "CARTAO_DEBITO" | "WHATSAPP";
 
 export interface Usuario {
   id: string;

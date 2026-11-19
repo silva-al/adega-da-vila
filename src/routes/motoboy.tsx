@@ -597,7 +597,13 @@ function MotoboyPage() {
                       {order.pagamento?.status === "PAGO" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
                           <CheckCircle2 className="h-3 w-3" />
-                          Pago online ({order.metodoPgto === "PIX" ? "Pix" : "Cartão"})
+                          Pago online (
+                          {order.metodoPgto === "PIX"
+                            ? "Pix"
+                            : order.metodoPgto === "CARTAO_DEBITO"
+                              ? "Débito"
+                              : "Crédito"}
+                          )
                         </span>
                       ) : order.metodoPgto === "PIX" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-300">
@@ -605,7 +611,8 @@ function MotoboyPage() {
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                          Cobrar na entrega (Maquininha)
+                          Cobrar na entrega (Maquininha •{" "}
+                          {order.metodoPgto === "CARTAO_DEBITO" ? "Débito" : "Crédito"})
                         </span>
                       )}
                     </div>
@@ -617,7 +624,11 @@ function MotoboyPage() {
                       {brl(order.total)}
                     </span>
                     <span className="text-[10px] font-bold text-muted-foreground uppercase">
-                      {order.metodoPgto === "CARTAO_CREDITO" ? "Cartão" : order.metodoPgto}
+                      {order.metodoPgto === "CARTAO_CREDITO"
+                        ? "Crédito"
+                        : order.metodoPgto === "CARTAO_DEBITO"
+                          ? "Débito"
+                          : order.metodoPgto}
                     </span>
                   </div>
                 </div>
