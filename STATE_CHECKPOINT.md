@@ -1,13 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 21:48 (-03:00)  
+**Última atualização:** 2026-11-18 21:58 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Nova Tela de Pedidos do Cliente (`/pedidos`) + Fluxo de Separação e Liberação pela Dona da Adega na tela `/motoboy` e `/pedidos` (`src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `src/lib/store.ts`, `src/lib/payments.ts`, `src/routeTree.gen.ts`)**:
-  - **Redirecionamento automático pós-pagamento**: assim que o cliente paga (Pix confirmado, Crédito/Débito aprovado ou Pagar na Entrega), ele é enviado diretamente para a nova tela `/pedidos?pedido=<id>` (`src/routes/pedidos.tsx`).
-  - **Etapa 1 — Separação na Adega (`PENDENTE`)**: o cliente vê na tela dele que a Adega está separando as bebidas geladas. Na tela `/motoboy` (e também em `/pedidos?modo=loja`), a dona da adega pode marcar o checklist dos itens separados na geladeira e clicar em **"Pedido Separado • Liberar p/ Cliente e Entregar ao Motoboy"** (`releaseOrderFromStore`).
-  - **Etapa 2 — Pedido Separado e Liberado (`PREPARANDO`)**: ao clicar em liberar, aparece instantaneamente na tela do cliente (`"✅ Pedido separado e liberado para o motoboy!"` + notificação sonora/push), e na tela `/motoboy` o card muda para verde liberando os botões **"Motoboy: Iniciar Entrega"** e **"Iniciar e Abrir Maps"**, seguindo o fluxo normal de rota e GPS ao vivo.
+- **Tela exclusiva da Adega para Separar Pedidos (`/pedidos`) + Fluxo de liberação para o cliente (em *Meus Pedidos* no app) e envio para o Motoboy (`src/routes/pedidos.tsx`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/lib/store.ts`, `src/lib/payments.ts`, `src/routeTree.gen.ts`)**:
+  - **No App do Cliente (`/`)**: quando o cliente paga, o app abre diretamente o modal **Meus Pedidos** dentro da própria loja (sem redirecionar para link externo de cliente), mostrando `"Separando na Adega"` (`"🍺 A Adega está separando seu pedido..."`).
+  - **Tela `/pedidos` (Exclusiva da Adega)**: limpa e direta, sem visão de cliente e sem abas extras — exibe apenas os pedidos para separar com os **itens do pedido**, o **endereço de entrega** e o botão **"Enviar para o Motoboy"** (`releaseOrderFromStore`).
+  - **Envio ao Motoboy (`/motoboy`)**: assim que a dona da adega clica em **"Enviar para o Motoboy"** em `/pedidos`, o pedido some da lista de separação, atualiza para o cliente em *Meus Pedidos* (`"✅ Pedido separado e enviado para o motoboy!"`) e aparece na aba **Novos** do `/motoboy` para o entregador aceitar e iniciar a rota normalmente.
 - **Adição da forma de pagamento explícita "Pagar na entrega" (`src/lib/store.ts`, `src/lib/payments.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`)**:
   - Adicionado `"PAGAR_NA_ENTREGA"` ao tipo `PaymentMethod` e quarto botão **Pagar na entrega** no seletor de formas de pagamento da sacola (ao lado de **Pix**, **Crédito** e **Débito**).
   - Ao escolher **Pagar na entrega**, o pedido é finalizado e liberado imediatamente para o painel `/motoboy` com o selo `Cobrar na entrega (Maquininha / Dinheiro)`, informando ao cliente que o motoboy leva a maquininha (Crédito, Débito ou Pix na maquininha) ou recebe em dinheiro na porta.

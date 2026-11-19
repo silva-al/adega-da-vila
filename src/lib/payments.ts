@@ -162,13 +162,12 @@ export function isOrderReadyForStorePreparation(order: Pedido): boolean {
 }
 
 /**
- * Um pedido aparece na tela do motoboy (/motoboy) assim que o pagamento for confirmado
- * (ou quando for Pagar na entrega), inicialmente na aba "Separar (Adega)" (status === "PENDENTE")
- * onde a dona da adega separa os itens e clica em "Liberar Pedido e Entregar p/ Motoboy"
- * (mudando para status === "PREPARANDO").
+ * Um pedido só aparece para o motoboy aceitar (/motoboy) depois que:
+ * 1) O pagamento foi confirmado (ou é Pagar na entrega), E
+ * 2) A dona da adega separou o pedido em `/pedidos` e clicou em "Enviar para o Motoboy" (status === "PREPARANDO").
  */
 export function isOrderReleasedForMotoboy(order: Pedido): boolean {
-  if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
+  if (order.status !== "PREPARANDO") return false;
   return !isAwaitingOnlinePayment(order);
 }
 

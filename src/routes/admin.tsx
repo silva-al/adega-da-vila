@@ -209,7 +209,7 @@ function AdminPage() {
               <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
             <a
-              href="/pedidos?modo=loja"
+              href="/pedidos"
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-extrabold text-amber-300 transition hover:border-amber-400"
             >
               <span>Separar Pedidos</span>
