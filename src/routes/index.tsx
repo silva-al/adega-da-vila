@@ -48,6 +48,7 @@ import {
   calculateDeliveryFeeByKm,
   cancelOrderDelivery,
   createNewOrder,
+  deleteOrder,
   fetchIsRainingHortolandia,
   getMyOrderIds,
   isAfterMidnightNow,
@@ -3967,7 +3968,6 @@ function Index() {
                       placeholder="Cidade / UF"
                       className="w-full rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
                     />
-                    {gpsLocationBlock}
                   </div>
                 </div>
 
@@ -4571,8 +4571,6 @@ function Index() {
                 placeholder="Cidade / UF"
                 className="w-full rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
               />
-
-              {gpsLocationBlock}
 
               <button
                 type="button"
