@@ -36,25 +36,56 @@ interface CreateOrderBody {
   paymentTypeId?: string;
   installments?: number;
   issuerId?: string;
+  payerName?: string;
   payerEmail?: string;
   identificationType?: string;
   identificationNumber?: string;
 }
 
 interface MercadoPagoOrderResponse {
-  id?: string;
+  id?: string | number;
   status?: string;
   status_detail?: string;
   external_reference?: string;
   transactions?: {
     payments?: Array<{
-      id?: string;
+      id?: string | number;
       status?: string;
       status_detail?: string;
     }>;
   };
-  errors?: Array<{ message?: string; code?: string }>;
+  errors?: Array<{ message?: string; code?: string; details?: string[] }>;
+  cause?: Array<{ description?: string; code?: string | number }>;
   message?: string;
+}
+
+function translateCardRejectionDetail(statusDetail?: string): string {
+  switch ((statusDetail ?? "").toLowerCase()) {
+    case "cc_rejected_insufficient_amount":
+      return "Saldo ou limite insuficiente no cartão. Tente outro cartão ou pague via Pix.";
+    case "cc_rejected_bad_filled_security_code":
+      return "Código de segurança (CVV) incorreto. Confira os dígitos atrás do cartão.";
+    case "cc_rejected_bad_filled_date":
+      return "Data de validade do cartão incorreta. Confira o mês e o ano.";
+    case "cc_rejected_bad_filled_card_number":
+      return "Número do cartão inválido. Confira os dígitos e tente novamente.";
+    case "cc_rejected_bad_filled_other":
+      return "Algum dado do cartão ou CPF foi preenchido incorretamente. Confira e tente novamente.";
+    case "cc_rejected_call_for_authorize":
+      return "Pagamento não autorizado pelo banco emissor. Autorize no app do banco ou use outro cartão.";
+    case "cc_rejected_card_disabled":
+      return "Este cartão está bloqueado ou não habilitado para compras online.";
+    case "cc_rejected_duplicated_payment":
+      return "Pagamento duplicado detectado. Aguarde alguns instantes antes de tentar novamente.";
+    case "cc_rejected_high_risk":
+      return "Pagamento recusado pela análise antifraude do Mercado Pago. Tente outro cartão ou Pix.";
+    case "cc_rejected_max_attempts":
+      return "Limite de tentativas excedido neste cartão. Tente outro cartão ou Pix.";
+    case "cc_rejected_card_error":
+      return "Não foi possível processar este cartão. Tente outro cartão ou Pix.";
+    default:
+      return "Pagamento recusado pela operadora do cartão. Verifique os dados ou tente outro cartão.";
+  }
 }
 
 async function handleCreateOrder(request: Request, env: EnvLike): Promise<Response> {
@@ -86,40 +117,34 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
-  const amountStr = amount.toFixed(2);
-  const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila.com.br";
+  const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila19.com.br";
+  const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "";
   const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
   const idType = (body.identificationType ?? "CPF").trim() || "CPF";
+  const parsedIssuerId = Number(body.issuerId);
 
   const origin = new URL(request.url).origin;
   const isPublicHttps = origin.startsWith("https://") && !origin.includes("localhost");
 
   const mpPayload: Record<string, unknown> = {
-    type: "online",
-    processing_mode: "automatic",
-    external_reference: orderId,
-    total_amount: amountStr,
+    transaction_amount: Number(amount.toFixed(2)),
+    token,
     description: (body.description ?? `Pedido ${body.orderCode ?? orderId} - Adega da Vila`).slice(
       0,
       200,
     ),
+    installments:
+      paymentTypeId === "debit_card"
+        ? 1
+        : Math.max(1, Math.min(12, Number(body.installments) || 1)),
+    payment_method_id: paymentMethodId,
+    ...(Number.isFinite(parsedIssuerId) && parsedIssuerId > 0 ? { issuer_id: parsedIssuerId } : {}),
+    external_reference: orderId,
+    statement_descriptor: "ADEGA DA VILA",
     ...(isPublicHttps ? { notification_url: `${origin}/api/mercadopago/webhook` } : {}),
-    transactions: {
-      payments: [
-        {
-          amount: amountStr,
-          payment_method: {
-            id: paymentMethodId,
-            type: paymentTypeId,
-            token,
-            installments: Math.max(1, Math.min(12, Number(body.installments) || 1)),
-            ...(body.issuerId ? { issuer_id: String(body.issuerId) } : {}),
-          },
-        },
-      ],
-    },
     payer: {
       email: payerEmail,
+      ...(firstName ? { first_name: firstName } : {}),
       ...(idNumber
         ? {
             identification: {
@@ -131,7 +156,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     },
   };
 
-  const mpRes = await fetch("https://api.mercadopago.com/v1/orders", {
+  const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -141,10 +166,14 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     body: JSON.stringify(mpPayload),
   });
 
-  const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
+  let mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
 
-  if (!mpRes.ok) {
-    const firstErr = mpData.errors?.[0]?.message || mpData.message || `HTTP ${mpRes.status}`;
+  if (!mpRes.ok || !mpData.id) {
+    const firstErr =
+      mpData.cause?.[0]?.description ||
+      mpData.errors?.[0]?.message ||
+      mpData.message ||
+      `HTTP ${mpRes.status}`;
     return jsonResponse(
       {
         ok: false,
@@ -155,34 +184,42 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
-  const firstPayment = mpData.transactions?.payments?.[0];
-  const orderStatus = (mpData.status ?? "").toLowerCase();
-  const paymentStatus = (firstPayment?.status ?? "").toLowerCase();
-  const statusDetail = firstPayment?.status_detail || mpData.status_detail || "";
+  // Confirma o status real diretamente na API de consulta do Mercado Pago
+  const paymentId = String(mpData.id);
+  try {
+    const verifyRes = await fetch(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (verifyRes.ok) {
+      const verifiedData = (await verifyRes.json().catch(() => null)) as MercadoPagoOrderResponse | null;
+      if (verifiedData?.id) {
+        mpData = verifiedData;
+      }
+    }
+  } catch {
+    // Mantém a resposta autoritativa da criação se a consulta imediata falhar por rede
+  }
 
-  const approved =
-    orderStatus === "processed" ||
-    orderStatus === "approved" ||
-    paymentStatus === "processed" ||
-    paymentStatus === "approved";
+  const paymentStatus = (mpData.status ?? "").toLowerCase();
+  const statusDetail = mpData.status_detail ?? "";
 
+  const approved = paymentStatus === "approved" || paymentStatus === "processed";
   const rejected =
-    orderStatus === "failed" ||
-    orderStatus === "cancelled" ||
-    orderStatus === "rejected" ||
-    paymentStatus === "failed" ||
-    paymentStatus === "rejected";
+    paymentStatus === "rejected" ||
+    paymentStatus === "cancelled" ||
+    paymentStatus === "failed";
 
   if (rejected) {
     return jsonResponse(
       {
         ok: false,
         approved: false,
-        mpOrderId: mpData.id,
-        mpPaymentId: firstPayment?.id,
-        status: paymentStatus || orderStatus,
+        mpOrderId: paymentId,
+        mpPaymentId: paymentId,
+        status: paymentStatus,
         statusDetail,
-        error: "Pagamento recusado pela operadora do cartão. Verifique os dados ou tente outro cartão.",
+        error: translateCardRejectionDetail(statusDetail),
       },
       402,
     );
@@ -191,9 +228,9 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   return jsonResponse({
     ok: true,
     approved,
-    mpOrderId: mpData.id,
-    mpPaymentId: firstPayment?.id,
-    status: paymentStatus || orderStatus || "in_process",
+    mpOrderId: paymentId,
+    mpPaymentId: paymentId,
+    status: paymentStatus || "in_process",
     statusDetail,
   });
 }
@@ -269,7 +306,7 @@ async function syncOrderPaymentToSupabase(
     paymentStatus = "ESTORNADO";
   }
 
-  const selectUrl = `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}&select=id,pagamento`;
+  const selectUrl = `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}&select=id,cliente`;
   const existingRes = await fetch(selectUrl, {
     headers: {
       apikey: supabaseKey,
@@ -280,19 +317,24 @@ async function syncOrderPaymentToSupabase(
 
   const rows = (await existingRes.json().catch(() => [])) as Array<{
     id?: string;
-    pagamento?: Record<string, unknown>;
+    cliente?: Record<string, unknown>;
   }>;
   const row = rows[0];
   if (!row) return;
 
+  const existingCliente = (row.cliente ?? {}) as Record<string, unknown>;
+  const existingPagamento = (existingCliente["pagamento"] ?? {}) as Record<string, unknown>;
+
   const updatedPagamento = {
-    ...(row.pagamento ?? {}),
+    ...existingPagamento,
     gateway: "MERCADO_PAGO",
     externalPaymentId: mpOrderId,
     status: paymentStatus,
     ...(paymentStatus === "PAGO"
       ? {
-          paidAt: (row.pagamento as { paidAt?: string } | undefined)?.paidAt ?? new Date().toISOString(),
+          paidAt:
+            (existingPagamento as { paidAt?: string } | undefined)?.paidAt ??
+            new Date().toISOString(),
           refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
         }
       : {}),
@@ -305,7 +347,13 @@ async function syncOrderPaymentToSupabase(
       Authorization: `Bearer ${supabaseKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ pagamento: updatedPagamento }),
+    body: JSON.stringify({
+      cliente: {
+        ...existingCliente,
+        pagamento: updatedPagamento,
+      },
+      updated_at: new Date().toISOString(),
+    }),
   });
 }
 
@@ -324,15 +372,23 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
     id?: string | number;
   };
 
-  const resourceId = String(body.data?.id ?? url.searchParams.get("data.id") ?? body.id ?? "").trim();
-  const topic = (body.type ?? body.topic ?? url.searchParams.get("type") ?? "").toLowerCase();
+  const resourceId = String(
+    body.data?.id ?? url.searchParams.get("data.id") ?? url.searchParams.get("id") ?? body.id ?? "",
+  ).trim();
+  const topic = (
+    body.type ??
+    body.topic ??
+    url.searchParams.get("type") ??
+    url.searchParams.get("topic") ??
+    ""
+  ).toLowerCase();
 
   if (!resourceId) {
     return jsonResponse({ received: true });
   }
 
   try {
-    const isPaymentTopic = topic === "payment" && /^\d+$/.test(resourceId);
+    const isPaymentTopic = (topic === "payment" || !topic) && /^\d+$/.test(resourceId);
     const lookupUrl = isPaymentTopic
       ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(resourceId)}`
       : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(resourceId)}`;
@@ -465,6 +521,16 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   }
 
   const normalizedStatus = (mpData.status ?? "pending").toLowerCase();
+  if (
+    normalizedStatus === "rejected" ||
+    normalizedStatus === "cancelled" ||
+    normalizedStatus === "failed"
+  ) {
+    return jsonResponse(
+      { ok: false, error: "Não foi possível gerar o Pix no Mercado Pago. Tente novamente." },
+      502,
+    );
+  }
   const paid = normalizedStatus === "approved" || normalizedStatus === "processed";
 
   return jsonResponse({

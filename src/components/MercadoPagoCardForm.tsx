@@ -62,6 +62,7 @@ interface MercadoPagoCardFormProps {
   disabled?: boolean;
   disabledReason?: string;
   description: string;
+  payerName?: string;
   payerEmail?: string;
   onBeforeSubmit?: () => boolean;
   onPaymentSuccess: (result: MercadoPagoCardSuccess) => void;
@@ -72,6 +73,7 @@ export function MercadoPagoCardForm({
   disabled = false,
   disabledReason,
   description,
+  payerName,
   payerEmail,
   onBeforeSubmit,
   onPaymentSuccess,
@@ -82,8 +84,20 @@ export function MercadoPagoCardForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const callbacksRef = useRef({ onBeforeSubmit, onPaymentSuccess, description, payerEmail });
-  callbacksRef.current = { onBeforeSubmit, onPaymentSuccess, description, payerEmail };
+  const callbacksRef = useRef({
+    onBeforeSubmit,
+    onPaymentSuccess,
+    description,
+    payerName,
+    payerEmail,
+  });
+  callbacksRef.current = {
+    onBeforeSubmit,
+    onPaymentSuccess,
+    description,
+    payerName,
+    payerEmail,
+  };
 
   useEffect(() => {
     if (!MP_PUBLIC_KEY || amount <= 0) {
@@ -97,13 +111,16 @@ export function MercadoPagoCardForm({
     setLoading(true);
     setErrorMsg(null);
 
+    const containerEl = document.getElementById(containerId);
+    if (containerEl) containerEl.innerHTML = "";
+
     void loadMercadoPagoSdk()
       .then(async () => {
         if (cancelled || !window.MercadoPago) return;
         const mp = new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
         const bricksBuilder = mp.bricks();
 
-        brickController = await bricksBuilder.create("cardPayment", containerId, {
+        const controller = await bricksBuilder.create("cardPayment", containerId, {
           initialization: {
             amount: Number(amount.toFixed(2)),
             ...(callbacksRef.current.payerEmail
@@ -166,10 +183,11 @@ export function MercadoPagoCardForm({
                     paymentTypeId: cardFormData.payment_type_id ?? "credit_card",
                     installments: cardFormData.installments ?? 1,
                     issuerId: cardFormData.issuer_id,
+                    payerName: callbacksRef.current.payerName,
                     payerEmail:
                       cardFormData.payer?.email ||
                       callbacksRef.current.payerEmail ||
-                      "cliente@adegadavila.com.br",
+                      "cliente@adegadavila19.com.br",
                     identificationType: cardFormData.payer?.identification?.type ?? "CPF",
                     identificationNumber: cardFormData.payer?.identification?.number ?? "",
                   }),
@@ -197,7 +215,7 @@ export function MercadoPagoCardForm({
                   mpOrderId: data.mpOrderId || orderId,
                   ...(data.mpPaymentId ? { mpPaymentId: data.mpPaymentId } : {}),
                   approved: Boolean(data.approved),
-                  status: data.status || "processed",
+                  status: data.status || "in_process",
                 });
               } catch {
                 setErrorMsg("Erro de conexão ao processar pagamento. Tente novamente.");
@@ -207,6 +225,16 @@ export function MercadoPagoCardForm({
             },
           },
         });
+
+        if (cancelled) {
+          try {
+            controller.unmount();
+          } catch {
+            // ignore unmount errors
+          }
+          return;
+        }
+        brickController = controller;
       })
       .catch((err) => {
         if (!cancelled) {

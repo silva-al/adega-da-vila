@@ -182,6 +182,19 @@ export function prepareCancellationPaymentState(
     };
   }
 
+  if (prev?.gateway === "MERCADO_PAGO" && prev?.status !== "PAGO") {
+    return {
+      ...prev,
+      gateway: "MERCADO_PAGO",
+      status: "NAO_APLICAVEL",
+      refundMethod: "NENHUM",
+      ...(options?.reason ? { refundReason: options.reason } : {}),
+      cancelledBy: options?.cancelledBy ?? "CLIENTE",
+      refundRequestedAt: now,
+      refundMessage: "Pedido cancelado antes da confirmação do pagamento (sem cobrança).",
+    };
+  }
+
   const defaultMessage =
     order.metodoPgto === "PIX"
       ? "PIX: devolução automática para o banco do cliente solicitada."
@@ -213,6 +226,20 @@ export async function requestAutomaticRefund(
       gateway: order.pagamento?.gateway ?? "MANUAL",
       status: "NAO_APLICAVEL",
       message: "Pedido sem pagamento online.",
+    };
+  }
+
+  if (
+    order.pagamento?.status === "NAO_APLICAVEL" ||
+    (order.pagamento?.gateway === "MERCADO_PAGO" &&
+      order.pagamento?.status !== "PAGO" &&
+      order.pagamento?.status !== "ESTORNO_SOLICITADO")
+  ) {
+    return {
+      ok: true,
+      gateway: order.pagamento?.gateway ?? "MERCADO_PAGO",
+      status: "NAO_APLICAVEL",
+      message: "Pedido cancelado antes da confirmação do pagamento (sem cobrança).",
     };
   }
 

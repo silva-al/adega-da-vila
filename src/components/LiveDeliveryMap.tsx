@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import L from "leaflet";
+import type * as LeafletTypes from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { haversineMeters } from "@/lib/routeOrder";
 
@@ -23,11 +23,12 @@ export default function LiveDeliveryMap({
   heightClassName = "h-56",
 }: LiveDeliveryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const driverMarkerRef = useRef<L.Marker | null>(null);
-  const destMarkerRef = useRef<L.Marker | null>(null);
-  const routeHaloRef = useRef<L.Polyline | null>(null);
-  const routeLineRef = useRef<L.Polyline | null>(null);
+  const leafletRef = useRef<typeof LeafletTypes | null>(null);
+  const mapRef = useRef<LeafletTypes.Map | null>(null);
+  const driverMarkerRef = useRef<LeafletTypes.Marker | null>(null);
+  const destMarkerRef = useRef<LeafletTypes.Marker | null>(null);
+  const routeHaloRef = useRef<LeafletTypes.Polyline | null>(null);
+  const routeLineRef = useRef<LeafletTypes.Polyline | null>(null);
   const lastRoutedRef = useRef<{
     dLat: number;
     dLng: number;
@@ -36,10 +37,95 @@ export default function LiveDeliveryMap({
   } | null>(null);
   const hasFittedRef = useRef(false);
 
-  useEffect(() => {
-    if (!containerRef.current) return;
+  const drawRoute = async (
+    L: typeof LeafletTypes,
+    map: LeafletTypes.Map,
+    dLat: number,
+    dLng: number,
+    tLat: number,
+    tLng: number,
+    isCancelled: () => boolean,
+  ) => {
+    const prev = lastRoutedRef.current;
+    const movedEnough =
+      !prev ||
+      haversineMeters(prev.dLat, prev.dLng, dLat, dLng) >= 25 ||
+      haversineMeters(prev.tLat, prev.tLng, tLat, tLng) >= 25;
 
-    if (!mapRef.current) {
+    if (!movedEnough) return;
+    lastRoutedRef.current = { dLat, dLng, tLat, tLng };
+
+    const applyPolyline = (coords: [number, number][], dashed = false) => {
+      if (isCancelled() || !mapRef.current) return;
+      if (routeHaloRef.current) {
+        routeHaloRef.current.setLatLngs(coords);
+      } else {
+        routeHaloRef.current = L.polyline(coords, {
+          color: "#064e3b",
+          weight: dashed ? 6 : 9,
+          opacity: 0.55,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(map);
+      }
+
+      if (routeLineRef.current) {
+        routeLineRef.current.setLatLngs(coords);
+        routeLineRef.current.setStyle({ dashArray: dashed ? "6, 8" : undefined });
+      } else {
+        routeLineRef.current = L.polyline(coords, {
+          color: "#34d399",
+          weight: 4.5,
+          opacity: 1,
+          dashArray: dashed ? "6, 8" : undefined,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(map);
+      }
+
+      if (!hasFittedRef.current) {
+        hasFittedRef.current = true;
+        map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 17 });
+      }
+    };
+
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${dLng},${dLat};${tLng},${tLat}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Rota indisponível");
+      const data = await res.json();
+      if (isCancelled()) return;
+
+      const geometryCoords = data.routes?.[0]?.geometry?.coordinates;
+      if (Array.isArray(geometryCoords) && geometryCoords.length > 0) {
+        const coords = geometryCoords.map(
+          (c: [number, number]) => [c[1], c[0]] as [number, number],
+        );
+        applyPolyline(coords, false);
+        return;
+      }
+      throw new Error("Sem geometria");
+    } catch {
+      if (isCancelled()) return;
+      applyPolyline(
+        [
+          [dLat, dLng],
+          [tLat, tLng],
+        ],
+        true,
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !containerRef.current) return;
+    let cancelled = false;
+
+    void import("leaflet").then((mod) => {
+      if (cancelled || !containerRef.current || mapRef.current) return;
+      const L = (mod.default ?? mod) as typeof LeafletTypes;
+      leafletRef.current = L;
+
       const map = L.map(containerRef.current, {
         zoomControl: false,
         attributionControl: false,
@@ -108,13 +194,18 @@ export default function LiveDeliveryMap({
       hasFittedRef.current = false;
       lastRoutedRef.current = null;
       window.setTimeout(() => map.invalidateSize(), 150);
-    }
+
+      void drawRoute(L, map, driverLat, driverLng, destLat, destLng, () => cancelled);
+    });
 
     return () => {
+      cancelled = true;
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
+      driverMarkerRef.current = null;
+      destMarkerRef.current = null;
       routeHaloRef.current = null;
       routeLineRef.current = null;
     };
@@ -122,87 +213,17 @@ export default function LiveDeliveryMap({
   }, []);
 
   useEffect(() => {
+    const L = leafletRef.current;
     const map = mapRef.current;
     const driverMarker = driverMarkerRef.current;
     const destMarker = destMarkerRef.current;
-    if (!map || !driverMarker || !destMarker) return;
+    if (!L || !map || !driverMarker || !destMarker) return;
 
     driverMarker.setLatLng([driverLat, driverLng]);
     destMarker.setLatLng([destLat, destLng]);
 
-    const prev = lastRoutedRef.current;
-    const movedEnough =
-      !prev ||
-      haversineMeters(prev.dLat, prev.dLng, driverLat, driverLng) >= 25 ||
-      haversineMeters(prev.tLat, prev.tLng, destLat, destLng) >= 25;
-
-    if (!movedEnough) return;
-    lastRoutedRef.current = { dLat: driverLat, dLng: driverLng, tLat: destLat, tLng: destLng };
-
-    const applyPolyline = (coords: [number, number][], dashed = false) => {
-      if (routeHaloRef.current) {
-        routeHaloRef.current.setLatLngs(coords);
-      } else {
-        routeHaloRef.current = L.polyline(coords, {
-          color: "#064e3b",
-          weight: dashed ? 6 : 9,
-          opacity: 0.55,
-          lineCap: "round",
-          lineJoin: "round",
-        }).addTo(map);
-      }
-
-      if (routeLineRef.current) {
-        routeLineRef.current.setLatLngs(coords);
-        routeLineRef.current.setStyle({ dashArray: dashed ? "6, 8" : undefined });
-      } else {
-        routeLineRef.current = L.polyline(coords, {
-          color: "#34d399",
-          weight: 4.5,
-          opacity: 1,
-          dashArray: dashed ? "6, 8" : undefined,
-          lineCap: "round",
-          lineJoin: "round",
-        }).addTo(map);
-      }
-
-      if (!hasFittedRef.current) {
-        hasFittedRef.current = true;
-        map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 17 });
-      }
-    };
-
     let cancelled = false;
-    const fetchRoute = async () => {
-      try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${driverLng},${driverLat};${destLng},${destLat}?overview=full&geometries=geojson`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Rota indisponível");
-        const data = await res.json();
-        if (cancelled) return;
-
-        const geometryCoords = data.routes?.[0]?.geometry?.coordinates;
-        if (Array.isArray(geometryCoords) && geometryCoords.length > 0) {
-          const coords = geometryCoords.map(
-            (c: [number, number]) => [c[1], c[0]] as [number, number],
-          );
-          applyPolyline(coords, false);
-          return;
-        }
-        throw new Error("Sem geometria");
-      } catch {
-        if (cancelled) return;
-        applyPolyline(
-          [
-            [driverLat, driverLng],
-            [destLat, destLng],
-          ],
-          true,
-        );
-      }
-    };
-
-    void fetchRoute();
+    void drawRoute(L, map, driverLat, driverLng, destLat, destLng, () => cancelled);
 
     return () => {
       cancelled = true;

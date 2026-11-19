@@ -1,9 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 20:20 (-03:00)  
+**Última atualização:** 2026-11-18 21:08 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção completa de pagamentos Pix + Cartão no Mercado Pago e recuperação pós-desligamento (`src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/routes/__root.tsx`, `src/lib/error-page.ts`)**:
+  - **Recuperação de `src/routes/index.tsx`**: restaurado o arquivo após corrupção por desligamento abrupto (`0x00`), reaplicando todas as edições da sessão anterior e validando com `npx tsc --noEmit` (0 erros).
+  - **Cartão Online via `/v1/payments` (`src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`)**: migrada a criação de pagamento no cartão para `/v1/payments` com verificação imediata do status na API do Mercado Pago, tradução detalhada de motivos de recusa (`translateCardRejectionDetail`), passagem de `payerName` e desmontagem segura do CardPayment Brick.
+  - **Pix oficial via Mercado Pago + verificação em tempo real (`src/routes/index.tsx`, `src/routes/motoboy.tsx`)**: quando `isMercadoPagoConfigured` está ativo, clicar em **Gerar Pix para Pagar** chama `handleStartPixPayment()` (`/api/mercadopago/create-pix`), persiste `pendingPixPayment` em `localStorage`, consulta `/api/mercadopago/payment-status` automaticamente a cada 3,5s (além do botão **Já paguei • verificar agora** em *Meus Pedidos*), e só libera o pedido para `/motoboy` e para a barra de rastreamento após `pagamento.status === "PAGO"`.
+  - **Persistência no Supabase em `cliente.pagamento` (`src/lib/store.ts`, `src/server/mercadopago.ts`)**: sincronização do status de pagamento e estorno dentro da coluna JSONB `cliente` (`buildSupabaseClientePayload`), evitando erro caso a tabela não possua coluna separada `pagamento`, além de `mergePaymentMetadata()` para não regredir status `PAGO`/`ESTORNADO` em eventos Realtime.
+  - **Dados do cliente zerados por padrão e validação inline (`src/routes/index.tsx`)**: removidos dados pré-preenchidos legados (`LEGACY_ADDRESS_STORAGE_KEY`), mantido formulário limpo para o próprio cliente preencher nome, WhatsApp, endereço e número antes de liberar o pagamento, com feedback inline (`checkoutError`).
+  - **SSR & Idioma (`src/components/LiveDeliveryMap.tsx`, `src/routes/__root.tsx`, `src/lib/error-page.ts`)**: import dinâmico do Leaflet no cliente, `lang="pt-BR" translate="no"` e páginas de erro em português.
 - **Regra automática de taxa de entrega (horário normal vs. após 00:00 ou chuva) (`src/lib/store.ts`, `src/routes/index.tsx`)**:
   - **Horário normal (sem chuva e antes das 00:00):** até `2 km` = **R$ 5,00**, até `5 km` = **R$ 8,00**, acima de `5 km` = **R$ 10,00**.
   - **Após 00:00 (00:00–05:59 Brasília) ou chovendo em Hortolândia (detecção automática via Open-Meteo):** até `2 km` = **R$ 7,00**, até `5 km` = **R$ 10,00**, acima de `5 km` = **R$ 12,00**.
@@ -148,8 +155,12 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
+- `src/components/LiveDeliveryMap.tsx`
+- `src/components/MercadoPagoCardForm.tsx`
+- `src/lib/error-page.ts`
 - `src/lib/payments.ts`
 - `src/lib/store.ts`
+- `src/routes/__root.tsx`
 - `src/routes/index.tsx`
 - `src/routes/motoboy.tsx`
 - `src/server/mercadopago.ts`

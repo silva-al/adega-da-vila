@@ -1594,59 +1594,7 @@ export const DEFAULT_DRIVER: Entregador = {
   antiGpsFakeOk: true,
 };
 
-const INITIAL_CLIENT: Usuario = {
-  id: "usr-01",
-  nome: "Carlos Eduardo Mendes",
-  email: "carlos.mendes@email.com",
-  telefone: "5519995518980",
-  dataNasc: "1995-04-12",
-  endereco: "Av. Paulista, 1000 - Bela Vista",
-  lat: -23.5649,
-  lng: -46.652,
-  criadoEm: new Date().toISOString(),
-};
-
-const INITIAL_ORDERS: Pedido[] = [
-  {
-    id: "ped-9841",
-    codigo: "#9841",
-    clienteId: INITIAL_CLIENT.id,
-    cliente: INITIAL_CLIENT,
-    entregadorId: DEFAULT_DRIVER.id,
-    entregador: DEFAULT_DRIVER,
-    status: "EM_ROTA",
-    subtotal: 86.8,
-    frete: 5.9,
-    total: 92.7,
-    metodoPgto: "PIX",
-    distanciaMetros: 850,
-    notificadoGeofence: false,
-    criadoEm: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-    itens: [
-      {
-        productId: 1,
-        name: "Cerveja IPA Artesanal 500ml",
-        price: 14.9,
-        qty: 2,
-        emoji: "🍺",
-      },
-      {
-        productId: 3,
-        name: "Pack 12 Cervejas 350ml",
-        price: 49.9,
-        qty: 1,
-        emoji: "🍻",
-      },
-      {
-        productId: 11,
-        name: "Saco de Gelo 5kg",
-        price: 12.0,
-        qty: 1,
-        emoji: "🧊",
-      },
-    ],
-  },
-];
+const INITIAL_ORDERS: Pedido[] = [];
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -1718,7 +1666,7 @@ const PENDING_UNSYNCED_TTL_MS = 15 * 60_000;
 const SYNCED_SHIELD_TTL_MS = 15_000;
 const DELETED_TOMBSTONE_TTL_MS = 10 * 60_000;
 
-const DEMO_ORDER_IDS = new Set(INITIAL_ORDERS.map((o) => o.id));
+const DEMO_ORDER_IDS = new Set(["ped-9841"]);
 
 interface PendingMutation {
   status: OrderStatus;
@@ -2075,9 +2023,20 @@ interface SupabaseOrderRow {
   distancia_metros: number;
   notificado_geofence: boolean;
   criado_em: string;
-  cliente: Usuario;
+  cliente: Usuario & { pagamento?: PaymentMetadata };
   itens: OrderItem[];
   entregador?: Entregador | null;
+  pagamento?: PaymentMetadata | null;
+}
+
+function buildSupabaseClientePayload(
+  cliente: Usuario,
+  pagamento?: PaymentMetadata,
+): Usuario & { pagamento?: PaymentMetadata } {
+  return {
+    ...cliente,
+    ...(pagamento ? { pagamento } : {}),
+  };
 }
 
 function orderToRow(order: Pedido): SupabaseOrderRow {
@@ -2092,18 +2051,21 @@ function orderToRow(order: Pedido): SupabaseOrderRow {
     distancia_metros: order.distanciaMetros,
     notificado_geofence: order.notificadoGeofence,
     criado_em: order.criadoEm,
-    cliente: order.cliente,
+    cliente: buildSupabaseClientePayload(order.cliente, order.pagamento),
     itens: order.itens,
     entregador: order.entregador ?? DEFAULT_DRIVER,
   };
 }
 
 function rowToOrder(row: SupabaseOrderRow): Pedido {
+  const rawCliente = (row.cliente ?? {}) as Usuario & { pagamento?: PaymentMetadata };
+  const { pagamento: clientePagamento, ...cleanCliente } = rawCliente;
+  const resolvedPagamento = row.pagamento ?? clientePagamento;
   return {
     id: row.id,
     codigo: row.codigo,
-    clienteId: row.cliente?.id ?? `usr-${row.id}`,
-    cliente: row.cliente,
+    clienteId: cleanCliente?.id ?? `usr-${row.id}`,
+    cliente: cleanCliente as Usuario,
     entregadorId: row.entregador?.id ?? DEFAULT_DRIVER.id,
     entregador: normalizeDriverOrigin(row.entregador),
     status: row.status,
@@ -2111,6 +2073,7 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
     frete: Number(row.frete),
     total: Number(row.total),
     metodoPgto: row.metodo_pgto,
+    ...(resolvedPagamento ? { pagamento: resolvedPagamento } : {}),
     itens: row.itens ?? [],
     distanciaMetros: Number(row.distancia_metros ?? 1200),
     notificadoGeofence: Boolean(row.notificado_geofence),
@@ -2145,24 +2108,49 @@ function enqueueOrderWrite(orderId: string, task: () => Promise<void>) {
   orderWriteQueues.set(orderId, next);
 }
 
+function mergePaymentMetadata(
+  localPag?: PaymentMetadata,
+  incomingPag?: PaymentMetadata,
+): PaymentMetadata | undefined {
+  if (!incomingPag) return localPag;
+  if (!localPag) return incomingPag;
+  if (incomingPag.status === "PAGO" || incomingPag.status === "ESTORNADO") {
+    return incomingPag;
+  }
+  if (localPag.status === "PAGO" || localPag.status === "ESTORNADO") {
+    return localPag;
+  }
+  if (
+    localPag.status === "ESTORNO_SOLICITADO" &&
+    incomingPag.status === "PENDENTE"
+  ) {
+    return localPag;
+  }
+  return { ...localPag, ...incomingPag };
+}
+
 function mergeIncomingOrder(local: Pedido | undefined, incoming: Pedido): Pedido | null {
   if (isOrderDeleted(incoming.id)) return null;
+  const mergedPayment = mergePaymentMetadata(local?.pagamento, incoming.pagamento);
+  const incomingWithPayment: Pedido = mergedPayment
+    ? { ...incoming, pagamento: mergedPayment }
+    : incoming;
   const pending = pendingMutations[incoming.id];
   if (pending) {
     const ttl = pending.synced ? SYNCED_SHIELD_TTL_MS : PENDING_UNSYNCED_TTL_MS;
     if (Date.now() - pending.at >= ttl) {
       delete pendingMutations[incoming.id];
       savePendingMutations();
-      return incoming;
+      return incomingWithPayment;
     }
     if (!pending.synced || incoming.status !== pending.status) {
       return applyPendingMutationToOrder({
-        ...(local ?? incoming),
-        ...incoming,
+        ...(local ?? incomingWithPayment),
+        ...incomingWithPayment,
       });
     }
   }
-  return incoming;
+  return incomingWithPayment;
 }
 
 function resendPendingOperations(remote: Pedido[]) {
@@ -2329,7 +2317,10 @@ function syncInsertOrderToSupabase(order: Pedido) {
 function syncUpdateOrderInSupabase(
   orderId: string,
   patch: Partial<
-    Pick<SupabaseOrderRow, "status" | "distancia_metros" | "notificado_geofence" | "entregador">
+    Pick<
+      SupabaseOrderRow,
+      "status" | "distancia_metros" | "notificado_geofence" | "entregador" | "cliente"
+    >
   >,
   fallbackFullOrder?: Pedido,
 ) {
@@ -2520,9 +2511,9 @@ export function createNewOrder(params: {
   const id = params.id ?? `ped-${Date.now()}`;
   const cliente: Usuario = {
     id: `usr-${Date.now()}`,
-    nome: params.nome.trim() || "Cliente Adega",
-    email: params.email?.trim() || "cliente@adegadavila.com.br",
-    telefone: params.telefone.replace(/\D/g, "") || "5519995518980",
+    nome: params.nome.trim() || "Cliente",
+    email: params.email?.trim() || "cliente@adegadavila19.com.br",
+    telefone: params.telefone.replace(/\D/g, ""),
     dataNasc: "1996-01-01",
     endereco: params.endereco,
     lat: params.lat,
@@ -2595,7 +2586,7 @@ export function updateOrderClienteCoords(
   accuracyMetros?: number,
   force = false,
 ) {
-  let updatedCliente: Usuario | undefined;
+  let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) => {
@@ -2613,18 +2604,21 @@ export function updateOrderClienteCoords(
       } else if (!localizacaoPrecisa) {
         delete baseCliente.accuracyMetros;
       }
-      updatedCliente = baseCliente;
-      return { ...o, cliente: updatedCliente };
+      updatedOrder = { ...o, cliente: baseCliente };
+      return updatedOrder;
     }),
   }));
   const client = supabase;
-  if (!updatedCliente || !client || isOrderDeleted(orderId)) return;
-  const clienteToSave = updatedCliente;
+  if (!updatedOrder || !client || isOrderDeleted(orderId)) return;
+  const orderToSave = updatedOrder;
   enqueueOrderWrite(orderId, async () => {
     if (isOrderDeleted(orderId)) return;
     const { error } = await client
       .from("orders")
-      .update({ cliente: clienteToSave, updated_at: new Date().toISOString() })
+      .update({
+        cliente: buildSupabaseClientePayload(orderToSave.cliente, orderToSave.pagamento),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", orderId);
     if (error) console.error("Erro ao salvar coordenadas do pedido:", error.message);
   });
@@ -2652,14 +2646,25 @@ export function updateOrderPaymentStatus(
 
   const client = supabase;
   if (!updatedOrder || !client || isOrderDeleted(orderId)) return updatedOrder;
-  const pagamentoToSave = updatedOrder.pagamento;
+  const orderToSave = updatedOrder;
   enqueueOrderWrite(orderId, async () => {
     if (isOrderDeleted(orderId)) return;
-    const { error } = await client
+    const clientePayload = buildSupabaseClientePayload(orderToSave.cliente, orderToSave.pagamento);
+    const { data, error } = await client
       .from("orders")
-      .update({ pagamento: pagamentoToSave, updated_at: new Date().toISOString() })
-      .eq("id", orderId);
-    if (error) console.error("Erro ao atualizar pagamento do pedido:", error.message);
+      .update({ cliente: clientePayload, updated_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .select("id");
+    if (error) {
+      console.error("Erro ao atualizar pagamento do pedido:", error.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      const { error: upsertErr } = await client
+        .from("orders")
+        .upsert(orderToRow(orderToSave), { onConflict: "id" });
+      if (upsertErr) console.error("Erro ao salvar pagamento completo no Supabase:", upsertErr.message);
+    }
   });
   return updatedOrder;
 }
@@ -2839,29 +2844,37 @@ export function cancelOrderDelivery(orderId: string, options?: RefundRequestOpti
         : o,
     ),
   }));
-  syncUpdateOrderInSupabase(orderId, { status: "CANCELADO" }, updatedOrder);
+  syncUpdateOrderInSupabase(
+    orderId,
+    {
+      status: "CANCELADO",
+      ...(updatedOrder && pagamento
+        ? { cliente: buildSupabaseClientePayload(updatedOrder.cliente, pagamento) }
+        : {}),
+    },
+    updatedOrder,
+  );
 
   if (updatedOrder && updatedOrder.metodoPgto !== "WHATSAPP") {
     void requestAutomaticRefund(updatedOrder, options).then((res) => {
+      const nextPagamento: PaymentMetadata = {
+        ...updatedOrder.pagamento,
+        gateway: res.gateway,
+        status: res.status,
+        ...(res.refundId ? { refundId: res.refundId } : {}),
+        ...(res.refundedAt ? { refundedAt: res.refundedAt } : {}),
+        ...(res.error ? { refundError: res.error } : {}),
+        refundMessage: res.message,
+      };
       setState((prev) => ({
         ...prev,
         orders: prev.orders.map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                pagamento: {
-                  ...o.pagamento,
-                  gateway: res.gateway,
-                  status: res.status,
-                  ...(res.refundId ? { refundId: res.refundId } : {}),
-                  ...(res.refundedAt ? { refundedAt: res.refundedAt } : {}),
-                  ...(res.error ? { refundError: res.error } : {}),
-                  refundMessage: res.message,
-                },
-              }
-            : o,
+          o.id === orderId ? { ...o, pagamento: nextPagamento } : o,
         ),
       }));
+      syncUpdateOrderInSupabase(orderId, {
+        cliente: buildSupabaseClientePayload(updatedOrder.cliente, nextPagamento),
+      });
     });
   }
 }

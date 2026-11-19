@@ -601,7 +601,7 @@ function MotoboyPage() {
                         </span>
                       ) : order.metodoPgto === "PIX" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-300">
-                          Pix direto (Nubank)
+                          Pix (Aguardando confirmação)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
