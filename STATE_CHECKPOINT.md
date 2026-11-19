@@ -1,12 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 22:11 (-03:00)  
+**Última atualização:** 2026-11-18 22:22 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
-- **Tela exclusiva de Pagamento Pix (com QR Code + Copiar Código Pix + Copiar Chave Pix) e sincronização GPS 100% invisível (`src/routes/index.tsx`)**:
-  - **Sincronização GPS 100% automática e invisível**: removido o bloco visual (`gpsLocationBlock` — *"Sincronização inteligente..."*, checkbox e botão *"Localização exata salva..."*) para não poluir a tela do cliente, mantendo toda a inteligência automática nos bastidores.
-  - **Tela dedicada apenas para o Pix**: removido o card intermediário *"Pix via Mercado Pago • Confirmação automática / Clique em Gerar Pix para Pagar"* de dentro da sacola. Agora, ao apertar em **Pix** (ou em **Pagar com Pix**), abre diretamente a **Tela Exclusiva do Pix** em tela cheia com o **QR Code grande**, botão **Copiar Código Pix (Copia e Cola)** e botão **Copiar Chave Pix (`68184839000160`)**, com confirmação automática assim que o pagamento cai.
+- **Pix direto na mesma tela da sacola (sem abrir nova tela pesada) e 100% automático sem botão manual "Já paguei" (`src/routes/index.tsx`)**:
+  - **Na mesma tela da sacola (zero modal extra)**: o QR Code do Pix, o botão **Copiar Código Pix (Copia e Cola)** e o botão **Copiar Chave Pix (`68184839000160`)** agora aparecem diretamente dentro da própria sacola assim que o cliente seleciona **Pix** e preenche os dados de entrega — exatamente igual à experiência leve de Crédito e Débito.
+  - **Remoção total do botão "Já paguei — verificar agora"**: removido o botão manual para deixar o fluxo 100% automático. A liberação do pedido ocorre exclusivamente quando a API oficial do Mercado Pago (`/v1/payments/{id}` via polling automático a cada 3s + webhook `/api/mercadopago/webhook`) retorna `status === "approved"` / `"processed"` — zero risco de um pedido cair para a loja sem o dinheiro ter entrado na conta.
+  - **Sincronização GPS 100% automática e invisível**: removido o bloco visual (`gpsLocationBlock`) para não poluir a tela do cliente.
 - **Remoção do aviso "Finalize clicando em Pagar no formulário do cartão acima" + Prioridade do aviso de notificações ("Ligar avisos") na tela pós-pagamento (`src/routes/index.tsx`)**:
   - Removido o texto `"Finalize clicando em Pagar no formulário do cartão acima."` da sacola quando Crédito/Débito está selecionado.
   - Adicionado o card de ativação de notificações (`"Ative as notificações para receber aviso quando o motoboy sair e chegar perto."` com botão **`Ligar avisos`**) em destaque na tela de **Pedido Confirmado** logo que o cliente termina de pagar, mantendo-o também na sacola e em *Meus Pedidos*.

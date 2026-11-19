@@ -543,7 +543,6 @@ function Index() {
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const [checkingOrderId, setCheckingOrderId] = useState<string | null>(null);
 
   const [cart, setCart] = useState<Record<number, number>>({});
   const [comboCart, setComboCart] = useState<ComboCartItem[]>([]);
@@ -616,7 +615,6 @@ function Index() {
     qrCodeBase64: string;
     amount: number;
   } | null>(null);
-  const [checkingPaymentNow, setCheckingPaymentNow] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Pedido | null>(null);
   const [orderSuccessToast, setOrderSuccessToast] = useState<string | null>(null);
   const [proximityAlertOrder, setProximityAlertOrder] = useState<Pedido | null>(null);
@@ -1585,7 +1583,6 @@ function Index() {
         return;
       }
 
-      setCartOpen(false);
       setPendingPixPayment({
         orderId: createdOrder.id,
         orderCode: createdOrder.codigo,
@@ -1604,9 +1601,7 @@ function Index() {
   async function verifyOrderPaymentById(
     orderId: string,
     mpPaymentId: string,
-    manual = false,
   ): Promise<"paid" | "failed" | "pending" | "error"> {
-    if (manual) setCheckingOrderId(orderId);
     try {
       const res = await fetch(
         `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
@@ -1631,6 +1626,7 @@ function Index() {
           setComboCart([]);
           setPendingPixPayment(null);
           setPixError(null);
+          setCartOpen(false);
           if (paidOrder) setConfirmedOrder(paidOrder);
           setOrderSuccessToast(
             `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} enviado para separação na Adega.`,
@@ -1642,11 +1638,6 @@ function Index() {
             `Pagamento confirmado! Pedido ${paidOrder.codigo} enviado para separação na Adega.`,
           );
           setTimeout(() => setOrderSuccessToast(null), 6000);
-        } else if (manual && paidOrder) {
-          setOrderSuccessToast(
-            `Pagamento confirmado! Pedido ${paidOrder.codigo} liberado para a Adega.`,
-          );
-          setTimeout(() => setOrderSuccessToast(null), 6000);
         }
         return "paid";
       }
@@ -1656,29 +1647,17 @@ function Index() {
       return "pending";
     } catch {
       return "error";
-    } finally {
-      if (manual) setCheckingOrderId(null);
     }
   }
 
-  async function verifyPendingPixPayment(manual = false) {
+  async function verifyPendingPixPayment() {
     if (!pendingPixPayment) return;
-    if (manual) setCheckingPaymentNow(true);
-    try {
-      const result = await verifyOrderPaymentById(
-        pendingPixPayment.orderId,
-        pendingPixPayment.mpPaymentId,
-        false,
-      );
-      if (result === "failed") {
-        setPixError("Este Pix expirou ou foi recusado. Cancele e gere um novo.");
-      } else if (result === "pending" && manual) {
-        setPixError("Pagamento ainda não identificado pelo banco. Aguarde alguns segundos e tente novamente.");
-      } else if (result === "error" && manual) {
-        setPixError("Não foi possível consultar o Mercado Pago agora. Tente novamente.");
-      }
-    } finally {
-      if (manual) setCheckingPaymentNow(false);
+    const result = await verifyOrderPaymentById(
+      pendingPixPayment.orderId,
+      pendingPixPayment.mpPaymentId,
+    );
+    if (result === "failed") {
+      setPixError("Este Pix expirou ou foi recusado. Gere um novo abaixo.");
     }
   }
 
@@ -1695,6 +1674,7 @@ function Index() {
       setPinnedOrderId(syncedOrder.id);
       setPendingPixPayment(null);
       setPixError(null);
+      setCartOpen(false);
       setConfirmedOrder(syncedOrder);
       setOrderSuccessToast(
         `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} enviado para separação na Adega.`,
@@ -1707,12 +1687,56 @@ function Index() {
     }
   }, [pendingPixPayment, orders]);
 
+  // Auto-gera o QR Code Pix inline na mesma tela da sacola assim que os dados de entrega estiverem preenchidos
+  useEffect(() => {
+    if (
+      cartOpen &&
+      paymentMethod === "PIX" &&
+      isMercadoPagoConfigured &&
+      !pendingPixPayment &&
+      !pixGenerating &&
+      !pixError &&
+      total > 0 &&
+      customerName.trim().length >= 2 &&
+      customerPhone.replace(/\D/g, "").length >= 10 &&
+      street.trim().length > 0 &&
+      addressNumber.trim().length > 0
+    ) {
+      void handleStartPixPayment();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    cartOpen,
+    paymentMethod,
+    pendingPixPayment,
+    pixGenerating,
+    pixError,
+    total,
+    customerName,
+    customerPhone,
+    street,
+    addressNumber,
+  ]);
+
+  // Se o cliente alterar a sacola enquanto um Pix ainda não pago estava aberto inline,
+  // cancela o Pix antigo para gerar um novo com o valor atualizado
   useEffect(() => {
     if (!pendingPixPayment) return;
-    void verifyPendingPixRef.current(false);
+    if (Math.abs(pendingPixPayment.amount - total) > 0.009) {
+      cancelOrderDelivery(pendingPixPayment.orderId, {
+        cancelledBy: "CLIENTE",
+        reason: "Valor da sacola alterado antes de pagar o Pix.",
+      });
+      setPendingPixPayment(null);
+    }
+  }, [total, pendingPixPayment]);
+
+  useEffect(() => {
+    if (!pendingPixPayment) return;
+    void verifyPendingPixRef.current();
     const timer = window.setInterval(() => {
-      void verifyPendingPixRef.current(false);
-    }, 3500);
+      void verifyPendingPixRef.current();
+    }, 3000);
     return () => window.clearInterval(timer);
   }, [pendingPixPayment?.orderId, pendingPixPayment?.mpPaymentId]);
 
@@ -1743,7 +1767,7 @@ function Index() {
     const paymentId = confirmedOrder.pagamento.externalPaymentId;
     const orderId = confirmedOrder.id;
     const timer = window.setInterval(async () => {
-      const result = await verifyOrderPaymentById(orderId, paymentId, false);
+      const result = await verifyOrderPaymentById(orderId, paymentId);
       if (result === "failed") {
         cancelOrderDelivery(orderId, {
           reason: "Pagamento recusado pelo Mercado Pago",
@@ -3384,33 +3408,10 @@ function Index() {
                       <span className="text-primary">{brl(o.total)}</span>
                     </div>
                     {isAwaitingOnlinePayment(o) && (
-                      <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
+                      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
                         <p>
-                          ⏳ Aguardando confirmação do pagamento via Mercado Pago — o pedido só é liberado para o motoboy após o pagamento cair na conta.
+                          ⏳ Aguardando confirmação automática do pagamento via Mercado Pago — o pedido só é liberado após o pagamento cair na conta.
                         </p>
-                        {o.pagamento?.externalPaymentId && (
-                          <button
-                            type="button"
-                            disabled={checkingOrderId === o.id}
-                            onClick={() =>
-                              void verifyOrderPaymentById(
-                                o.id,
-                                o.pagamento!.externalPaymentId!,
-                                true,
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-black text-black transition hover:brightness-110 disabled:opacity-60"
-                          >
-                            {checkingOrderId === o.id ? (
-                              <>
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                                Verificando...
-                              </>
-                            ) : (
-                              "Já paguei • verificar agora"
-                            )}
-                          </button>
-                        )}
                       </div>
                     )}
                     {o.status === "CANCELADO" &&
@@ -3836,7 +3837,8 @@ function Index() {
                       type="button"
                       onClick={() => {
                         setPaymentMethod("PIX");
-                        if (isMercadoPagoConfigured) {
+                        setPixError(null);
+                        if (isMercadoPagoConfigured && !pendingPixPayment) {
                           void handleStartPixPayment();
                         }
                       }}
@@ -3893,55 +3895,215 @@ function Index() {
                     </button>
                   </div>
 
-                  {paymentMethod === "PIX" && pixError && (
-                    <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] font-semibold text-destructive">
-                      {pixError}
-                    </p>
-                  )}
+                  {paymentMethod === "PIX" && (
+                    <div className="space-y-3 rounded-2xl border border-primary/35 bg-background p-3.5">
+                      {isMercadoPagoConfigured ? (
+                        pendingPixPayment ? (
+                          <div className="flex flex-col items-center gap-3">
+                            <div className="text-center space-y-0.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
+                                <QrCode className="h-3 w-3" />
+                                QR CODE PIX OFICIAL • {brl(pendingPixPayment.amount)}
+                              </span>
+                              <p className="text-[11px] text-muted-foreground">
+                                Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie abaixo
+                              </p>
+                            </div>
 
-                  {paymentMethod === "PIX" && !isMercadoPagoConfigured && (
-                    <div className="space-y-2.5 rounded-2xl border bg-background p-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white p-1.5 text-black">
-                          <QrCode className="h-10 w-10" />
-                        </div>
-                        <div className="space-y-1">
-                          <span className="inline-block rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-300">
-                            Pix direto • Nubank
-                          </span>
-                          <p className="text-[11px] font-medium text-foreground">
-                            Chave Pix (CNPJ): <span className="font-mono">{PIX_KEY}</span>
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          readOnly
-                          value={pixPayload}
-                          className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(pixPayload);
-                            setPixCopied(true);
-                            setTimeout(() => setPixCopied(false), 2000);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
-                        >
-                          {pixCopied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
-                              Copiado
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              Copiar Pix
-                            </>
-                          )}
-                        </button>
-                      </div>
+                            {pendingPixPayment.qrCodeBase64 ? (
+                              <img
+                                src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
+                                alt="QR Code Pix"
+                                className="h-44 w-44 rounded-2xl bg-white p-2 shadow-md"
+                              />
+                            ) : (
+                              <div className="grid h-36 w-36 place-items-center rounded-2xl bg-white p-2 text-black">
+                                <QrCode className="h-28 w-28" />
+                              </div>
+                            )}
+
+                            {/* Botão Copiar Código Pix Copia e Cola */}
+                            <div className="w-full space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(pendingPixPayment.qrCode);
+                                  setPixCopied(true);
+                                  setTimeout(() => setPixCopied(false), 2500);
+                                }}
+                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-xs font-black text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
+                              >
+                                {pixCopied ? (
+                                  <>
+                                    <Check className="h-4 w-4" />
+                                    <span>Código Pix Copiado!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-4 w-4" />
+                                    <span>Copiar Código Pix (Copia e Cola)</span>
+                                  </>
+                                )}
+                              </button>
+                              <input
+                                readOnly
+                                value={pendingPixPayment.qrCode}
+                                className="w-full truncate rounded-lg border bg-card px-2.5 py-1 text-center font-mono text-[10px] text-muted-foreground"
+                              />
+                            </div>
+
+                            {/* Opção Copiar Chave Pix CNPJ */}
+                            <div className="flex w-full items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
+                              <div className="min-w-0">
+                                <span className="block text-[10px] font-bold text-muted-foreground uppercase">
+                                  Chave Pix (CNPJ)
+                                </span>
+                                <span className="font-mono font-extrabold text-foreground">
+                                  {PIX_KEY}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(PIX_KEY);
+                                  setPixKeyCopied(true);
+                                  setTimeout(() => setPixKeyCopied(false), 2500);
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
+                              >
+                                {pixKeyCopied ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Chave Copiada</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    <span>Copiar Chave Pix</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+
+                            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                              Aguardando pagamento no banco (confirmação 100% automática)...
+                            </p>
+                          </div>
+                        ) : pixGenerating ? (
+                          <div className="flex flex-col items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
+                            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                            <span className="font-bold text-foreground">
+                              Gerando QR Code Pix oficial...
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
+                              <div className="min-w-0">
+                                <span className="block text-[10px] font-bold text-muted-foreground uppercase">
+                                  Chave Pix (CNPJ)
+                                </span>
+                                <span className="font-mono font-extrabold text-foreground">
+                                  {PIX_KEY}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(PIX_KEY);
+                                  setPixKeyCopied(true);
+                                  setTimeout(() => setPixKeyCopied(false), 2500);
+                                }}
+                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
+                              >
+                                {pixKeyCopied ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Chave Copiada</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    <span>Copiar Chave Pix</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              Preencha seus dados de entrega acima e toque em <strong className="text-foreground">Mostrar QR Code Pix</strong> abaixo para gerar o QR Code aqui mesmo.
+                            </p>
+                          </div>
+                        )
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
+                            <div className="min-w-0">
+                              <span className="block text-[10px] font-bold text-muted-foreground uppercase">
+                                Chave Pix (CNPJ)
+                              </span>
+                              <span className="font-mono font-extrabold text-foreground">
+                                {PIX_KEY}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(PIX_KEY);
+                                setPixKeyCopied(true);
+                                setTimeout(() => setPixKeyCopied(false), 2500);
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
+                            >
+                              {pixKeyCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Chave Copiada</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  <span>Copiar Chave Pix</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              readOnly
+                              value={pixPayload}
+                              className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(pixPayload);
+                                setPixCopied(true);
+                                setTimeout(() => setPixCopied(false), 2000);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
+                            >
+                              {pixCopied ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                  Copiado
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copiar Pix
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </>
+                      )}
+
+                      {pixError && (
+                        <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] font-semibold text-destructive">
+                          {pixError}
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -4088,7 +4250,8 @@ function Index() {
                   {!(
                     (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
                     isMercadoPagoConfigured
-                  ) && (
+                  ) &&
+                    !(paymentMethod === "PIX" && isMercadoPagoConfigured && pendingPixPayment) && (
                       <button
                         disabled={!customAddress.trim() || pixGenerating}
                         onClick={() => {
@@ -4102,9 +4265,9 @@ function Index() {
                       >
                         {paymentMethod === "PIX"
                           ? pixGenerating
-                            ? "Abrindo tela do Pix..."
+                            ? "Gerando QR Code Pix..."
                             : isMercadoPagoConfigured
-                              ? `Pagar com Pix (${brl(total)})`
+                              ? `Mostrar QR Code Pix (${brl(total)})`
                               : `Confirmar Pedido via Pix (${brl(total)})`
                           : paymentMethod === "PAGAR_NA_ENTREGA"
                             ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
@@ -4297,139 +4460,6 @@ function Index() {
         >
           <MessageCircle className="h-6 w-6 fill-white" />
         </a>
-      )}
-
-      {/* Dedicated Full Pix Payment Screen */}
-      {pendingPixPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md">
-          <div className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-primary/50 bg-card p-6 shadow-2xl">
-            <div className="text-center space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-300">
-                <QrCode className="h-3.5 w-3.5" />
-                PAGAMENTO PIX • ADEGA DA VILA
-              </span>
-              <h2 className="text-2xl font-black text-foreground">
-                {brl(pendingPixPayment.amount)}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Pedido <strong className="text-primary font-mono">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie o código Pix abaixo.
-              </p>
-            </div>
-
-            <div className="mt-4 flex flex-col items-center gap-3.5 rounded-2xl border bg-background/85 p-4">
-              {pendingPixPayment.qrCodeBase64 ? (
-                <img
-                  src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
-                  alt="QR Code Pix"
-                  className="h-52 w-52 rounded-2xl bg-white p-2.5 shadow-lg"
-                />
-              ) : (
-                <div className="grid h-44 w-44 place-items-center rounded-2xl bg-white p-3 text-black">
-                  <QrCode className="h-32 w-32" />
-                </div>
-              )}
-
-              {/* Opção 1: Botão grande para Copiar Código Pix Copia e Cola */}
-              <div className="w-full space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(pendingPixPayment.qrCode);
-                    setPixCopied(true);
-                    setTimeout(() => setPixCopied(false), 2500);
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110 active:scale-95"
-                >
-                  {pixCopied ? (
-                    <>
-                      <Check className="h-4 w-4" />
-                      <span>Código Pix Copiado!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-4 w-4" />
-                      <span>Copiar Código Pix (Copia e Cola)</span>
-                    </>
-                  )}
-                </button>
-
-                <input
-                  readOnly
-                  value={pendingPixPayment.qrCode}
-                  className="w-full truncate rounded-xl border bg-card px-3 py-1.5 text-center font-mono text-[10px] text-muted-foreground"
-                />
-              </div>
-
-              {/* Opção 2: Copiar a Chave Pix CNPJ da Adega */}
-              <div className="flex w-full items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
-                <div className="min-w-0">
-                  <span className="block text-[10px] font-bold text-muted-foreground uppercase">
-                    Chave Pix (CNPJ)
-                  </span>
-                  <span className="font-mono font-extrabold text-foreground">{PIX_KEY}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(PIX_KEY);
-                    setPixKeyCopied(true);
-                    setTimeout(() => setPixKeyCopied(false), 2500);
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-3 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
-                >
-                  {pixKeyCopied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Chave Copiada</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copiar Chave Pix</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-                Confirmação automática assim que você pagar no banco...
-              </p>
-
-              {pixError && (
-                <p className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-[11px] font-semibold text-amber-200">
-                  {pixError}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-4 space-y-2">
-              <button
-                type="button"
-                disabled={checkingPaymentNow}
-                onClick={() => void verifyPendingPixPayment(true)}
-                className="w-full rounded-2xl bg-emerald-500 py-3 text-sm font-black text-black shadow-lg transition hover:brightness-110 disabled:opacity-60"
-              >
-                {checkingPaymentNow ? "Consultando pagamento..." : "Já paguei — verificar agora"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  cancelOrderDelivery(pendingPixPayment.orderId, {
-                    cancelledBy: "CLIENTE",
-                    reason: "Cliente voltou para escolher outra forma de pagamento.",
-                  });
-                  setPendingPixPayment(null);
-                  setPixError(null);
-                  setCartOpen(true);
-                }}
-                className="w-full rounded-2xl border bg-background py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
-              >
-                Voltar e trocar forma de pagamento
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Order Confirmed Screen / Modal */}
