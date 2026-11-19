@@ -2814,6 +2814,25 @@ export function resetActiveDeliveriesOriginToAdega() {
   }
 }
 
+/**
+ * Quando o dono da adega termina de separar os produtos na loja e clica em
+ * "Pedido Separado • Liberar para Motoboy", o pedido muda de PENDENTE para PREPARANDO,
+ * avisa o cliente na tela de pedido que já foi separado/liberado e aparece no /motoboy.
+ */
+export function releaseOrderFromStore(orderId: string) {
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  if (!existing || existing.status !== "PENDENTE") return;
+  markPendingMutation(orderId, { status: "PREPARANDO" });
+  const updatedOrder: Pedido = { ...existing, status: "PREPARANDO" };
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, status: "PREPARANDO" } : o,
+    ),
+  }));
+  syncUpdateOrderInSupabase(orderId, { status: "PREPARANDO" }, updatedOrder);
+}
+
 export function acceptOrderForDelivery(orderId: string) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || (existing.status !== "PENDENTE" && existing.status !== "PREPARANDO")) return;

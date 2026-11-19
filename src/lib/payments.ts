@@ -152,9 +152,20 @@ export function isAwaitingOnlinePayment(order: Pedido): boolean {
 }
 
 /**
- * Um pedido só é liberado para o painel do motoboy quando:
- * - For pagamento na entrega (Maquininha / Dinheiro, sem gateway online), OU
+ * Um pedido é liberado para o painel de separação da loja (/pedidos) assim que:
+ * - For Pagar na entrega (Maquininha / Dinheiro), OU
  * - For Pix / Cartão Online com status confirmado como "PAGO" pela API do Mercado Pago.
+ */
+export function isOrderReadyForStorePreparation(order: Pedido): boolean {
+  if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
+  return !isAwaitingOnlinePayment(order);
+}
+
+/**
+ * Um pedido aparece na tela do motoboy (/motoboy) assim que o pagamento for confirmado
+ * (ou quando for Pagar na entrega), inicialmente na aba "Separar (Adega)" (status === "PENDENTE")
+ * onde a dona da adega separa os itens e clica em "Liberar Pedido e Entregar p/ Motoboy"
+ * (mudando para status === "PREPARANDO").
  */
 export function isOrderReleasedForMotoboy(order: Pedido): boolean {
   if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;

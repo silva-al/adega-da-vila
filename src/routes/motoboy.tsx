@@ -19,6 +19,7 @@ import {
   cancelOrderDelivery,
   clearCancelledOrders,
   deleteOrder,
+  releaseOrderFromStore,
   resetGeofenceCacheForOrder,
   updateActiveDeliveriesDriverLocation,
   updateOrderDistance,
@@ -99,6 +100,9 @@ function MotoboyPage() {
   const hasRestoredTabRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [checkedItemsByOrder, setCheckedItemsByOrder] = useState<
+    Record<string, Record<number, boolean>>
+  >({});
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
   const [driverGpsStatus, setDriverGpsStatus] = useState<
     "idle" | "active" | "standby_far" | "error"
@@ -179,6 +183,19 @@ function MotoboyPage() {
   const fullRouteMapsUrl = useMemo(() => buildMultiStopMapsUrl(emRota), [emRota]);
 
   const autoNotifiedRef = useRef<Set<string>>(new Set());
+
+  const toggleItemChecked = (orderId: string, itemIdx: number) => {
+    setCheckedItemsByOrder((prev) => {
+      const currentOrder = prev[orderId] ?? {};
+      return {
+        ...prev,
+        [orderId]: {
+          ...currentOrder,
+          [itemIdx]: !currentOrder[itemIdx],
+        },
+      };
+    });
+  };
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -534,24 +551,30 @@ function MotoboyPage() {
         ) : (
           activeList.map((order, index) => {
             const mapsUrl = buildMapsDirectionsUrl(order);
-            const isNew = order.status === "PENDENTE" || order.status === "PREPARANDO";
+            const isAwaitingStoreRelease = order.status === "PENDENTE";
+            const isReleasedForMotoboy = order.status === "PREPARANDO";
+            const isNew = isAwaitingStoreRelease || isReleasedForMotoboy;
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
             const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
             const adegaKm = getOrderDistanceKm(order, geocodedCoords);
+            const checkedMap = checkedItemsByOrder[order.id] ?? {};
+            const checkedCount = order.itens.filter((_, idx) => checkedMap[idx]).length;
 
             return (
               <article
                 key={order.id}
                 className={`rounded-3xl border bg-card p-4 shadow-sm transition ${
-                  isNew
-                    ? "border-primary/60 ring-1 ring-primary/20"
-                    : isActive && index === 0
-                      ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
-                      : isActive
-                        ? "border-red-500/50 ring-1 ring-red-500/15"
-                        : "border-border/60 opacity-90"
+                  isAwaitingStoreRelease
+                    ? "border-amber-500/70 ring-1 ring-amber-500/25"
+                    : isReleasedForMotoboy
+                      ? "border-emerald-500/70 ring-1 ring-emerald-500/25"
+                      : isActive && index === 0
+                        ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
+                        : isActive
+                          ? "border-red-500/50 ring-1 ring-red-500/15"
+                          : "border-border/60 opacity-90"
                 }`}
               >
                 {/* Cabeçalho do pedido */}
@@ -572,27 +595,31 @@ function MotoboyPage() {
                       )}
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                          isNew
-                            ? "bg-primary/15 text-primary"
-                            : order.status === "PROXIMO_500M"
-                              ? "bg-amber-500/20 text-amber-300"
-                              : isActive
-                                ? "bg-sky-500/15 text-sky-300"
-                                : isCancelled
-                                  ? "bg-destructive/15 text-destructive"
-                                  : "bg-emerald-500/15 text-emerald-400"
+                          isAwaitingStoreRelease
+                            ? "bg-amber-500/20 text-amber-300"
+                            : isReleasedForMotoboy
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : order.status === "PROXIMO_500M"
+                                ? "bg-amber-500/20 text-amber-300"
+                                : isActive
+                                  ? "bg-sky-500/15 text-sky-300"
+                                  : isCancelled
+                                    ? "bg-destructive/15 text-destructive"
+                                    : "bg-emerald-500/15 text-emerald-400"
                         }`}
                       >
                         <Clock className="h-3 w-3" />
-                        {isNew
-                          ? "Novo Pedido"
-                          : order.status === "PROXIMO_500M"
-                            ? "Chegando (<500m)"
-                            : isActive
-                              ? "Em Rota"
-                              : isCancelled
-                                ? "Cancelada"
-                                : "Entregue"}
+                        {isAwaitingStoreRelease
+                          ? "1º Separar na Adega"
+                          : isReleasedForMotoboy
+                            ? "2º Separado • Pronto p/ Motoboy"
+                            : order.status === "PROXIMO_500M"
+                              ? "Chegando (<500m)"
+                              : isActive
+                                ? "Em Rota"
+                                : isCancelled
+                                  ? "Cancelada"
+                                  : "Entregue"}
                       </span>
                       {order.pagamento?.status === "PAGO" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
@@ -663,54 +690,127 @@ function MotoboyPage() {
                   </div>
                 </div>
 
-                {/* Itens do pedido para conferência */}
-                <div className="mt-3 space-y-1 rounded-2xl border bg-background/50 p-3 text-xs">
-                  <p className="mb-1 text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
-                    Itens para levar
-                  </p>
-                  {order.itens.map((it, idx) => (
-                    <div key={`${order.id}-${it.productId}-${idx}`} className="flex justify-between gap-2">
-                      <span className="font-semibold text-foreground">
-                        {it.qty}x {it.name}
+                {/* Itens do pedido para conferência / separação pela dona da Adega */}
+                <div className="mt-3 space-y-1.5 rounded-2xl border bg-background/50 p-3 text-xs">
+                  <div className="mb-1 flex items-center justify-between">
+                    <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                      {isAwaitingStoreRelease
+                        ? "Itens para separar na Adega (toque para marcar)"
+                        : "Itens conferidos para levar"}
+                    </p>
+                    {isAwaitingStoreRelease && (
+                      <span className="text-[10px] font-extrabold text-amber-300">
+                        {checkedCount}/{order.itens.length} separados
                       </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        {brl(it.price * it.qty)}
-                      </span>
-                    </div>
-                  ))}
+                    )}
+                  </div>
+                  {order.itens.map((it, idx) => {
+                    const isChecked = Boolean(checkedMap[idx]);
+                    if (isAwaitingStoreRelease) {
+                      return (
+                        <button
+                          key={`${order.id}-${it.productId}-${idx}`}
+                          type="button"
+                          onClick={() => toggleItemChecked(order.id, idx)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                            isChecked
+                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                              : "bg-card text-foreground hover:border-amber-400/50"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 font-bold">
+                            <span
+                              className={`grid h-4 w-4 shrink-0 place-items-center rounded border text-[10px] font-black ${
+                                isChecked
+                                  ? "border-emerald-400 bg-emerald-500 text-black"
+                                  : "border-muted-foreground/40 bg-background"
+                              }`}
+                            >
+                              {isChecked ? "✓" : ""}
+                            </span>
+                            <span className={isChecked ? "line-through opacity-80" : ""}>
+                              {it.qty}x {it.name}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">
+                            {brl(it.price * it.qty)}
+                          </span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <div
+                        key={`${order.id}-${it.productId}-${idx}`}
+                        className="flex justify-between gap-2"
+                      >
+                        <span className="font-semibold text-foreground">
+                          {it.qty}x {it.name}
+                        </span>
+                        <span className="shrink-0 text-muted-foreground">
+                          {brl(it.price * it.qty)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Ações rápidas do Motoboy */}
+                {/* Ações rápidas: 1º Dona da Adega separa e libera -> 2º Motoboy aceita e sai */}
                 <div className="mt-3.5 space-y-2">
-                  {isNew && (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {isAwaitingStoreRelease && (
+                    <div className="space-y-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
+                      <p className="text-[11px] font-bold text-amber-200">
+                        🍺 <strong>Etapa da Adega:</strong> Separe os itens acima e clique abaixo para liberar este pedido para o cliente e entregar ao motoboy.
+                      </p>
                       <button
                         type="button"
                         onClick={() => {
-                          acceptOrderForDelivery(order.id);
+                          releaseOrderFromStore(order.id);
                           notify(
-                            `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`,
+                            `✅ Pedido ${order.codigo} separado e liberado! O cliente já foi avisado na tela dele e o motoboy já pode iniciar a entrega.`,
                           );
                         }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-extrabold text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3.5 text-xs font-black text-black shadow-lg transition hover:brightness-110 active:scale-95 sm:text-sm"
                       >
                         <PackageCheck className="h-4 w-4" />
-                        <span>Aceitar Corrida</span>
+                        <span>Pedido Separado • Liberar p/ Cliente e Entregar ao Motoboy</span>
                       </button>
+                    </div>
+                  )}
 
-                      <a
-                        href={mapsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={() => {
-                          acceptOrderForDelivery(order.id);
-                          setTab("em_rota");
-                        }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-extrabold text-black shadow transition hover:brightness-110 active:scale-95"
-                      >
-                        <Navigation className="h-4 w-4" />
-                        <span>Aceitar e Abrir Maps</span>
-                      </a>
+                  {isReleasedForMotoboy && (
+                    <div className="space-y-2">
+                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-bold text-emerald-300">
+                        ✅ <strong>Liberado pela Adega!</strong> Pedido já separado e entregue ao motoboy.
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            acceptOrderForDelivery(order.id);
+                            notify(
+                              `Pedido ${order.codigo} em rota! Aceite mais corridas ou abra sua rota.`,
+                            );
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-extrabold text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
+                        >
+                          <PackageCheck className="h-4 w-4" />
+                          <span>Motoboy: Iniciar Entrega</span>
+                        </button>
+
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={() => {
+                            acceptOrderForDelivery(order.id);
+                            setTab("em_rota");
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-extrabold text-black shadow transition hover:brightness-110 active:scale-95"
+                        >
+                          <Navigation className="h-4 w-4" />
+                          <span>Iniciar e Abrir Maps</span>
+                        </a>
+                      </div>
                     </div>
                   )}
 

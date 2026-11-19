@@ -1585,6 +1585,10 @@ function Index() {
     setCart({});
     setComboCart([]);
     setCartOpen(false);
+    if (!isAwaitingOnlinePayment(newOrder) && typeof window !== "undefined") {
+      window.location.href = `/pedidos?pedido=${encodeURIComponent(newOrder.id)}`;
+      return newOrder;
+    }
     setConfirmedOrder(newOrder);
     setOrderSuccessToast(
       isAwaitingOnlinePayment(newOrder)
@@ -1683,15 +1687,23 @@ function Index() {
           setComboCart([]);
           setPendingPixPayment(null);
           setPixError(null);
+          if (typeof window !== "undefined") {
+            window.location.href = `/pedidos?pedido=${encodeURIComponent(orderId)}`;
+            return "paid";
+          }
           if (paidOrder) setConfirmedOrder(paidOrder);
           setOrderSuccessToast(
             `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} liberado para a Adega.`,
           );
           setTimeout(() => setOrderSuccessToast(null), 6000);
         } else if (confirmedOrder?.id === orderId && paidOrder) {
+          if (typeof window !== "undefined") {
+            window.location.href = `/pedidos?pedido=${encodeURIComponent(orderId)}`;
+            return "paid";
+          }
           setConfirmedOrder(paidOrder);
           setOrderSuccessToast(
-            `Pagamento confirmado! Pedido ${paidOrder.codigo} liberado para o motoboy.`,
+            `Pagamento confirmado! Pedido ${paidOrder.codigo} liberado para a Adega.`,
           );
           setTimeout(() => setOrderSuccessToast(null), 6000);
         } else if (manual && paidOrder) {
@@ -1747,6 +1759,10 @@ function Index() {
       setPinnedOrderId(syncedOrder.id);
       setPendingPixPayment(null);
       setPixError(null);
+      if (typeof window !== "undefined") {
+        window.location.href = `/pedidos?pedido=${encodeURIComponent(syncedOrder.id)}`;
+        return;
+      }
       setConfirmedOrder(syncedOrder);
       setOrderSuccessToast(
         `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} liberado para a Adega.`,
@@ -1780,9 +1796,13 @@ function Index() {
     const synced = orders.find((o) => o.id === confirmedOrder.id);
     if (synced && synced.pagamento?.status === "PAGO") {
       setPinnedOrderId(synced.id);
+      if (typeof window !== "undefined") {
+        window.location.href = `/pedidos?pedido=${encodeURIComponent(synced.id)}`;
+        return;
+      }
       setConfirmedOrder(synced);
       setOrderSuccessToast(
-        `Pagamento confirmado! Pedido ${synced.codigo} liberado para o motoboy.`,
+        `Pagamento confirmado! Pedido ${synced.codigo} liberado para a Adega.`,
       );
       setTimeout(() => setOrderSuccessToast(null), 6000);
       return;
@@ -2022,8 +2042,8 @@ function Index() {
             {/* Right Actions */}
             <div className="flex items-center gap-2">
               {latestOrder && (
-                <button
-                  onClick={() => setOrdersOpen(true)}
+                <a
+                  href="/pedidos"
                   className="hidden items-center gap-1.5 rounded-full border bg-card px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary sm:inline-flex"
                 >
                   <ReceiptText className="h-3.5 w-3.5 text-primary" />
@@ -2034,7 +2054,7 @@ function Index() {
                       {activeOrders.length}
                     </span>
                   )}
-                </button>
+                </a>
               )}
 
               <button
@@ -2937,8 +2957,8 @@ function Index() {
             <span>Buscar</span>
           </button>
 
-          <button
-            onClick={() => setOrdersOpen(true)}
+          <a
+            href="/pedidos"
             className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground"
           >
             <div className="relative">
@@ -2950,7 +2970,7 @@ function Index() {
               )}
             </div>
             <span>Pedidos</span>
-          </button>
+          </a>
 
           <button
             onClick={() => setCartOpen(true)}
@@ -3003,8 +3023,8 @@ function Index() {
                     : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
                       ? "🛵 Motoboy em rota"
                       : trackingOrder.status === "PREPARANDO"
-                        ? "🍺 Separando seu pedido"
-                        : "⏳ Pedido recebido"}
+                        ? "✅ Pedido separado e liberado!"
+                        : "🍺 Separando seu pedido"}
                 </span>
                 <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
                   {trackingOrder.codigo || `#${trackingOrder.id.slice(-4).toUpperCase()}`}
@@ -4588,13 +4608,11 @@ function Index() {
               <button
                 type="button"
                 onClick={() => {
-                  setPinnedOrderId(confirmedOrder.id);
-                  setTrackingSheetOpen(true);
-                  setConfirmedOrder(null);
+                  window.location.href = `/pedidos?pedido=${encodeURIComponent(confirmedOrder.id)}`;
                 }}
                 className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95"
               >
-                Acompanhar Entrega ao Vivo
+                Ir para Tela do Meu Pedido
               </button>
 
               <button
