@@ -23,9 +23,11 @@ export function stripComplementForMaps(address: string): string {
     .replace(/\s*\([^)]*\)/g, "")
     .replace(/,\s*(?:n[º°o]?|num\.?|número)\s*(\d+[A-Za-z]?)\b/gi, ", $1")
     .replace(
-      /\s*[-–,]\s*(casa|apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|lote|quadra|sala|loja|andar)\b[^•,]*/gi,
+      /\s*[-–,]\s*(?:apto\.?|apartamento|bloco|bl\.?|fundos|sobrado|kitnet|sala|loja|andar)\b[^•,]*/gi,
       "",
     )
+    // Remove "Casa 2" / "Casa B" apenas quando acompanhado de número/letra curta (evita apagar bairros como "Jardim Casa Branca")
+    .replace(/\s*[-–,]\s*casa\s+(?:\d+[A-Za-z]?|[A-Za-z])(?=\s*(?:[,•]|$))/gi, "")
     .replace(/\s*•\s*/g, ", ")
     .replace(/\s*\/\s*/g, ", ")
     .replace(/\s{2,}/g, " ")
@@ -87,7 +89,7 @@ export function getOrderGpsPinUrl(order: Pedido): string | null {
     return null;
   }
   const dest = `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
-  return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${dest}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${dest}&travelmode=two-wheeler`;
 }
 
 export function haversineMeters(
@@ -145,27 +147,11 @@ export function sortOrdersNearestToFarthest(
   geocodedCoords: CoordsMap = {},
 ): Pedido[] {
   if (list.length <= 1) return list;
-  const remaining = [...list];
-  const ordered: Pedido[] = [];
-  let current = origin;
-  while (remaining.length > 0) {
-    let bestIdx = 0;
-    let bestDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < remaining.length; i++) {
-      const candidate = remaining[i];
-      if (!candidate) continue;
-      const coords = getOrderCoords(candidate, geocodedCoords);
-      const d = haversineMeters(current.lat, current.lng, coords.lat, coords.lng);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    const chosen = remaining.splice(bestIdx, 1)[0];
-    if (!chosen) break;
-    ordered.push(chosen);
-    current = getOrderCoords(chosen, geocodedCoords);
-  }
-  return ordered;
+  return [...list].sort((a, b) => {
+    const coordsA = getOrderCoords(a, geocodedCoords);
+    const coordsB = getOrderCoords(b, geocodedCoords);
+    const distA = haversineMeters(origin.lat, origin.lng, coordsA.lat, coordsA.lng);
+    const distB = haversineMeters(origin.lat, origin.lng, coordsB.lat, coordsB.lng);
+    return distA - distB;
+  });
 }
-

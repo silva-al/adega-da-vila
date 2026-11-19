@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, Loader2, Lock } from "lucide-react";
 
-import { MP_PUBLIC_KEY } from "@/lib/payments";
+import { MP_PUBLIC_KEY, saveOrderRefundToken } from "@/lib/payments";
 
 declare global {
   interface Window {
@@ -78,6 +78,7 @@ export interface MercadoPagoCardSuccess {
   mpPaymentId?: string;
   approved: boolean;
   status: string;
+  refundToken?: string;
 }
 
 interface MercadoPagoCardFormProps {
@@ -89,6 +90,7 @@ interface MercadoPagoCardFormProps {
   payerName?: string;
   payerEmail?: string;
   onBeforeSubmit?: () => boolean;
+  onSubmittingChange?: (submitting: boolean) => void;
   onPaymentSuccess: (result: MercadoPagoCardSuccess) => void;
 }
 
@@ -101,6 +103,7 @@ export function MercadoPagoCardForm({
   payerName,
   payerEmail,
   onBeforeSubmit,
+  onSubmittingChange,
   onPaymentSuccess,
 }: MercadoPagoCardFormProps) {
   const reactId = useId().replace(/:/g, "");
@@ -108,30 +111,44 @@ export function MercadoPagoCardForm({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
   const brickControllerRef = useRef<{
     unmount: () => void;
     update?: (settings: Record<string, unknown>) => Promise<void> | void;
   } | null>(null);
   const amountRef = useRef(amount);
   amountRef.current = amount;
+  const hasValidAmount = amount > 0;
 
   const callbacksRef = useRef({
     onBeforeSubmit,
+    onSubmittingChange,
     onPaymentSuccess,
     description,
     payerName,
     payerEmail,
+    cardType,
   });
   callbacksRef.current = {
     onBeforeSubmit,
+    onSubmittingChange,
     onPaymentSuccess,
     description,
     payerName,
     payerEmail,
+    cardType,
   };
 
   useEffect(() => {
-    if (!MP_PUBLIC_KEY || amountRef.current <= 0) {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!MP_PUBLIC_KEY || !hasValidAmount) {
       setLoading(false);
       return;
     }
@@ -142,7 +159,7 @@ export function MercadoPagoCardForm({
     setErrorMsg(null);
 
     const containerEl = document.getElementById(containerId);
-    if (containerEl) containerEl.innerHTML = "";
+    if (containerEl) containerEl.replaceChildren();
 
     void preloadMercadoPagoSdk()
       .then(async () => {
@@ -176,10 +193,10 @@ export function MercadoPagoCardForm({
           },
           callbacks: {
             onReady: () => {
-              if (!cancelled) setLoading(false);
+              if (!cancelled && isMountedRef.current) setLoading(false);
             },
             onError: (err: unknown) => {
-              if (!cancelled) {
+              if (!cancelled && isMountedRef.current) {
                 setLoading(false);
                 const msg =
                   err && typeof err === "object" && "message" in err
@@ -193,33 +210,53 @@ export function MercadoPagoCardForm({
               payment_method_id?: string;
               payment_type_id?: string;
               installments?: number;
-              issuer_id?: string;
+              issuer_id?: string | number;
               payer?: {
                 email?: string;
                 identification?: { type?: string; number?: string };
               };
             }) => {
+              // Trava síncrona contra duplo clique / cobrança duplicada
+              if (submittingRef.current) return;
               if (callbacksRef.current.onBeforeSubmit && !callbacksRef.current.onBeforeSubmit()) {
                 return;
               }
 
+              submittingRef.current = true;
               setSubmitting(true);
+              callbacksRef.current.onSubmittingChange?.(true);
               setErrorMsg(null);
-              const orderId = `ped-${Date.now()}`;
+
+              const rand =
+                typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                  ? crypto.randomUUID().slice(0, 6)
+                  : Math.random().toString(36).slice(2, 8);
+              const orderId = `ped-${Date.now()}-${rand}`;
+              const currentCardType = callbacksRef.current.cardType;
+
+              const controllerAbort = new AbortController();
+              const timer = window.setTimeout(() => controllerAbort.abort(), 25_000);
 
               try {
                 const res = await fetch("/api/mercadopago/create-order", {
                   method: "POST",
+                  credentials: "same-origin",
                   headers: { "Content-Type": "application/json" },
+                  signal: controllerAbort.signal,
                   body: JSON.stringify({
                     orderId,
                     amount: Number(amountRef.current.toFixed(2)),
                     description: callbacksRef.current.description,
                     token: cardFormData.token,
                     paymentMethodId: cardFormData.payment_method_id,
-                    paymentTypeId: cardFormData.payment_type_id ?? "credit_card",
-                    installments: cardFormData.installments ?? 1,
-                    issuerId: cardFormData.issuer_id,
+                    paymentTypeId:
+                      cardFormData.payment_type_id ??
+                      (currentCardType === "debit" ? "debit_card" : "credit_card"),
+                    installments:
+                      currentCardType === "debit" ? 1 : (cardFormData.installments ?? 1),
+                    ...(cardFormData.issuer_id != null
+                      ? { issuerId: String(cardFormData.issuer_id) }
+                      : {}),
                     payerName: callbacksRef.current.payerName,
                     payerEmail:
                       cardFormData.payer?.email ||
@@ -237,27 +274,55 @@ export function MercadoPagoCardForm({
                   mpPaymentId?: string;
                   status?: string;
                   error?: string;
+                  refundToken?: string;
                 };
 
                 if (!res.ok || !data.ok) {
-                  setErrorMsg(
-                    data.error ||
-                      "Não foi possível aprovar o cartão. Verifique os dados ou tente outro cartão.",
-                  );
+                  if (isMountedRef.current) {
+                    setErrorMsg(
+                      data.error ||
+                        "Não foi possível aprovar o cartão. Verifique os dados ou tente outro cartão.",
+                    );
+                  }
                   return;
+                }
+
+                const resolvedMpId = data.mpPaymentId || data.mpOrderId;
+                if (!resolvedMpId) {
+                  if (isMountedRef.current) {
+                    setErrorMsg("Resposta incompleta do Mercado Pago. Tente novamente.");
+                  }
+                  return;
+                }
+
+                if (data.refundToken) {
+                  saveOrderRefundToken(orderId, data.refundToken);
                 }
 
                 callbacksRef.current.onPaymentSuccess({
                   orderId,
-                  mpOrderId: data.mpOrderId || orderId,
-                  ...(data.mpPaymentId ? { mpPaymentId: data.mpPaymentId } : {}),
+                  mpOrderId: resolvedMpId,
+                  mpPaymentId: resolvedMpId,
                   approved: Boolean(data.approved),
                   status: data.status || "in_process",
+                  ...(data.refundToken ? { refundToken: data.refundToken } : {}),
                 });
-              } catch {
-                setErrorMsg("Erro de conexão ao processar pagamento. Tente novamente.");
+              } catch (err) {
+                if (isMountedRef.current) {
+                  const isTimeout = err instanceof Error && err.name === "AbortError";
+                  setErrorMsg(
+                    isTimeout
+                      ? "Tempo esgotado ao comunicar com o Mercado Pago. Verifique seus pedidos antes de tentar novamente."
+                      : "Erro de conexão ao processar pagamento. Tente novamente.",
+                  );
+                }
               } finally {
-                setSubmitting(false);
+                window.clearTimeout(timer);
+                submittingRef.current = false;
+                if (isMountedRef.current) {
+                  setSubmitting(false);
+                }
+                callbacksRef.current.onSubmittingChange?.(false);
               }
             },
           },
@@ -278,7 +343,7 @@ export function MercadoPagoCardForm({
         }
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!cancelled && isMountedRef.current) {
           setLoading(false);
           setErrorMsg(err instanceof Error ? err.message : "Falha ao iniciar pagamento.");
         }
@@ -293,7 +358,7 @@ export function MercadoPagoCardForm({
       }
       brickControllerRef.current = null;
     };
-  }, [containerId, cardType]);
+  }, [containerId, cardType, hasValidAmount]);
 
   useEffect(() => {
     const controller = brickControllerRef.current;
@@ -335,7 +400,10 @@ export function MercadoPagoCardForm({
       )}
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-semibold text-destructive">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-semibold text-destructive"
+        >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{errorMsg}</span>
         </div>

@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Check,
-  ExternalLink,
   ImagePlus,
+  Loader2,
   Pencil,
   RotateCcw,
   Search,
@@ -10,13 +10,15 @@ import {
   Store,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import StaffAuthGate from "@/components/StaffAuthGate";
 import {
   CATEGORIES,
   PRODUCTS,
   brl,
   resetAllProductOverrides,
   resetProductOverride,
+  sanitizeImageUrl,
   updateProductOverride,
   useStore,
   type Product,
@@ -30,12 +32,35 @@ export const Route = createFileRoute("/admin")({
         name: "description",
         content: "Painel administrativo para editar foto, título e preço dos produtos da loja.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: AdminPage,
 });
 
+const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export function parseBrlInput(raw: string): number {
+  const cleaned = raw.trim().replace(/^R\$\s*/i, "");
+  if (!cleaned || cleaned.startsWith("-")) return Number.NaN;
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(cleaned)) {
+    return Number.NaN;
+  }
+  const normalized = cleaned.includes(",")
+    ? cleaned.replace(/\./g, "").replace(",", ".")
+    : cleaned;
+  return Number(normalized);
+}
+
 function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
+  if (!ALLOWED_IMAGE_MIME.has(file.type.toLowerCase())) {
+    return Promise.reject(new Error("Formato inválido. Envie apenas JPG, PNG ou WebP."));
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return Promise.reject(new Error("Imagem muito grande. Envie um arquivo de até 5 MB."));
+  }
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Erro ao ler arquivo de imagem"));
@@ -51,11 +76,14 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          resolve(String(reader.result));
+          reject(new Error("Não foi possível processar a imagem neste navegador."));
           return;
         }
+        // Fundo branco para evitar fundo preto em PNGs transparentes convertidos para JPEG
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
       };
       img.src = String(reader.result);
     };
@@ -63,7 +91,7 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
   });
 }
 
-function AdminPage() {
+function AdminContent() {
   const { products, productOverrides } = useStore();
   const [cat, setCat] = useState("Todas");
   const [search, setSearch] = useState("");
@@ -73,14 +101,34 @@ function AdminPage() {
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editImage, setEditImage] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!editingProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEditingProduct(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingProduct]);
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   };
 
   const editedCount = Object.keys(productOverrides).length;
@@ -118,33 +166,49 @@ function AdminPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadError(null);
+    setIsUploading(true);
     try {
       const dataUrl = await compressImageFileToDataUrl(file);
       setEditImage(dataUrl);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
     } finally {
+      setIsUploading(false);
       e.target.value = "";
     }
   };
 
-  const handleSave = () => {
-    if (!editingProduct) return;
+  const handleSave = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!editingProduct || isUploading) return;
     const trimmedName = editName.trim();
-    const parsedPrice = Number(editPrice.replace(",", ".").replace(/[^\d.]/g, ""));
+    const parsedPrice = parseBrlInput(editPrice);
     if (!trimmedName) {
       setUploadError("Informe o título do produto.");
       return;
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      setUploadError("Informe um preço válido maior que zero.");
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0 || parsedPrice > 50000) {
+      setUploadError("Informe um preço válido maior que zero (ex: 5,99 ou 120,00).");
+      return;
+    }
+
+    const rawImg = editImage.trim() || editingProduct.image;
+    const safeImage = sanitizeImageUrl(rawImg);
+    if (!safeImage) {
+      setUploadError("URL de imagem inválida. Use https://..., um arquivo enviado ou caminho /products/...");
       return;
     }
 
     updateProductOverride(editingProduct.id, {
       name: trimmedName,
       price: Number(parsedPrice.toFixed(2)),
-      image: editImage.trim() || editingProduct.image,
+      image: safeImage,
+    });
+    setBrokenImages((prev) => {
+      if (!prev[editingProduct.id]) return prev;
+      const next = { ...prev };
+      delete next[editingProduct.id];
+      return next;
     });
     notify(`Produto "${trimmedName}" atualizado na loja!`);
     setEditingProduct(null);
@@ -187,41 +251,58 @@ function AdminPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {editedCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  resetAllProductOverrides();
-                  notify("Todos os produtos restaurados ao catálogo original.");
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive transition hover:bg-destructive/20"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Restaurar tudo ({editedCount})</span>
-              </button>
-            )}
-            <a
-              href="/"
+            {editedCount > 0 &&
+              (confirmResetAll ? (
+                <div className="flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-xs">
+                  <span className="font-bold text-destructive">Restaurar {editedCount}?</span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetAll(false)}
+                    className="rounded-lg border bg-background px-2 py-0.5 text-[11px] font-bold text-foreground"
+                  >
+                    Não
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAllProductOverrides();
+                      setConfirmResetAll(false);
+                      notify("Todos os produtos restaurados ao catálogo original.");
+                    }}
+                    className="rounded-lg bg-destructive px-2 py-0.5 text-[11px] font-extrabold text-destructive-foreground"
+                  >
+                    Sim
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetAll(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive transition hover:bg-destructive/20"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Restaurar tudo ({editedCount})</span>
+                </button>
+              ))}
+            <Link
+              to="/"
               className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Ver Loja</span>
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="/pedidos"
+            </Link>
+            <Link
+              to="/pedidos"
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-extrabold text-amber-300 transition hover:border-amber-400"
             >
               <span>Separar Pedidos</span>
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="/motoboy"
+            </Link>
+            <Link
+              to="/motoboy"
               className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
             >
               <span>Motoboy</span>
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -232,14 +313,16 @@ function AdminPage() {
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
+                aria-label="Buscar produto para editar"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar produto para editar (nome, marca ou categoria)..."
-                className="w-full rounded-2xl border bg-card py-2.5 pr-9 pl-10 text-sm outline-none focus:border-primary"
+                className="w-full rounded-2xl border bg-card py-2.5 pr-9 pl-10 text-base outline-none focus:border-primary sm:text-sm"
               />
               {search && (
                 <button
                   type="button"
+                  aria-label="Limpar busca"
                   onClick={() => setSearch("")}
                   className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
@@ -284,7 +367,7 @@ function AdminPage() {
       </header>
 
       {toast && (
-        <div className="mx-auto mt-3 max-w-6xl px-4">
+        <div role="status" className="mx-auto mt-3 max-w-6xl px-4">
           <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
             <Check className="h-4 w-4" />
             <span>{toast}</span>
@@ -313,7 +396,15 @@ function AdminPage() {
               return (
                 <div
                   key={p.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openEditor(p)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openEditor(p);
+                    }
+                  }}
                   className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border bg-card p-3 transition hover:border-primary/70 hover:shadow-lg ${
                     isEdited ? "border-primary/60 ring-1 ring-primary/30" : ""
                   }`}
@@ -325,11 +416,20 @@ function AdminPage() {
                   )}
 
                   <div className="relative mb-2.5 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-white p-2">
-                    <img
-                      src={p.image}
-                      alt={p.name}
-                      className="max-h-full max-w-full object-contain transition duration-200 group-hover:scale-105"
-                    />
+                    {!brokenImages[p.id] ? (
+                      <img
+                        src={p.image}
+                        alt={p.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() =>
+                          setBrokenImages((prev) => ({ ...prev, [p.id]: true }))
+                        }
+                        className="max-h-full max-w-full object-contain transition duration-200 group-hover:scale-105"
+                      />
+                    ) : (
+                      <span className="text-4xl">{p.emoji}</span>
+                    )}
                   </div>
 
                   <div className="space-y-1">
@@ -365,20 +465,26 @@ function AdminPage() {
       {/* Modal de Edição de Produto (Foto, Título, Preço) */}
       {editingProduct && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-edit-title"
           className="fixed inset-0 z-50 flex items-end justify-center bg-background/80 backdrop-blur-sm sm:items-center"
           onClick={() => setEditingProduct(null)}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b pb-3">
               <div>
-                <h2 className="text-base font-extrabold">Editar Produto #{editingProduct.id}</h2>
+                <h2 id="admin-edit-title" className="text-base font-extrabold">
+                  Editar Produto #{editingProduct.id}
+                </h2>
                 <p className="text-[11px] text-muted-foreground">{editingProduct.cat}</p>
               </div>
               <button
                 type="button"
+                aria-label="Fechar editor"
                 onClick={() => setEditingProduct(null)}
                 className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
               >
@@ -386,12 +492,12 @@ function AdminPage() {
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <form onSubmit={handleSave} className="space-y-3.5">
               {/* Preview e troca de foto */}
               <div className="flex items-center gap-3 rounded-2xl border bg-background p-3">
                 <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
                   <img
-                    src={editImage || editingProduct.image}
+                    src={sanitizeImageUrl(editImage) || editingProduct.image}
                     alt={editName || editingProduct.name}
                     className="max-h-full max-w-full object-contain"
                   />
@@ -400,54 +506,76 @@ function AdminPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
-                    onChange={handleImageFileChange}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => void handleImageFileChange(e)}
                     className="hidden"
                   />
                   <button
                     type="button"
+                    disabled={isUploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25 disabled:opacity-50"
                   >
-                    <ImagePlus className="h-4 w-4" />
-                    <span>Trocar foto (enviar arquivo)</span>
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Processando foto...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="h-4 w-4" />
+                        <span>Trocar foto (JPG/PNG/WebP)</span>
+                      </>
+                    )}
                   </button>
                   <input
                     type="text"
+                    aria-label="URL da foto do produto"
                     value={editImage}
                     onChange={(e) => setEditImage(e.target.value)}
-                    placeholder="Ou cole a URL da foto (https://...)"
-                    className="w-full rounded-xl border bg-card px-2.5 py-1.5 text-[11px] outline-none focus:border-primary"
+                    placeholder="Ou cole a URL HTTPS da foto (https://...)"
+                    className="w-full rounded-xl border bg-card px-2.5 py-1.5 text-base outline-none focus:border-primary sm:text-[11px]"
                   />
                 </div>
               </div>
 
               {/* Título */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-muted-foreground">Título do produto</label>
+                <label htmlFor="admin-prod-name" className="text-xs font-bold text-muted-foreground">
+                  Título do produto
+                </label>
                 <input
+                  id="admin-prod-name"
                   type="text"
+                  maxLength={140}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full rounded-xl border bg-background px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                  className="w-full rounded-xl border bg-background px-3 py-2 text-base font-semibold outline-none focus:border-primary sm:text-sm"
                 />
               </div>
 
               {/* Preço */}
               <div className="space-y-1">
-                <label className="text-xs font-bold text-muted-foreground">Preço (R$)</label>
+                <label htmlFor="admin-prod-price" className="text-xs font-bold text-muted-foreground">
+                  Preço (R$)
+                </label>
                 <input
+                  id="admin-prod-price"
                   type="text"
                   inputMode="decimal"
+                  maxLength={16}
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
                   placeholder="Ex: 5,99"
-                  className="w-full rounded-xl border bg-background px-3 py-2 text-sm font-extrabold text-primary outline-none focus:border-primary"
+                  className="w-full rounded-xl border bg-background px-3 py-2 text-base font-extrabold text-primary outline-none focus:border-primary sm:text-sm"
                 />
               </div>
 
               {uploadError && (
-                <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive"
+                >
                   {uploadError}
                 </p>
               )}
@@ -464,17 +592,29 @@ function AdminPage() {
                   </button>
                 )}
                 <button
-                  type="button"
-                  onClick={handleSave}
-                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-black text-primary-foreground shadow transition hover:brightness-110"
+                  type="submit"
+                  disabled={isUploading}
+                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-black text-primary-foreground shadow transition hover:brightness-110 disabled:opacity-50"
                 >
                   Salvar alterações
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function AdminPage() {
+  return (
+    <StaffAuthGate
+      role="admin"
+      title="Painel Admin • Adega da Vila"
+      subtitle="Acesso restrito para edição de preços, fotos e catálogo."
+    >
+      <AdminContent />
+    </StaffAuthGate>
   );
 }

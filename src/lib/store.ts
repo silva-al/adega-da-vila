@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   createInitialPaymentMetadata,
+  isAwaitingOnlinePayment,
   prepareCancellationPaymentState,
   requestAutomaticRefund,
   type PaymentMetadata,
@@ -224,10 +225,10 @@ export function isAfterMidnightNow(now = new Date()): boolean {
     const hourStr = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Sao_Paulo",
       hour: "numeric",
-      hour12: false,
+      hourCycle: "h23",
     }).format(now);
     const hour = Number(hourStr) % 24;
-    return hour >= 0 && hour < 6;
+    return Number.isFinite(hour) && hour >= 0 && hour < 6;
   } catch {
     const hour = now.getHours();
     return hour >= 0 && hour < 6;
@@ -239,9 +240,12 @@ export function isAfterMidnightNow(now = new Date()): boolean {
  * para detectar chuva automaticamente.
  */
 export async function fetchIsRainingHortolandia(): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetch(
       "https://api.open-meteo.com/v1/forecast?latitude=-22.87269&longitude=-47.21411&current=rain,showers,weather_code&timezone=America%2FSao_Paulo",
+      { signal: controller.signal },
     );
     if (!res.ok) return false;
     const data = (await res.json()) as {
@@ -255,6 +259,8 @@ export async function fetchIsRainingHortolandia(): Promise<boolean> {
     return rain > 0 || showers > 0 || isRainCode;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -878,7 +884,7 @@ export const PRODUCTS: Product[] = [
     temp: "-4°C",
   },
   {
-    id: 94,
+    id: 103,
     name: "Gin Gordon's London Dry 750ml",
     cat: "Destilados",
     sections: ["combos", "destilados"],
@@ -891,7 +897,7 @@ export const PRODUCTS: Product[] = [
     temp: "Ambiente",
   },
   {
-    id: 95,
+    id: 104,
     name: "Gin Rocks 1L",
     cat: "Destilados",
     sections: ["combos", "destilados"],
@@ -904,7 +910,7 @@ export const PRODUCTS: Product[] = [
     temp: "Ambiente",
   },
   {
-    id: 96,
+    id: 105,
     name: "Gin Dobber 900ml",
     cat: "Destilados",
     sections: ["combos", "destilados"],
@@ -1588,10 +1594,10 @@ export const PRODUCTS: Product[] = [
 
 export const DEFAULT_DRIVER: Entregador = {
   id: "ent-01",
-  nome: "Marcos Oliveira",
-  cnh: "049281746-SP",
-  veiculo: "Honda CG 160 Titan",
-  placa: "BRA2E19",
+  nome: "Entregador Adega da Vila",
+  cnh: "",
+  veiculo: "Moto Entrega Expressa",
+  placa: "Hortolândia-SP",
   disponivel: true,
   lat: -22.87269,
   lng: -47.21411,
@@ -1859,30 +1865,50 @@ function applyPendingMutationToOrder(order: Pedido): Pedido {
   };
 }
 
+export function sanitizeImageUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^\/[a-zA-Z0-9._/-]+$/.test(trimmed)) return trimmed;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
  * Normaliza coordenadas legadas da Adega salvas em pedidos antigos no Supabase/localStorage
- * (ex.: -22.8742/-47.2138 na Rua João Rodrigues Garajaú ou -22.87262/-47.21409)
- * para a posição calibrada da esquina da loja (-22.87269, -47.21411).
+ * apenas quando ainda NÃO há telemetria GPS ativa (evita teleportar o motoboy real na rua).
  */
 function normalizeDriverOrigin(driver?: Entregador | null): Entregador {
   if (!driver) return { ...DEFAULT_DRIVER };
   const lat = Number(driver.lat);
   const lng = Number(driver.lng);
-  const isLegacyGarajau =
-    Math.abs(lat - -22.8742) < 0.00008 && Math.abs(lng - -47.2138) < 0.00008;
-  const isLegacyPaulista =
-    Math.abs(lat - -23.561) < 0.002 && Math.abs(lng - -46.655) < 0.002;
-  const isPrevAdegaUnmoved =
-    !driver.gpsAtualizadoEm &&
-    Math.abs(lat - -22.87262) < 0.00003 &&
-    Math.abs(lng - -47.21409) < 0.00003;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { ...driver, lat: DEFAULT_DRIVER.lat, lng: DEFAULT_DRIVER.lng };
+  }
+  if (!driver.gpsAtualizadoEm) {
+    const isLegacyGarajau =
+      Math.abs(lat - -22.8742) < 0.00008 && Math.abs(lng - -47.2138) < 0.00008;
+    const isLegacyPaulista =
+      Math.abs(lat - -23.561) < 0.002 && Math.abs(lng - -46.655) < 0.002;
+    const isPrevAdegaUnmoved =
+      Math.abs(lat - -22.87262) < 0.00003 && Math.abs(lng - -47.21409) < 0.00003;
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || isLegacyGarajau || isLegacyPaulista || isPrevAdegaUnmoved) {
-    return {
-      ...driver,
-      lat: DEFAULT_DRIVER.lat,
-      lng: DEFAULT_DRIVER.lng,
-    };
+    if (isLegacyGarajau || isLegacyPaulista || isPrevAdegaUnmoved) {
+      return {
+        ...driver,
+        lat: DEFAULT_DRIVER.lat,
+        lng: DEFAULT_DRIVER.lng,
+      };
+    }
   }
   return driver;
 }
@@ -1919,39 +1945,43 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
   return PRODUCTS.map((p) => {
     const ov = overrides[p.id];
     if (!ov) return p;
+    const safeImg = typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null;
     return {
       ...p,
       ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
-      ...(typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price >= 0
+      ...(typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
         ? { price: ov.price }
         : {}),
-      ...(typeof ov.image === "string" && ov.image.trim() ? { image: ov.image.trim() } : {}),
+      ...(safeImg ? { image: safeImg } : {}),
     };
   });
 }
 
+const SSR_INITIAL_STATE: StoreState = {
+  orders: INITIAL_ORDERS,
+  driver: DEFAULT_DRIVER,
+  whatsappLogs: [],
+  redisCache: {},
+  productOverrides: {},
+  products: PRODUCTS,
+};
+
 function loadInitialState(): StoreState {
+  if (typeof window === "undefined") {
+    return SSR_INITIAL_STATE;
+  }
   const productOverrides = loadProductOverridesFromStorage();
   const products = applyProductOverrides(productOverrides);
-  if (typeof window === "undefined") {
-    return {
-      orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
-      driver: DEFAULT_DRIVER,
-      whatsappLogs: [],
-      redisCache: {},
-      productOverrides,
-      products,
-    };
-  }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as StoreState;
-      if (Array.isArray(parsed.orders)) {
-        parsed.orders = sanitizeOrders(parsed.orders);
-      }
+      const parsed = JSON.parse(raw) as Partial<StoreState>;
+      const orders = Array.isArray(parsed.orders) ? sanitizeOrders(parsed.orders) : [];
       return {
-        ...parsed,
+        orders,
+        driver: parsed.driver ?? DEFAULT_DRIVER,
+        whatsappLogs: Array.isArray(parsed.whatsappLogs) ? parsed.whatsappLogs : [],
+        redisCache: parsed.redisCache && typeof parsed.redisCache === "object" ? parsed.redisCache : {},
         productOverrides,
         products,
       };
@@ -1977,7 +2007,11 @@ const syncChannel =
     : null;
 
 if (typeof window !== "undefined") {
+  let lastExternalSyncAt = 0;
   const handleExternalSync = () => {
+    const now = Date.now();
+    if (now - lastExternalSyncAt < 80) return;
+    lastExternalSyncAt = now;
     reloadSyncMapsFromStorage();
     memoryState = loadInitialState();
     listeners.forEach((l) => l());
@@ -2008,10 +2042,22 @@ function setState(updater: (prev: StoreState) => StoreState) {
   };
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryState));
+      // Nunca serializa `products` (99 itens) nem `productOverrides` (base64) dentro de STORAGE_KEY
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          orders: memoryState.orders,
+          driver: memoryState.driver,
+          redisCache: memoryState.redisCache,
+        }),
+      );
+    } catch {
+      // ignore QuotaExceededError
+    }
+    try {
       syncChannel?.postMessage({ updatedAt: Date.now() });
     } catch {
-      // ignore
+      // ignore closed channel
     }
   }
   listeners.forEach((l) => l());
@@ -2168,10 +2214,20 @@ function resendPendingOperations(remote: Pedido[]) {
     }
   }
 
-  // 2) Reenvia mudanças de status ainda não confirmadas no banco
+  // 2) Reenvia mudanças de status ainda não confirmadas no banco (sem regredir estados terminais)
   for (const [id, mut] of Object.entries(pendingMutations)) {
     if (isOrderDeleted(id)) continue;
     const remoteOrder = remoteById.get(id);
+    if (
+      remoteOrder &&
+      (remoteOrder.status === "ENTREGUE" || remoteOrder.status === "CANCELADO") &&
+      STATUS_RANK[mut.status] < STATUS_RANK[remoteOrder.status]
+    ) {
+      // Estado remoto já chegou ao fim — descarta mutação atrasada para evitar regressão
+      delete pendingMutations[id];
+      savePendingMutations();
+      continue;
+    }
     if (!mut.synced || (remoteOrder && remoteOrder.status !== mut.status)) {
       const localOrder = memoryState.orders.find((o) => o.id === id);
       syncUpdateOrderInSupabase(
@@ -2189,17 +2245,24 @@ function resendPendingOperations(remote: Pedido[]) {
   }
 }
 
+let lastReconcileAt = 0;
+
 function fetchAndReconcileSupabaseOrders() {
   if (typeof window === "undefined" || !supabase) return;
+  const now = Date.now();
+  if (now - lastReconcileAt < 1000) return;
+  lastReconcileAt = now;
+
   void supabase
     .from("orders")
     .select("*")
     .order("created_at", { ascending: false })
+    .limit(100)
     .then(({ data, error }) => {
       if (error || !data) return;
       const mapped = (data as SupabaseOrderRow[]).map(rowToOrder);
       const remoteIds = new Set(mapped.map((o) => o.id));
-      const now = Date.now();
+      const nowMs = Date.now();
       const missingPendingInserts: Pedido[] = [];
 
       setState((prev) => {
@@ -2211,7 +2274,7 @@ function fetchAndReconcileSupabaseOrders() {
             !isOrderDeleted(o.id) &&
             !DEMO_ORDER_IDS.has(o.id) &&
             typeof insertAt === "number" &&
-            now - insertAt < PENDING_UNSYNCED_TTL_MS
+            nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
           ) {
             missingPendingInserts.push(o);
           }
@@ -2277,14 +2340,20 @@ function initSupabaseRealtime() {
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
           if (isOrderDeleted(updated.id)) return;
           setState((prev) => {
+            let found = false;
             const nextOrders: Pedido[] = [];
             for (const o of prev.orders) {
               if (o.id === updated.id) {
+                found = true;
                 const merged = mergeIncomingOrder(o, updated);
                 if (merged) nextOrders.push(merged);
               } else {
                 nextOrders.push(o);
               }
+            }
+            if (!found) {
+              const merged = mergeIncomingOrder(undefined, updated);
+              if (merged) nextOrders.unshift(merged);
             }
             return { ...prev, orders: nextOrders };
           });
@@ -2298,6 +2367,13 @@ function initSupabaseRealtime() {
             orders: prev.orders.filter((o) => o.id !== deletedId),
           }));
         }
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "product_overrides" },
+      () => {
+        fetchProductOverridesFromSupabase();
       },
     )
     .subscribe();
@@ -2454,6 +2530,11 @@ export function updateOrderDistance(
   orderId: string,
   newDistanceMeters: number,
 ): WhatsAppNotificationLog | null {
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  if (!existing || existing.status === "CANCELADO" || existing.status === "ENTREGUE") {
+    return null;
+  }
+
   const clamped = Math.max(0, newDistanceMeters);
   const nextStatus: OrderStatus =
     clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
@@ -2495,6 +2576,14 @@ export function updateOrderDistance(
   return null;
 }
 
+function generateUniqueOrderId(): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 6)
+      : Math.random().toString(36).slice(2, 8);
+  return `ped-${Date.now()}-${rand}`;
+}
+
 export function createNewOrder(params: {
   id?: string;
   nome: string;
@@ -2513,13 +2602,13 @@ export function createNewOrder(params: {
   accuracyMetros?: number;
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
-  const id = params.id ?? `ped-${Date.now()}`;
+  const id = params.id ?? generateUniqueOrderId();
   const cliente: Usuario = {
-    id: `usr-${Date.now()}`,
+    id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     nome: params.nome.trim() || "Cliente",
     email: params.email?.trim() || "cliente@adegadavila19.com.br",
     telefone: params.telefone.replace(/\D/g, ""),
-    dataNasc: "1996-01-01",
+    dataNasc: "",
     endereco: params.endereco,
     lat: params.lat,
     lng: params.lng,
@@ -2536,9 +2625,9 @@ export function createNewOrder(params: {
     entregadorId: DEFAULT_DRIVER.id,
     entregador: DEFAULT_DRIVER,
     status: "PENDENTE",
-    subtotal: params.subtotal,
-    frete: params.frete,
-    total: params.subtotal + params.frete,
+    subtotal: Number(params.subtotal.toFixed(2)),
+    frete: Number(params.frete.toFixed(2)),
+    total: Number((params.subtotal + params.frete).toFixed(2)),
     metodoPgto: params.metodoPgto,
     pagamento: params.pagamento ?? createInitialPaymentMetadata(params.metodoPgto),
     itens: params.itens,
@@ -2581,6 +2670,18 @@ export function rememberMyOrderId(orderId: string) {
   } catch {
     // ignore storage errors
   }
+}
+
+export function removeMyOrderId(orderId: string): string[] {
+  const next = getMyOrderIds().filter((id) => id !== orderId);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(MY_ORDER_IDS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
 }
 
 export function updateOrderClienteCoords(
@@ -2821,7 +2922,7 @@ export function resetActiveDeliveriesOriginToAdega() {
  */
 export function releaseOrderFromStore(orderId: string) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
-  if (!existing || existing.status !== "PENDENTE") return;
+  if (!existing || existing.status !== "PENDENTE" || isAwaitingOnlinePayment(existing)) return;
   markPendingMutation(orderId, { status: "PREPARANDO" });
   const updatedOrder: Pedido = { ...existing, status: "PREPARANDO" };
   setState((prev) => ({
@@ -2835,7 +2936,7 @@ export function releaseOrderFromStore(orderId: string) {
 
 export function acceptOrderForDelivery(orderId: string) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
-  if (!existing || (existing.status !== "PENDENTE" && existing.status !== "PREPARANDO")) return;
+  if (!existing || existing.status !== "PREPARANDO" || isAwaitingOnlinePayment(existing)) return;
   const freshDriver: Entregador = {
     ...DEFAULT_DRIVER,
     lat: DEFAULT_DRIVER.lat,
@@ -2855,32 +2956,30 @@ export function acceptOrderForDelivery(orderId: string) {
 
 export function cancelOrderDelivery(orderId: string, options?: RefundRequestOptions) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
-  const pagamento = existing ? prepareCancellationPaymentState(existing, options) : undefined;
+  if (!existing || existing.status === "ENTREGUE" || existing.status === "CANCELADO") return;
+  const pagamento = prepareCancellationPaymentState(existing, options);
   markPendingMutation(orderId, { status: "CANCELADO" });
-  const updatedOrder = existing
-    ? { ...existing, status: "CANCELADO" as const, ...(pagamento ? { pagamento } : {}) }
-    : undefined;
+  const updatedOrder: Pedido = {
+    ...existing,
+    status: "CANCELADO",
+    pagamento,
+  };
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) =>
-      o.id === orderId
-        ? { ...o, status: "CANCELADO", ...(pagamento ? { pagamento } : {}) }
-        : o,
+      o.id === orderId ? { ...o, status: "CANCELADO", pagamento } : o,
     ),
   }));
   syncUpdateOrderInSupabase(
     orderId,
     {
       status: "CANCELADO",
-      ...(updatedOrder && pagamento
-        ? { cliente: buildSupabaseClientePayload(updatedOrder.cliente, pagamento) }
-        : {}),
+      cliente: buildSupabaseClientePayload(updatedOrder.cliente, pagamento),
     },
     updatedOrder,
   );
 
   if (
-    updatedOrder &&
     updatedOrder.metodoPgto !== "WHATSAPP" &&
     updatedOrder.metodoPgto !== "PAGAR_NA_ENTREGA"
   ) {
@@ -2968,10 +3067,13 @@ export function fetchProductOverridesFromSupabase() {
           price?: number | null;
           image?: string | null;
         }>) {
+          const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
           remoteOverrides[row.product_id] = {
-            ...(typeof row.name === "string" && row.name ? { name: row.name } : {}),
-            ...(typeof row.price === "number" ? { price: Number(row.price) } : {}),
-            ...(typeof row.image === "string" && row.image ? { image: row.image } : {}),
+            ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
+            ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
+              ? { price: Number(row.price) }
+              : {}),
+            ...(safeImg ? { image: safeImg } : {}),
           };
         }
         saveProductOverridesToStorage(remoteOverrides);
@@ -2987,9 +3089,21 @@ export function fetchProductOverridesFromSupabase() {
 
 export function updateProductOverride(productId: number, patch: ProductOverride) {
   const current = memoryState.productOverrides[productId] ?? {};
+  const sanitizedPatch: ProductOverride = {
+    ...(typeof patch.name === "string" && patch.name.trim() ? { name: patch.name.trim() } : {}),
+    ...(typeof patch.price === "number" && Number.isFinite(patch.price) && patch.price > 0
+      ? { price: Number(patch.price.toFixed(2)) }
+      : {}),
+    ...(typeof patch.image === "string"
+      ? (() => {
+          const safe = sanitizeImageUrl(patch.image);
+          return safe ? { image: safe } : {};
+        })()
+      : {}),
+  };
   const nextOverride: ProductOverride = {
     ...current,
-    ...patch,
+    ...sanitizedPatch,
   };
   const nextOverrides = {
     ...memoryState.productOverrides,
@@ -3033,16 +3147,22 @@ export function resetAllProductOverrides() {
 }
 
 export function resetGeofenceCacheForOrder(orderId: string) {
-  const cacheKey = `geofence_notified:${orderId}`;
   const existing = memoryState.orders.find((o) => o.id === orderId);
+  // NUNCA permite reabrir pedido CANCELADO (evita entregar pedido já estornado)
+  if (!existing || existing.status === "CANCELADO") return;
+
+  const cacheKey = `geofence_notified:${orderId}`;
   markPendingMutation(orderId, {
     status: "EM_ROTA",
     distanciaMetros: 1200,
     notificadoGeofence: false,
   });
-  const updatedOrder = existing
-    ? { ...existing, notificadoGeofence: false, distanciaMetros: 1200, status: "EM_ROTA" as const }
-    : undefined;
+  const updatedOrder: Pedido = {
+    ...existing,
+    notificadoGeofence: false,
+    distanciaMetros: 1200,
+    status: "EM_ROTA",
+  };
   setState((prev) => {
     const nextCache = { ...prev.redisCache };
     delete nextCache[cacheKey];
@@ -3072,8 +3192,40 @@ export function resetGeofenceCacheForOrder(orderId: string) {
   );
 }
 
+export function resetStoreStateForTests() {
+  pendingMutations = {};
+  pendingDeletes = {};
+  pendingInserts = {};
+  lastDriverSyncAt = 0;
+  lastDriverSyncLat = null;
+  lastDriverSyncLng = null;
+  lastReconcileAt = 0;
+  memoryState = {
+    orders: [],
+    driver: DEFAULT_DRIVER,
+    whatsappLogs: [],
+    redisCache: {},
+    productOverrides: {},
+    products: PRODUCTS,
+  };
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(PRODUCT_OVERRIDES_KEY);
+      window.localStorage.removeItem(PENDING_MUTATIONS_KEY);
+      window.localStorage.removeItem(PENDING_DELETES_KEY);
+      window.localStorage.removeItem(PENDING_INSERTS_KEY);
+      window.localStorage.removeItem(MY_ORDER_IDS_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  listeners.forEach((l) => l());
+}
+
 export function useStore() {
-  const [state, setLocalState] = useState<StoreState>(memoryState);
+  // Inicializa com estado determinístico idêntico ao SSR para evitar React Hydration Mismatch (#418/#425)
+  const [state, setLocalState] = useState<StoreState>(SSR_INITIAL_STATE);
 
   useEffect(() => {
     initSupabaseRealtime();

@@ -13,6 +13,20 @@ interface LiveDeliveryMapProps {
   heightClassName?: string;
 }
 
+/**
+ * Constrói conteúdo DOM seguro (sem innerHTML) para popups do Leaflet,
+ * prevenindo Stored XSS via endereço ou nome do entregador.
+ */
+function buildSafePopupNode(title: string, body: string): HTMLElement {
+  const wrapper = document.createElement("div");
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  wrapper.appendChild(strong);
+  wrapper.appendChild(document.createElement("br"));
+  wrapper.appendChild(document.createTextNode(body));
+  return wrapper;
+}
+
 export default function LiveDeliveryMap({
   driverLat,
   driverLng,
@@ -36,6 +50,8 @@ export default function LiveDeliveryMap({
     tLng: number;
   } | null>(null);
   const hasFittedRef = useRef(false);
+  const latestPropsRef = useRef({ driverLat, driverLng, destLat, destLng, driverName, destAddress });
+  latestPropsRef.current = { driverLat, driverLng, destLat, destLng, driverName, destAddress };
 
   const drawRoute = async (
     L: typeof LeafletTypes,
@@ -44,8 +60,17 @@ export default function LiveDeliveryMap({
     dLng: number,
     tLat: number,
     tLng: number,
-    isCancelled: () => boolean,
+    signal: AbortSignal,
   ) => {
+    if (
+      !Number.isFinite(dLat) ||
+      !Number.isFinite(dLng) ||
+      !Number.isFinite(tLat) ||
+      !Number.isFinite(tLng)
+    ) {
+      return;
+    }
+
     const prev = lastRoutedRef.current;
     const movedEnough =
       !prev ||
@@ -53,10 +78,9 @@ export default function LiveDeliveryMap({
       haversineMeters(prev.tLat, prev.tLng, tLat, tLng) >= 25;
 
     if (!movedEnough) return;
-    lastRoutedRef.current = { dLat, dLng, tLat, tLng };
 
     const applyPolyline = (coords: [number, number][], dashed = false) => {
-      if (isCancelled() || !mapRef.current) return;
+      if (signal.aborted || !mapRef.current) return;
       if (routeHaloRef.current) {
         routeHaloRef.current.setLatLngs(coords);
       } else {
@@ -89,24 +113,30 @@ export default function LiveDeliveryMap({
       }
     };
 
+    const timeoutController = new AbortController();
+    const onParentAbort = () => timeoutController.abort();
+    signal.addEventListener("abort", onParentAbort, { once: true });
+    const timer = window.setTimeout(() => timeoutController.abort(), 8_000);
+
     try {
       const url = `https://router.project-osrm.org/route/v1/driving/${dLng},${dLat};${tLng},${tLat}?overview=full&geometries=geojson`;
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: timeoutController.signal });
       if (!res.ok) throw new Error("Rota indisponível");
       const data = await res.json();
-      if (isCancelled()) return;
+      if (signal.aborted) return;
 
       const geometryCoords = data.routes?.[0]?.geometry?.coordinates;
       if (Array.isArray(geometryCoords) && geometryCoords.length > 0) {
         const coords = geometryCoords.map(
           (c: [number, number]) => [c[1], c[0]] as [number, number],
         );
+        lastRoutedRef.current = { dLat, dLng, tLat, tLng };
         applyPolyline(coords, false);
         return;
       }
       throw new Error("Sem geometria");
     } catch {
-      if (isCancelled()) return;
+      if (signal.aborted) return;
       applyPolyline(
         [
           [dLat, dLng],
@@ -114,22 +144,32 @@ export default function LiveDeliveryMap({
         ],
         true,
       );
+    } finally {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", onParentAbort);
     }
   };
 
   useEffect(() => {
     if (typeof window === "undefined" || !containerRef.current) return;
-    let cancelled = false;
+    const initController = new AbortController();
+    let invalidateTimer: number | null = null;
 
     void import("leaflet").then((mod) => {
-      if (cancelled || !containerRef.current || mapRef.current) return;
+      if (initController.signal.aborted || !containerRef.current || mapRef.current) return;
       const L = (mod.default ?? mod) as typeof LeafletTypes;
       leafletRef.current = L;
+
+      const cur = latestPropsRef.current;
+      const safeDriverLat = Number.isFinite(cur.driverLat) ? cur.driverLat : -22.87269;
+      const safeDriverLng = Number.isFinite(cur.driverLng) ? cur.driverLng : -47.21411;
+      const safeDestLat = Number.isFinite(cur.destLat) ? cur.destLat : safeDriverLat;
+      const safeDestLng = Number.isFinite(cur.destLng) ? cur.destLng : safeDriverLng;
 
       const map = L.map(containerRef.current, {
         zoomControl: false,
         attributionControl: false,
-      }).setView([driverLat, driverLng], 15);
+      }).setView([safeDriverLat, safeDriverLng], 15);
 
       const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
@@ -139,6 +179,7 @@ export default function LiveDeliveryMap({
       osmLayer.on("tileerror", () => {
         if (switchedToFallback || !mapRef.current) return;
         switchedToFallback = true;
+        osmLayer.remove();
         L.tileLayer(
           "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
           { maxZoom: 19 },
@@ -147,7 +188,7 @@ export default function LiveDeliveryMap({
 
       osmLayer.addTo(map);
 
-      // Ícone estilo Uber da Moto
+      // Ícone estilo Uber da Moto (HTML 100% estático)
       const motoIcon = L.divIcon({
         className: "custom-driver-pin",
         html: `
@@ -162,7 +203,7 @@ export default function LiveDeliveryMap({
         iconAnchor: [21, 21],
       });
 
-      // Ícone da Casa/Destino do Cliente
+      // Ícone da Casa/Destino do Cliente (HTML 100% estático)
       const destIcon = L.divIcon({
         className: "custom-dest-pin",
         html: `
@@ -177,29 +218,42 @@ export default function LiveDeliveryMap({
         iconAnchor: [16, 38],
       });
 
-      const driverMarker = L.marker([driverLat, driverLng], {
+      const driverMarker = L.marker([safeDriverLat, safeDriverLng], {
         icon: motoIcon,
         zIndexOffset: 1000,
       }).addTo(map);
-      driverMarker.bindPopup(`<b>${driverName}</b><br>A caminho da sua entrega!`);
+      driverMarker.bindPopup(buildSafePopupNode(cur.driverName, "A caminho da sua entrega!"));
 
-      const destMarker = L.marker([destLat, destLng], {
+      const destMarker = L.marker([safeDestLat, safeDestLng], {
         icon: destIcon,
       }).addTo(map);
-      destMarker.bindPopup(`<b>Destino</b><br>${destAddress}`);
+      destMarker.bindPopup(buildSafePopupNode("Destino", cur.destAddress));
 
       mapRef.current = map;
       driverMarkerRef.current = driverMarker;
       destMarkerRef.current = destMarker;
       hasFittedRef.current = false;
       lastRoutedRef.current = null;
-      window.setTimeout(() => map.invalidateSize(), 150);
+      invalidateTimer = window.setTimeout(() => {
+        if (mapRef.current) mapRef.current.invalidateSize();
+      }, 150);
 
-      void drawRoute(L, map, driverLat, driverLng, destLat, destLng, () => cancelled);
+      void drawRoute(
+        L,
+        map,
+        safeDriverLat,
+        safeDriverLng,
+        safeDestLat,
+        safeDestLng,
+        initController.signal,
+      );
     });
 
     return () => {
-      cancelled = true;
+      initController.abort();
+      if (invalidateTimer !== null) {
+        window.clearTimeout(invalidateTimer);
+      }
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -209,7 +263,6 @@ export default function LiveDeliveryMap({
       routeHaloRef.current = null;
       routeLineRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -218,25 +271,39 @@ export default function LiveDeliveryMap({
     const driverMarker = driverMarkerRef.current;
     const destMarker = destMarkerRef.current;
     if (!L || !map || !driverMarker || !destMarker) return;
+    if (
+      !Number.isFinite(driverLat) ||
+      !Number.isFinite(driverLng) ||
+      !Number.isFinite(destLat) ||
+      !Number.isFinite(destLng)
+    ) {
+      return;
+    }
 
     driverMarker.setLatLng([driverLat, driverLng]);
     destMarker.setLatLng([destLat, destLng]);
 
-    let cancelled = false;
-    void drawRoute(L, map, driverLat, driverLng, destLat, destLng, () => cancelled);
+    const controller = new AbortController();
+    void drawRoute(L, map, driverLat, driverLng, destLat, destLng, controller.signal);
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [driverLat, driverLng, destLat, destLng]);
 
+  useEffect(() => {
+    if (driverMarkerRef.current) {
+      driverMarkerRef.current.setPopupContent(
+        buildSafePopupNode(driverName, "A caminho da sua entrega!"),
+      );
+    }
+    if (destMarkerRef.current) {
+      destMarkerRef.current.setPopupContent(buildSafePopupNode("Destino", destAddress));
+    }
+  }, [driverName, destAddress]);
+
   return (
     <div className="adega-uber-map relative overflow-hidden rounded-2xl border border-emerald-500/35 bg-[#0f172a] shadow-inner">
-      <style>{`
-        .adega-uber-map .leaflet-tile-pane {
-          filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(75%);
-        }
-      `}</style>
       <div ref={containerRef} className={`${heightClassName} w-full z-0`} />
       <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex items-center justify-between rounded-xl border border-white/10 bg-black/75 px-2.5 py-1 text-[10px] font-bold text-foreground shadow-sm backdrop-blur-md">
         <span className="flex items-center gap-1.5 text-emerald-400">

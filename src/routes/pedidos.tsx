@@ -1,14 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Bike,
   CheckCircle2,
-  ExternalLink,
   MapPin,
   Package,
   Send,
   Store,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import StaffAuthGate from "@/components/StaffAuthGate";
 import {
   brl,
   releaseOrderFromStore,
@@ -26,6 +26,7 @@ export const Route = createFileRoute("/pedidos")({
         content:
           "Painel da Adega da Vila para separar os pedidos e enviar para o motoboy.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: SepararPedidosPage,
@@ -44,27 +45,39 @@ function formatPaymentLabel(order: Pedido): string {
   if (order.metodoPgto === "PAGAR_NA_ENTREGA") {
     return "Cobrar na Entrega (Maquininha / Dinheiro)";
   }
+  if (order.metodoPgto === "WHATSAPP") {
+    return "WhatsApp / Combinar";
+  }
   if (order.metodoPgto === "PIX") {
-    return "Pix";
+    return order.pagamento?.gateway === "MANUAL" ? "Pix Direto (Conferir)" : "Pix";
   }
   return order.metodoPgto === "CARTAO_DEBITO"
-    ? "Cartão de Débito"
-    : "Cartão de Crédito";
+    ? "Cartão de Débito (Maquininha)"
+    : "Cartão de Crédito (Maquininha)";
 }
 
-function SepararPedidosPage() {
+function SepararPedidosContent() {
   const { orders } = useStore();
   const [toast, setToast] = useState<string | null>(null);
+  const [releasingIds, setReleasingIds] = useState<Record<string, boolean>>({});
   const [checkedItemsByOrder, setCheckedItemsByOrder] = useState<
     Record<string, Record<number, boolean>>
   >({});
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
 
-  // Mostra apenas os pedidos que estão aguardando a dona da adega separar (status === "PENDENTE")
+  // Mostra apenas os pedidos prontos para a dona da adega separar (status === "PENDENTE" e pagos / pagar na entrega)
   const paraSeparar = useMemo(
     () =>
       orders.filter(
@@ -84,6 +97,18 @@ function SepararPedidosPage() {
         },
       };
     });
+  };
+
+  const handleRelease = (order: Pedido) => {
+    if (releasingIds[order.id]) return;
+    setReleasingIds((prev) => ({ ...prev, [order.id]: true }));
+    releaseOrderFromStore(order.id);
+    setCheckedItemsByOrder((prev) => {
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
+    notify(`Pedido ${order.codigo} enviado para o Motoboy!`);
   };
 
   return (
@@ -113,27 +138,26 @@ function SepararPedidosPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href="/motoboy"
+            <Link
+              to="/motoboy"
               className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 transition hover:border-emerald-400"
             >
               <Bike className="h-3.5 w-3.5" />
               <span>Motoboy</span>
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
-            <a
-              href="/"
+            </Link>
+            <Link
+              to="/"
               className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">Loja</span>
-            </a>
+            </Link>
           </div>
         </div>
       </header>
 
       {toast && (
-        <div className="mx-auto mt-3 max-w-2xl px-4">
+        <div role="status" className="mx-auto mt-3 max-w-2xl px-4">
           <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{toast}</span>
@@ -149,12 +173,14 @@ function SepararPedidosPage() {
               Nenhum pedido para separar no momento.
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Assim que um cliente finalizar um pedido, ele aparece aqui com os itens e o endereço para você separar e enviar ao motoboy.
+              Assim que um cliente finalizar um pedido pago (ou Pagar na Entrega), ele aparece aqui com os itens e o endereço para você separar e enviar ao motoboy.
             </p>
           </div>
         ) : (
           paraSeparar.map((order) => {
             const checkedMap = checkedItemsByOrder[order.id] ?? {};
+            const checkedCount = order.itens.filter((_, idx) => Boolean(checkedMap[idx])).length;
+            const totalItems = order.itens.length;
 
             return (
               <article
@@ -202,9 +228,20 @@ function SepararPedidosPage() {
 
                 {/* Itens do Pedido para Separar */}
                 <div className="mt-3 rounded-2xl border bg-background/60 p-3 text-xs">
-                  <p className="mb-2 text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
-                    Pedido para separar
-                  </p>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                      Pedido para separar
+                    </p>
+                    <span
+                      className={`text-[10px] font-extrabold ${
+                        checkedCount === totalItems && totalItems > 0
+                          ? "text-emerald-400"
+                          : "text-amber-300"
+                      }`}
+                    >
+                      {checkedCount}/{totalItems} conferidos
+                    </span>
+                  </div>
                   <div className="space-y-1.5">
                     {order.itens.map((it, idx) => {
                       const isChecked = Boolean(checkedMap[idx]);
@@ -212,6 +249,8 @@ function SepararPedidosPage() {
                         <button
                           key={`${order.id}-${it.productId}-${idx}`}
                           type="button"
+                          role="checkbox"
+                          aria-checked={isChecked}
                           onClick={() => toggleItemChecked(order.id, idx)}
                           className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
                             isChecked
@@ -249,11 +288,9 @@ function SepararPedidosPage() {
                 {/* Botão direto: Enviar para o Motoboy */}
                 <button
                   type="button"
-                  onClick={() => {
-                    releaseOrderFromStore(order.id);
-                    notify(`Pedido ${order.codigo} enviado para o Motoboy!`);
-                  }}
-                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95"
+                  disabled={Boolean(releasingIds[order.id])}
+                  onClick={() => handleRelease(order)}
+                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
                   <span>Enviar para o Motoboy</span>
@@ -264,5 +301,17 @@ function SepararPedidosPage() {
         )}
       </main>
     </div>
+  );
+}
+
+function SepararPedidosPage() {
+  return (
+    <StaffAuthGate
+      role="pedidos"
+      title="Painel da Adega • Separar Pedidos"
+      subtitle="Acesso restrito à equipe da Adega da Vila."
+    >
+      <SepararPedidosContent />
+    </StaffAuthGate>
   );
 }

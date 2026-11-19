@@ -1,16 +1,34 @@
 import { z } from "zod";
+import {
+  createRefundToken,
+  getTrustedClientIp,
+  hmacSha256Hex,
+  readServerEnv,
+  timingSafeEqualStrings,
+  validateSameOrigin,
+  verifyRefundToken,
+  verifyStaffSession,
+} from "./auth";
 
 type EnvLike = Record<string, unknown> | undefined;
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_WRITE_REQ = 25;
+const MAX_JSON_BODY_BYTES = 32_768;
+const WEBHOOK_REPLAY_WINDOW_SEC = 300; // 5 minutos
+
+const RATE_LIMITS: Record<string, number> = {
+  "create-order": 25,
+  "create-pix": 25,
+  refund: 10,
+  "payment-status": 60,
+  webhook: 120,
+};
+
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(request: Request, bucketSuffix: string): boolean {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "anon";
+  const limit = RATE_LIMITS[bucketSuffix] ?? 25;
+  const ip = getTrustedClientIp(request);
   const key = `${ip}:${bucketSuffix}`;
   const now = Date.now();
   const entry = rateLimitBuckets.get(key);
@@ -24,7 +42,11 @@ function checkRateLimit(request: Request, bucketSuffix: string): boolean {
     return true;
   }
   entry.count += 1;
-  return entry.count <= RATE_LIMIT_MAX_WRITE_REQ;
+  return entry.count <= limit;
+}
+
+export function resetRateLimitForTests() {
+  rateLimitBuckets.clear();
 }
 
 function fetchWithTimeout(
@@ -39,47 +61,42 @@ function fetchWithTimeout(
   );
 }
 
+const optionalShortString = (max: number) => z.string().max(max).nullish();
+
 const createOrderSchema = z.object({
-  orderId: z.string().max(80).optional(),
-  orderCode: z.string().max(32).optional(),
-  amount: z.number().min(0.5).max(50000),
-  description: z.string().max(240).optional(),
+  orderId: optionalShortString(80),
+  orderCode: optionalShortString(32),
+  amount: z.number().finite().min(0.5).max(50000),
+  description: optionalShortString(240),
   token: z.string().min(6).max(256),
   paymentMethodId: z.string().min(2).max(64),
-  paymentTypeId: z.string().max(64).optional(),
-  installments: z.number().int().min(1).max(12).optional(),
-  issuerId: z.string().max(64).optional(),
-  payerName: z.string().max(120).optional(),
-  payerEmail: z.string().max(160).optional(),
-  identificationType: z.string().max(24).optional(),
-  identificationNumber: z.string().max(32).optional(),
+  paymentTypeId: optionalShortString(64),
+  installments: z.number().int().min(1).max(12).nullish(),
+  issuerId: z.union([z.string().max(64), z.number().int().positive()]).transform(String).nullish(),
+  payerName: optionalShortString(120),
+  payerEmail: optionalShortString(160),
+  identificationType: optionalShortString(24),
+  identificationNumber: optionalShortString(32),
 });
 
 const createPixSchema = z.object({
-  orderId: z.string().max(80).optional(),
-  orderCode: z.string().max(32).optional(),
-  amount: z.number().min(0.5).max(50000),
-  description: z.string().max(240).optional(),
-  payerName: z.string().max(120).optional(),
-  payerEmail: z.string().max(160).optional(),
-  identificationType: z.string().max(24).optional(),
-  identificationNumber: z.string().max(32).optional(),
+  orderId: optionalShortString(80),
+  orderCode: optionalShortString(32),
+  amount: z.number().finite().min(0.5).max(50000),
+  description: optionalShortString(240),
+  payerName: optionalShortString(120),
+  payerEmail: optionalShortString(160),
+  identificationType: optionalShortString(24),
+  identificationNumber: optionalShortString(32),
 });
 
 const refundSchema = z.object({
   paymentId: z.string().min(2).max(120),
-  orderId: z.string().max(80).optional(),
-  reason: z.string().max(240).optional(),
+  orderId: optionalShortString(80),
+  orderCode: optionalShortString(32),
+  reason: optionalShortString(240),
+  refundToken: optionalShortString(128),
 });
-
-function readEnv(env: EnvLike, key: string): string {
-  const fromBinding = env && typeof env[key] === "string" ? (env[key] as string) : "";
-  if (fromBinding) return fromBinding.trim();
-  if (typeof process !== "undefined" && process.env && typeof process.env[key] === "string") {
-    return (process.env[key] ?? "").trim();
-  }
-  return "";
-}
 
 function jsonResponse(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -91,11 +108,68 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function createIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
+async function readSafeJsonBody(
+  request: Request,
+): Promise<{ ok: true; data: unknown } | { ok: false; response: Response }> {
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  if (!contentType.includes("application/json")) {
+    return {
+      ok: false,
+      response: jsonResponse({ ok: false, error: "Content-Type application/json obrigatório." }, 415),
+    };
   }
-  return `mp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader && Number(contentLengthHeader) > MAX_JSON_BODY_BYTES) {
+    return {
+      ok: false,
+      response: jsonResponse({ ok: false, error: "Payload excede o limite permitido." }, 413),
+    };
+  }
+  try {
+    const text = await request.text();
+    if (text.length > MAX_JSON_BODY_BYTES) {
+      return {
+        ok: false,
+        response: jsonResponse({ ok: false, error: "Payload excede o limite permitido." }, 413),
+      };
+    }
+    return { ok: true, data: JSON.parse(text) };
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse({ ok: false, error: "JSON inválido." }, 400),
+    };
+  }
+}
+
+function resolveNotificationUrl(request: Request, env: EnvLike): string | undefined {
+  const configured = readServerEnv(env, "PUBLIC_APP_URL").replace(/\/+$/, "");
+  if (configured.startsWith("https://")) {
+    return `${configured}/api/mercadopago/webhook`;
+  }
+  try {
+    const origin = new URL(request.url).origin;
+    if (origin.startsWith("https://") && !origin.includes("localhost") && !origin.includes("127.0.0.1")) {
+      return `${origin}/api/mercadopago/webhook`;
+    }
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+/**
+ * Formata data de expiração do Pix no padrão ISO-8601 com offset explícito de Brasília (-03:00),
+ * conforme recomendação da API /v1/payments do Mercado Pago.
+ */
+function formatMpExpirationBrt(offsetMs = 30 * 60 * 1000): string {
+  const target = new Date(Date.now() + offsetMs - 3 * 60 * 60 * 1000);
+  const pad = (n: number, len = 2) => String(n).padStart(len, "0");
+  return (
+    `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(target.getUTCDate())}` +
+    `T${pad(target.getUTCHours())}:${pad(target.getUTCMinutes())}:${pad(target.getUTCSeconds())}` +
+    `.${pad(target.getUTCMilliseconds(), 3)}-03:00`
+  );
 }
 
 type CreateOrderBody = z.infer<typeof createOrderSchema>;
@@ -105,11 +179,13 @@ interface MercadoPagoOrderResponse {
   status?: string;
   status_detail?: string;
   external_reference?: string;
+  transaction_amount?: number;
   transactions?: {
     payments?: Array<{
       id?: string | number;
       status?: string;
       status_detail?: string;
+      amount?: number;
     }>;
   };
   errors?: Array<{ message?: string; code?: string; details?: string[] }>;
@@ -146,44 +222,52 @@ function translateCardRejectionDetail(statusDetail?: string): string {
   }
 }
 
+function getSupabaseServerConfig(env: EnvLike): { url: string; key: string } | null {
+  const url = readServerEnv(env, "VITE_SUPABASE_URL");
+  const key = readServerEnv(env, "SUPABASE_SERVICE_ROLE_KEY") || readServerEnv(env, "VITE_SUPABASE_ANON_KEY");
+  if (!url || !key) return null;
+  return { url, key };
+}
+
 async function handleCreateOrder(request: Request, env: EnvLike): Promise<Response> {
+  if (!validateSameOrigin(request, env)) {
+    return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+  }
   if (!checkRateLimit(request, "create-order")) {
     return jsonResponse(
       { ok: false, error: "Muitas tentativas seguidas. Aguarde 1 minuto e tente novamente." },
       429,
     );
   }
-  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse(
-      { ok: false, error: "MP_ACCESS_TOKEN não configurado no servidor." },
+      { ok: false, error: "Gateway de pagamento não configurado no servidor." },
       500,
     );
   }
 
-  let body: CreateOrderBody;
-  try {
-    const raw = await request.json();
-    const parsed = createOrderSchema.safeParse(raw);
-    if (!parsed.success) {
-      return jsonResponse(
-        { ok: false, error: "Dados de pagamento incompletos ou valor inválido." },
-        400,
-      );
-    }
-    body = parsed.data;
-  } catch {
-    return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
+  const rawBody = await readSafeJsonBody(request);
+  if (!rawBody.ok) return rawBody.response;
+
+  const parsed = createOrderSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return jsonResponse(
+      { ok: false, error: "Dados de pagamento incompletos ou valor inválido." },
+      400,
+    );
   }
+  const body: CreateOrderBody = parsed.data;
 
   const amount = Number(body.amount);
   const token = (body.token ?? "").trim();
   const paymentMethodId = (body.paymentMethodId ?? "").trim();
   const paymentTypeId = (body.paymentTypeId ?? "credit_card").trim() || "credit_card";
-  const orderId = (body.orderId ?? `ped-${Date.now()}`)
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]/g, "")
-    .slice(0, 64) || `ped-${Date.now()}`;
+  const orderId =
+    (body.orderId ?? `ped-${Date.now()}`)
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 64) || `ped-${Date.now()}`;
 
   if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000 || !token || !paymentMethodId) {
     return jsonResponse(
@@ -199,9 +283,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
   const idType = (body.identificationType ?? "CPF").trim() || "CPF";
   const parsedIssuerId = Number(body.issuerId);
-
-  const origin = new URL(request.url).origin;
-  const isPublicHttps = origin.startsWith("https://") && !origin.includes("localhost");
+  const notificationUrl = resolveNotificationUrl(request, env);
 
   const mpPayload: Record<string, unknown> = {
     transaction_amount: Number(amount.toFixed(2)),
@@ -218,7 +300,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     ...(Number.isFinite(parsedIssuerId) && parsedIssuerId > 0 ? { issuer_id: parsedIssuerId } : {}),
     external_reference: orderId,
     statement_descriptor: "ADEGA DA VILA",
-    ...(isPublicHttps ? { notification_url: `${origin}/api/mercadopago/webhook` } : {}),
+    ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     payer: {
       email: payerEmail,
       ...(firstName ? { first_name: firstName } : {}),
@@ -239,7 +321,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
-      "X-Idempotency-Key": createIdempotencyKey(),
+      "X-Idempotency-Key": `card-${orderId}`,
     },
     body: JSON.stringify(mpPayload),
   });
@@ -247,15 +329,14 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   let mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
 
   if (!mpRes.ok || !mpData.id) {
-    const firstErr =
-      mpData.cause?.[0]?.description ||
-      mpData.errors?.[0]?.message ||
-      mpData.message ||
-      `HTTP ${mpRes.status}`;
+    console.error("[MP create-order] Erro HTTP", mpRes.status);
     return jsonResponse(
       {
         ok: false,
-        error: firstErr,
+        error:
+          mpRes.status >= 400 && mpRes.status < 500
+            ? "Não foi possível processar os dados do cartão. Confira os campos e tente novamente."
+            : "Serviço de pagamento temporariamente indisponível. Tente novamente em instantes.",
       },
       mpRes.status >= 400 && mpRes.status < 500 ? 400 : 502,
     );
@@ -303,6 +384,8 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
+  const refundToken = await createRefundToken(env, orderId, paymentId);
+
   return jsonResponse({
     ok: true,
     approved,
@@ -310,39 +393,103 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     mpPaymentId: paymentId,
     status: paymentStatus || "in_process",
     statusDetail,
+    refundToken,
   });
 }
 
 async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
+  if (!validateSameOrigin(request, env)) {
+    return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+  }
   if (!checkRateLimit(request, "refund")) {
     return jsonResponse(
       { ok: false, error: "Limite de requisições excedido. Aguarde 1 minuto." },
       429,
     );
   }
-  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
-    return jsonResponse({ ok: false, error: "MP_ACCESS_TOKEN não configurado." }, 500);
+    return jsonResponse({ ok: false, error: "Gateway de pagamento não configurado." }, 500);
   }
 
-  let body: z.infer<typeof refundSchema>;
-  try {
-    const raw = await request.json();
-    const parsed = refundSchema.safeParse(raw);
-    if (!parsed.success) {
-      return jsonResponse({ ok: false, error: "paymentId obrigatório e válido." }, 400);
-    }
-    body = parsed.data;
-  } catch {
-    return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
+  const rawBody = await readSafeJsonBody(request);
+  if (!rawBody.ok) return rawBody.response;
+
+  const parsed = refundSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return jsonResponse({ ok: false, error: "paymentId obrigatório e válido." }, 400);
   }
+  const body = parsed.data;
 
   const externalId = (body.paymentId ?? "").trim();
+  const orderId = (body.orderId ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64);
+  const refundToken = (body.refundToken ?? "").trim();
+
   if (!externalId || !/^[a-zA-Z0-9_-]+$/.test(externalId)) {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
   }
 
-  // Orders API usa IDs prefixados com ORD... (ou fallback para /v1/payments/{id}/refunds se numérico)
+  // Autorização obrigatória: sessão autenticada da equipe OU refundToken HMAC do titular
+  const staffSession = await verifyStaffSession(request, env);
+  const hasCustomerToken =
+    orderId && refundToken ? await verifyRefundToken(env, orderId, externalId, refundToken) : false;
+
+  if (!staffSession && !hasCustomerToken) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "Autorização obrigatória para solicitar estorno (sessão da loja ou token do pedido).",
+      },
+      401,
+    );
+  }
+
+  // Verifica vínculo e estado do pedido no Supabase antes de estornar
+  const sb = getSupabaseServerConfig(env);
+  if (sb && orderId) {
+    try {
+      const checkRes = await fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,cliente`,
+        {
+          headers: {
+            apikey: sb.key,
+            Authorization: `Bearer ${sb.key}`,
+          },
+        },
+        8_000,
+      );
+      if (checkRes.ok) {
+        const rows = (await checkRes.json().catch(() => [])) as Array<{
+          id?: string;
+          status?: string;
+          cliente?: { pagamento?: { externalPaymentId?: string; status?: string } };
+        }>;
+        const row = rows[0];
+        if (row) {
+          if (row.status === "ENTREGUE") {
+            return jsonResponse(
+              { ok: false, error: "Pedidos já entregues não podem ser estornados automaticamente." },
+              409,
+            );
+          }
+          const storedExtId = row.cliente?.pagamento?.externalPaymentId;
+          if (storedExtId && storedExtId !== externalId) {
+            return jsonResponse(
+              { ok: false, error: "Pagamento informado não pertence a este pedido." },
+              403,
+            );
+          }
+        }
+      }
+    } catch {
+      // Se consulta auxiliar falhar por rede, segue validação no Mercado Pago
+    }
+  }
+
+  // Orders API usa IDs prefixados com ORD... (ou /v1/payments/{id}/refunds se numérico)
   const isLegacyNumericPayment = /^\d+$/.test(externalId);
   const endpoint = isLegacyNumericPayment
     ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}/refunds`
@@ -353,7 +500,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
-      "X-Idempotency-Key": createIdempotencyKey(),
+      "X-Idempotency-Key": `refund-${externalId}`,
     },
     body: JSON.stringify({}),
   });
@@ -361,13 +508,18 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   const data = (await mpRes.json().catch(() => ({}))) as {
     id?: string | number;
     status?: string;
-    message?: string;
-    errors?: Array<{ message?: string }>;
   };
 
   if (!mpRes.ok) {
-    const errMsg = data.errors?.[0]?.message || data.message || `HTTP ${mpRes.status}`;
-    return jsonResponse({ ok: false, error: errMsg }, 502);
+    console.error("[MP refund] Erro HTTP", mpRes.status);
+    return jsonResponse(
+      { ok: false, error: "Não foi possível processar o estorno no Mercado Pago." },
+      502,
+    );
+  }
+
+  if (orderId) {
+    await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded");
   }
 
   return jsonResponse({
@@ -382,37 +534,77 @@ async function syncOrderPaymentToSupabase(
   externalReference: string,
   mpOrderId: string,
   mpStatus: string,
-): Promise<void> {
-  const supabaseUrl = readEnv(env, "VITE_SUPABASE_URL");
-  const supabaseKey = readEnv(env, "VITE_SUPABASE_ANON_KEY");
-  if (!supabaseUrl || !supabaseKey || !externalReference) return;
+  mpTransactionAmount?: number,
+): Promise<{ ok: boolean; reason?: string }> {
+  const sb = getSupabaseServerConfig(env);
+  if (!sb || !externalReference) return { ok: false, reason: "not_configured" };
 
   const normalized = mpStatus.toLowerCase();
-  let paymentStatus: "PAGO" | "ESTORNADO" | "PENDENTE" = "PENDENTE";
+  let paymentStatus: "PAGO" | "ESTORNADO" | "NAO_APLICAVEL" | "PENDENTE" = "PENDENTE";
   if (normalized === "processed" || normalized === "approved") {
     paymentStatus = "PAGO";
-  } else if (normalized === "refunded" || normalized === "cancelled") {
+  } else if (normalized === "refunded" || normalized === "charged_back") {
     paymentStatus = "ESTORNADO";
+  } else if (
+    normalized === "cancelled" ||
+    normalized === "expired" ||
+    normalized === "rejected" ||
+    normalized === "failed"
+  ) {
+    // Pix expirado/cancelado sem pagamento NUNCA é "ESTORNADO"
+    paymentStatus = "NAO_APLICAVEL";
   }
 
-  const selectUrl = `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}&select=id,cliente`;
-  const existingRes = await fetch(selectUrl, {
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
+  const selectUrl = `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}&select=id,total,status,cliente`;
+  const existingRes = await fetchWithTimeout(
+    selectUrl,
+    {
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+      },
     },
-  });
-  if (!existingRes.ok) return;
+    10_000,
+  );
+  if (!existingRes.ok) return { ok: false, reason: "select_failed" };
 
   const rows = (await existingRes.json().catch(() => [])) as Array<{
     id?: string;
+    total?: number | string;
+    status?: string;
     cliente?: Record<string, unknown>;
   }>;
   const row = rows[0];
-  if (!row) return;
+  if (!row) return { ok: false, reason: "order_not_found" };
+
+  // Proteção contra tampering de valor: não aprova pedido se o valor pago no MP for menor que o total
+  const orderTotal = Number(row.total ?? 0);
+  if (
+    paymentStatus === "PAGO" &&
+    typeof mpTransactionAmount === "number" &&
+    Number.isFinite(mpTransactionAmount) &&
+    orderTotal > 0 &&
+    mpTransactionAmount + 0.02 < orderTotal
+  ) {
+    console.error("[MP Anti-Fraud] Divergência de valor detectada", {
+      orderId: externalReference,
+      expected: orderTotal,
+      paid: mpTransactionAmount,
+    });
+    return { ok: false, reason: "amount_mismatch" };
+  }
 
   const existingCliente = (row.cliente ?? {}) as Record<string, unknown>;
   const existingPagamento = (existingCliente["pagamento"] ?? {}) as Record<string, unknown>;
+  const currentStatus = String(existingPagamento["status"] ?? "");
+
+  // Nunca regredir status já confirmado/estornado
+  if (currentStatus === "ESTORNADO") {
+    return { ok: true };
+  }
+  if (currentStatus === "PAGO" && paymentStatus !== "ESTORNADO") {
+    return { ok: true };
+  }
 
   const updatedPagamento = {
     ...existingPagamento,
@@ -426,28 +618,79 @@ async function syncOrderPaymentToSupabase(
             new Date().toISOString(),
           refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
         }
-      : {}),
+      : paymentStatus === "ESTORNADO"
+        ? {
+            refundedAt:
+              (existingPagamento as { refundedAt?: string } | undefined)?.refundedAt ??
+              new Date().toISOString(),
+            refundMessage: "Estorno confirmado automaticamente pelo Mercado Pago.",
+          }
+        : {}),
   };
 
-  await fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}`, {
-    method: "PATCH",
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      cliente: {
-        ...existingCliente,
-        pagamento: updatedPagamento,
+  const patchRes = await fetchWithTimeout(
+    `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}`,
+    {
+      method: "PATCH",
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+        "Content-Type": "application/json",
       },
-      updated_at: new Date().toISOString(),
-    }),
-  });
+      body: JSON.stringify({
+        cliente: {
+          ...existingCliente,
+          pagamento: updatedPagamento,
+        },
+        updated_at: new Date().toISOString(),
+      }),
+    },
+    10_000,
+  );
+
+  return { ok: patchRes.ok, ...(patchRes.ok ? {} : { reason: `patch_http_${patchRes.status}` }) };
+}
+
+async function verifyMercadoPagoWebhookSignature(
+  request: Request,
+  resourceId: string,
+  secret: string,
+): Promise<boolean> {
+  const sigHeader = request.headers.get("x-signature") ?? "";
+  const requestId = request.headers.get("x-request-id") ?? "";
+  if (!sigHeader) return false;
+
+  let ts = "";
+  let v1 = "";
+  for (const part of sigHeader.split(",")) {
+    const [k, ...rest] = part.split("=");
+    const key = (k ?? "").trim().toLowerCase();
+    const val = rest.join("=").trim();
+    if (key === "ts") ts = val;
+    if (key === "v1") v1 = val;
+  }
+  if (!ts || !v1) return false;
+
+  // Janela anti-replay (5 minutos)
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum)) return false;
+  const tsSec = tsNum > 1e12 ? Math.floor(tsNum / 1000) : tsNum;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsSec) > WEBHOOK_REPLAY_WINDOW_SEC) {
+    return false;
+  }
+
+  // Formato oficial de manifesto do Mercado Pago
+  const manifest = `id:${resourceId.toLowerCase()};request-id:${requestId};ts:${ts};`;
+  const expected = await hmacSha256Hex(secret, manifest);
+  return timingSafeEqualStrings(v1.toLowerCase(), expected.toLowerCase());
 }
 
 async function handleWebhook(request: Request, env: EnvLike): Promise<Response> {
-  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  if (!checkRateLimit(request, "webhook")) {
+    return jsonResponse({ received: false, error: "Rate limit excedido." }, 429);
+  }
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse({ received: true, skipped: "no_token" });
   }
@@ -476,10 +719,24 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
     return jsonResponse({ received: true });
   }
 
-  try {
-    if (!/^[a-zA-Z0-9_-]{2,64}$/.test(resourceId)) {
-      return jsonResponse({ received: true });
+  if (!/^[a-zA-Z0-9_-]{2,64}$/.test(resourceId)) {
+    return jsonResponse({ received: true });
+  }
+
+  // Ignora tópicos não suportados (ex.: merchant_order) para evitar 404 desnecessário
+  if (topic && topic !== "payment" && topic !== "order" && topic !== "orders") {
+    return jsonResponse({ received: true, ignoredTopic: topic });
+  }
+
+  const webhookSecret = readServerEnv(env, "MP_WEBHOOK_SECRET");
+  if (webhookSecret) {
+    const validSig = await verifyMercadoPagoWebhookSignature(request, resourceId, webhookSecret);
+    if (!validSig) {
+      return jsonResponse({ ok: false, error: "Assinatura do webhook inválida." }, 401);
     }
+  }
+
+  try {
     const isPaymentTopic = (topic === "payment" || !topic) && /^\d+$/.test(resourceId);
     const lookupUrl = isPaymentTopic
       ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(resourceId)}`
@@ -496,8 +753,18 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
       const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
       const extRef = (mpData.external_reference ?? "").trim();
       const status = mpData.status ?? mpData.transactions?.payments?.[0]?.status ?? "";
+      const txAmount =
+        typeof mpData.transaction_amount === "number"
+          ? mpData.transaction_amount
+          : mpData.transactions?.payments?.[0]?.amount;
       if (extRef && status) {
-        await syncOrderPaymentToSupabase(env, extRef, String(mpData.id ?? resourceId), status);
+        await syncOrderPaymentToSupabase(
+          env,
+          extRef,
+          String(mpData.id ?? resourceId),
+          status,
+          txAmount,
+        );
       }
     }
   } catch (err) {
@@ -527,31 +794,31 @@ interface MercadoPagoPaymentResponse {
 }
 
 async function handleCreatePix(request: Request, env: EnvLike): Promise<Response> {
+  if (!validateSameOrigin(request, env)) {
+    return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+  }
   if (!checkRateLimit(request, "create-pix")) {
     return jsonResponse(
       { ok: false, error: "Muitas tentativas de gerar Pix. Aguarde 1 minuto." },
       429,
     );
   }
-  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
     return jsonResponse(
-      { ok: false, error: "MP_ACCESS_TOKEN não configurado no servidor." },
+      { ok: false, error: "Gateway de pagamento não configurado no servidor." },
       500,
     );
   }
 
-  let body: CreatePixBody;
-  try {
-    const raw = await request.json();
-    const parsed = createPixSchema.safeParse(raw);
-    if (!parsed.success) {
-      return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
-    }
-    body = parsed.data;
-  } catch {
-    return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
+  const rawBody = await readSafeJsonBody(request);
+  if (!rawBody.ok) return rawBody.response;
+
+  const parsed = createPixSchema.safeParse(rawBody.data);
+  if (!parsed.success) {
+    return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
   }
+  const body: CreatePixBody = parsed.data;
 
   const amount = Number(body.amount);
   const orderId =
@@ -567,10 +834,8 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "Cliente";
   const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
   const idType = (body.identificationType ?? "CPF").trim() || "CPF";
-
-  const origin = new URL(request.url).origin;
-  const isPublicHttps = origin.startsWith("https://") && !origin.includes("localhost");
-  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  const notificationUrl = resolveNotificationUrl(request, env);
+  const expiresAt = formatMpExpirationBrt(30 * 60 * 1000);
 
   const mpPayload: Record<string, unknown> = {
     transaction_amount: Number(amount.toFixed(2)),
@@ -581,7 +846,7 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     payment_method_id: "pix",
     external_reference: orderId,
     date_of_expiration: expiresAt,
-    ...(isPublicHttps ? { notification_url: `${origin}/api/mercadopago/webhook` } : {}),
+    ...(notificationUrl ? { notification_url: notificationUrl } : {}),
     payer: {
       email: payerEmail,
       first_name: firstName,
@@ -601,16 +866,18 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
-      "X-Idempotency-Key": createIdempotencyKey(),
+      "X-Idempotency-Key": `pix-${orderId}`,
     },
     body: JSON.stringify(mpPayload),
   });
 
   const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoPaymentResponse;
   if (!mpRes.ok || !mpData.id) {
-    const firstErr =
-      mpData.cause?.[0]?.description || mpData.message || `HTTP ${mpRes.status}`;
-    return jsonResponse({ ok: false, error: firstErr }, 502);
+    console.error("[MP create-pix] Erro HTTP", mpRes.status);
+    return jsonResponse(
+      { ok: false, error: "Não foi possível gerar o Pix no Mercado Pago. Tente novamente." },
+      502,
+    );
   }
 
   const txData = mpData.point_of_interaction?.transaction_data;
@@ -634,29 +901,38 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     );
   }
   const paid = normalizedStatus === "approved" || normalizedStatus === "processed";
+  const mpPaymentId = String(mpData.id);
+  const refundToken = await createRefundToken(env, orderId, mpPaymentId);
 
   return jsonResponse({
     ok: true,
     paid,
-    mpPaymentId: String(mpData.id),
+    mpPaymentId,
     status: normalizedStatus,
     statusDetail: mpData.status_detail ?? "",
     qrCode,
     qrCodeBase64: txData?.qr_code_base64 ?? "",
     ticketUrl: txData?.ticket_url ?? "",
     expiresAt: mpData.date_of_expiration ?? expiresAt,
+    refundToken,
   });
 }
 
 async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Response> {
-  const accessToken = readEnv(env, "MP_ACCESS_TOKEN");
+  if (!checkRateLimit(request, "payment-status")) {
+    return jsonResponse(
+      { ok: false, error: "Muitas consultas seguidas. Aguarde alguns segundos." },
+      429,
+    );
+  }
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
   if (!accessToken) {
-    return jsonResponse({ ok: false, error: "MP_ACCESS_TOKEN não configurado." }, 500);
+    return jsonResponse({ ok: false, error: "Gateway de pagamento não configurado." }, 500);
   }
 
   const url = new URL(request.url);
   const paymentId = (url.searchParams.get("paymentId") ?? "").trim();
-  const orderId = (url.searchParams.get("orderId") ?? "")
+  const requestedOrderId = (url.searchParams.get("orderId") ?? "")
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, "")
     .slice(0, 64);
@@ -679,12 +955,25 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
   );
 
   if (!mpRes.ok) {
-    return jsonResponse({ ok: false, error: `Erro ao consultar Mercado Pago (HTTP ${mpRes.status}).` }, 502);
+    return jsonResponse(
+      { ok: false, error: "Não foi possível consultar o status do pagamento no momento." },
+      502,
+    );
   }
 
   const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse & {
     status_detail?: string;
   };
+  const externalRef = (mpData.external_reference ?? "").trim();
+
+  // Anti-Payment-Hijacking: NUNCA aceitar orderId da query que diverja de external_reference do MP
+  if (requestedOrderId && externalRef && requestedOrderId !== externalRef) {
+    return jsonResponse(
+      { ok: false, error: "Pagamento não pertence ao pedido informado." },
+      403,
+    );
+  }
+
   const rawStatus = (
     mpData.status ??
     mpData.transactions?.payments?.[0]?.status ??
@@ -692,6 +981,10 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
   ).toLowerCase();
   const statusDetail =
     mpData.transactions?.payments?.[0]?.status_detail ?? mpData.status_detail ?? "";
+  const txAmount =
+    typeof mpData.transaction_amount === "number"
+      ? mpData.transaction_amount
+      : mpData.transactions?.payments?.[0]?.amount;
 
   const paid = rawStatus === "approved" || rawStatus === "processed";
   const failed =
@@ -700,13 +993,24 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     rawStatus === "expired" ||
     rawStatus === "failed";
 
-  const resolvedOrderId = orderId || (mpData.external_reference ?? "").trim();
-  if (resolvedOrderId && (paid || rawStatus === "refunded" || rawStatus === "cancelled")) {
-    await syncOrderPaymentToSupabase(
+  let amountMismatch = false;
+  if (externalRef && (paid || rawStatus === "refunded" || rawStatus === "charged_back")) {
+    const syncRes = await syncOrderPaymentToSupabase(
       env,
-      resolvedOrderId,
+      externalRef,
       String(mpData.id ?? paymentId),
       rawStatus,
+      txAmount,
+    );
+    if (syncRes.reason === "amount_mismatch") {
+      amountMismatch = true;
+    }
+  }
+
+  if (amountMismatch) {
+    return jsonResponse(
+      { ok: false, paid: false, error: "Valor pago diverge do valor do pedido." },
+      409,
     );
   }
 
@@ -721,32 +1025,50 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
 }
 
 export async function handleMercadoPagoApi(request: Request, env: EnvLike): Promise<Response> {
-  const url = new URL(request.url);
-  const path = url.pathname;
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname;
 
-  if (path === "/api/mercadopago/health" && request.method === "GET") {
-    return jsonResponse({ ok: true, configured: Boolean(readEnv(env, "MP_ACCESS_TOKEN")) });
+    if (path === "/api/mercadopago/health" && request.method === "GET") {
+      return jsonResponse({
+        ok: true,
+        configured: Boolean(readServerEnv(env, "MP_ACCESS_TOKEN")),
+        webhookProtected: Boolean(readServerEnv(env, "MP_WEBHOOK_SECRET")),
+      });
+    }
+
+    if (path === "/api/mercadopago/create-order" && request.method === "POST") {
+      return await handleCreateOrder(request, env);
+    }
+
+    if (path === "/api/mercadopago/create-pix" && request.method === "POST") {
+      return await handleCreatePix(request, env);
+    }
+
+    if (path === "/api/mercadopago/payment-status" && request.method === "GET") {
+      return await handlePaymentStatus(request, env);
+    }
+
+    if (path === "/api/mercadopago/refund" && request.method === "POST") {
+      return await handleRefund(request, env);
+    }
+
+    if (path === "/api/mercadopago/webhook" && request.method === "POST") {
+      return await handleWebhook(request, env);
+    }
+
+    return jsonResponse({ ok: false, error: "Endpoint não encontrado." }, 404);
+  } catch (error) {
+    const isTimeout = error instanceof Error && error.name === "AbortError";
+    console.error("[MP API]", error);
+    return jsonResponse(
+      {
+        ok: false,
+        error: isTimeout
+          ? "Tempo esgotado ao comunicar com o Mercado Pago. Tente novamente."
+          : "Erro interno ao processar a solicitação de pagamento.",
+      },
+      isTimeout ? 504 : 502,
+    );
   }
-
-  if (path === "/api/mercadopago/create-order" && request.method === "POST") {
-    return handleCreateOrder(request, env);
-  }
-
-  if (path === "/api/mercadopago/create-pix" && request.method === "POST") {
-    return handleCreatePix(request, env);
-  }
-
-  if (path === "/api/mercadopago/payment-status" && request.method === "GET") {
-    return handlePaymentStatus(request, env);
-  }
-
-  if (path === "/api/mercadopago/refund" && request.method === "POST") {
-    return handleRefund(request, env);
-  }
-
-  if (path === "/api/mercadopago/webhook" && request.method === "POST") {
-    return handleWebhook(request, env);
-  }
-
-  return jsonResponse({ ok: false, error: "Endpoint não encontrado." }, 404);
 }

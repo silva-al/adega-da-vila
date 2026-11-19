@@ -27,7 +27,7 @@ import {
   Navigation,
   XCircle,
 } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
 
@@ -42,18 +42,17 @@ import {
   BRANDS,
   CATEGORIES,
   HOME_SECTIONS,
-  PRODUCTS,
   DELIVERY_ZONES,
   DEFAULT_DELIVERY_ZONE,
   brl,
   calculateDeliveryFeeByKm,
   cancelOrderDelivery,
   createNewOrder,
-  deleteOrder,
   fetchIsRainingHortolandia,
   getMyOrderIds,
   isAfterMidnightNow,
   rememberMyOrderId,
+  removeMyOrderId,
   updateOrderClienteCoords,
   updateOrderPaymentStatus,
   useStore,
@@ -72,7 +71,34 @@ import {
   generatePixPayload,
   isAwaitingOnlinePayment,
   isMercadoPagoConfigured,
+  saveOrderRefundToken,
 } from "@/lib/payments";
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof window === "undefined" || !text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fallback abaixo
+  }
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function playProximityAlertSound() {
   if (typeof window === "undefined") return;
@@ -97,6 +123,9 @@ function playProximityAlertSound() {
     };
     playTone(880, 0, 0.18);
     playTone(1174.66, 0.2, 0.28);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 650);
   } catch {
     // ignore audio autoplay restrictions
   }
@@ -214,7 +243,7 @@ function buildSearchFromNav(nav: NavState): string {
   return qs ? `?${qs}` : "";
 }
 
-function ProductCard({
+const ProductCard = memo(function ProductCard({
   product: p,
   qty,
   onChange,
@@ -228,6 +257,10 @@ function ProductCard({
   compact?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [p.image]);
 
   return (
     <div
@@ -246,6 +279,7 @@ function ProductCard({
             src={p.image}
             alt={p.name}
             loading="lazy"
+            decoding="async"
             onError={() => setImgError(true)}
             className="h-full w-full object-contain p-1 transition duration-300 group-hover:scale-105"
           />
@@ -307,7 +341,7 @@ function ProductCard({
             <span className={`font-extrabold text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
-            {p.originalPrice && (
+            {p.originalPrice && p.originalPrice > p.price && (
               <span className="text-[10px] text-muted-foreground line-through">
                 {brl(p.originalPrice)}
               </span>
@@ -327,7 +361,8 @@ function ProductCard({
           {qty > 0 ? (
             <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 p-0.5">
               <button
-                aria-label="Remover"
+                type="button"
+                aria-label={`Remover uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, -1)}
                 className="grid h-7 w-7 place-items-center rounded-md bg-secondary text-xs font-bold text-foreground transition active:scale-95"
               >
@@ -335,7 +370,8 @@ function ProductCard({
               </button>
               <span className="text-xs font-extrabold text-primary">{qty}</span>
               <button
-                aria-label="Adicionar"
+                type="button"
+                aria-label={`Adicionar uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, 1)}
                 className="grid h-7 w-7 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground transition active:scale-95"
               >
@@ -344,6 +380,7 @@ function ProductCard({
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => onChange(p.id, 1)}
               className={`w-full rounded-lg bg-primary font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95 ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
                 }`}
@@ -355,7 +392,7 @@ function ProductCard({
       </div>
     </div>
   );
-}
+});
 
 function HorizontalShelf({
   title,
@@ -389,6 +426,7 @@ function HorizontalShelf({
         <div className="flex items-center gap-1.5">
           {onViewAll && (
             <button
+              type="button"
               onClick={onViewAll}
               className="mr-1 text-xs font-bold text-primary hover:underline"
             >
@@ -448,7 +486,6 @@ function Index() {
     setHomeRotation((r) => r + 1);
   };
 
-  const [selectedZoneId] = useState(DEFAULT_DELIVERY_ZONE.id);
   const [customAddress, setCustomAddress] = useState("");
   const [addressModalOpen, setAddressModalOpen] = useState(false);
 
@@ -461,11 +498,10 @@ function Index() {
   const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
     null,
   );
-  const [useGpsForDelivery, setUseGpsForDelivery] = useState(true);
+  const useGpsForDelivery = true;
   const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "imprecise" | "error">(
     "idle",
   );
-  const [lastRawAccuracy, setLastRawAccuracy] = useState<number | null>(null);
   const [geocodedAddressCoords, setGeocodedAddressCoords] = useState<{
     address: string;
     lat: number;
@@ -475,6 +511,19 @@ function Index() {
   const [isRaining, setIsRaining] = useState(false);
   const gpsWatchIdRef = useRef<number | null>(null);
   const gpsTimeoutRef = useRef<number | null>(null);
+  const cepAbortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const pixCopyTimerRef = useRef<number | null>(null);
+  const pixKeyCopyTimerRef = useRef<number | null>(null);
+  const submittingOrderRef = useRef(false);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [cardSubmitting, setCardSubmitting] = useState(false);
+
+  const showSuccessToast = (msg: string) => {
+    setOrderSuccessToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setOrderSuccessToast(null), 6000);
+  };
 
   const stopGpsWatch = () => {
     if (typeof navigator !== "undefined" && gpsWatchIdRef.current !== null) {
@@ -501,7 +550,6 @@ function Index() {
     gpsWatchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const acc = Math.round(pos.coords.accuracy);
-        setLastRawAccuracy(acc);
         if (!best || acc < best.accuracy) {
           best = {
             lat: pos.coords.latitude,
@@ -535,7 +583,6 @@ function Index() {
     }
   };
 
-  const gpsLocationBlock = null;
   const [complement, setComplement] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [cityUf, setCityUf] = useState("");
@@ -567,7 +614,13 @@ function Index() {
   }, [cartOpen, addressModalOpen, useGpsForDelivery]);
 
   useEffect(() => {
-    return () => stopGpsWatch();
+    return () => {
+      stopGpsWatch();
+      cepAbortRef.current?.abort();
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
+      if (pixKeyCopyTimerRef.current !== null) window.clearTimeout(pixKeyCopyTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -623,9 +676,11 @@ function Index() {
   const [myOrderIds, setMyOrderIds] = useState<string[]>([]);
   const [pinnedOrderId, setPinnedOrderId] = useState<string | null>(null);
   const [trackingSheetOpen, setTrackingSheetOpen] = useState(false);
-  const [nowTickMs, setNowTickMs] = useState(() => Date.now());
+  const [nowTickMs, setNowTickMs] = useState(0);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
   const didInitProximityRef = useRef(false);
+  const catalogProductsRef = useRef(catalogProducts);
+  catalogProductsRef.current = catalogProducts;
 
   const requestBrowserNotifications = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
@@ -639,16 +694,13 @@ function Index() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    setNowTickMs(Date.now());
     const supported = "Notification" in window;
     setNotifSupported(supported);
     if (supported) {
       setNotifPermission(window.Notification.permission);
     }
     setMyOrderIds(getMyOrderIds());
-
-    if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    }
   }, []);
 
   useEffect(() => {
@@ -662,11 +714,12 @@ function Index() {
       return;
     }
 
+    // Privacidade LGPD: notifica APENAS pedidos pertencentes a este cliente
     const arrivingOrder = orders.find(
       (o) =>
         o.status === "PROXIMO_500M" &&
         !notifiedProximityIdsRef.current.has(o.id) &&
-        (myOrderIds.length === 0 || myOrderIds.includes(o.id) || o.id === pinnedOrderId),
+        (myOrderIds.includes(o.id) || o.id === pinnedOrderId),
     );
     if (!arrivingOrder) return;
 
@@ -700,7 +753,9 @@ function Index() {
     setSearch(nav.search);
     prevSearchRef.current = nav.search;
     setSelectedProduct(
-      nav.productId != null ? (catalogProducts.find((p) => p.id === nav.productId) ?? null) : null,
+      nav.productId != null
+        ? (catalogProductsRef.current.find((p) => p.id === nav.productId) ?? null)
+        : null,
     );
     setCartOpen(nav.cartOpen);
     setOrdersOpen(nav.ordersOpen);
@@ -988,7 +1043,13 @@ function Index() {
     }
   };
 
-  const selectedZone = DELIVERY_ZONES.find((z) => z.id === selectedZoneId) ?? DEFAULT_DELIVERY_ZONE;
+  const selectedZone = DELIVERY_ZONES[0] ?? DEFAULT_DELIVERY_ZONE;
+
+  // Isolamento LGPD: o cliente só visualiza e gerencia os próprios pedidos criados neste aparelho
+  const myOrders = useMemo(
+    () => orders.filter((o) => myOrderIds.includes(o.id) || o.id === pinnedOrderId),
+    [orders, myOrderIds, pinnedOrderId],
+  );
 
   const sectionMap = useMemo(() => {
     const map: Record<string, Product[]> = {};
@@ -1173,42 +1234,51 @@ function Index() {
       if (gpsCloseToAddress) {
         const km = Math.max(
           0.2,
-          Math.round(
-            (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, gpsCoords.lat, gpsCoords.lng) /
-              1000) *
-            10,
-          ) / 10,
+          Number(
+            (
+              (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, gpsCoords.lat, gpsCoords.lng) *
+                1.25) /
+              1000
+            ).toFixed(1),
+          ),
         );
-        return { km, viaGps: true };
+        return { km, viaGps: true, lat: gpsCoords.lat, lng: gpsCoords.lng };
       }
     }
 
     if (matchingGeo) {
       const km = Math.max(
         0.2,
-        Math.round(
-          (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, matchingGeo.lat, matchingGeo.lng) /
-            1000) *
-          10,
-        ) / 10,
+        Number(
+          (
+            (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, matchingGeo.lat, matchingGeo.lng) *
+              1.25) /
+            1000
+          ).toFixed(1),
+        ),
       );
-      return { km, viaGps: false };
+      return { km, viaGps: false, lat: matchingGeo.lat, lng: matchingGeo.lng };
     }
 
-    return { km: selectedZone.distanciaKm, viaGps: false };
-  }, [useGpsForDelivery, gpsCoords, geocodedAddressCoords, customAddress, selectedZone.distanciaKm]);
+    return {
+      km: selectedZone.distanciaKm,
+      viaGps: false,
+      lat: selectedZone.lat,
+      lng: selectedZone.lng,
+    };
+  }, [useGpsForDelivery, gpsCoords, geocodedAddressCoords, customAddress, selectedZone]);
 
   const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
     isAfterMidnight,
     isRaining,
   });
-  const total = subtotal + fee;
+  const total = count > 0 ? Number((subtotal + fee).toFixed(2)) : 0;
 
   const checkoutRecommendations = useMemo(() => {
     const cartIds = new Set(items.map((i) => i.id));
     const preferredCats = new Set(items.map((i) => i.cat));
     const preferredBrands = new Set(items.map((i) => i.brand).filter(Boolean));
-    const pastOrderedIds = new Set(orders.flatMap((o) => o.itens.map((it) => it.productId)));
+    const pastOrderedIds = new Set(myOrders.flatMap((o) => o.itens.map((it) => it.productId)));
 
     const scored = catalogProducts.filter((p) => !cartIds.has(p.id)).map((p) => {
       let score = 0;
@@ -1222,32 +1292,52 @@ function Index() {
     });
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, 10).map((s) => s.p);
-  }, [items, orders, catalogProducts]);
+  }, [items, myOrders, catalogProducts]);
 
   const pixPayload = useMemo(() => generatePixPayload(total), [total]);
 
-  const change = (id: number, d: number) =>
-    setCart((c) => {
-      const q = Math.max(0, (c[id] ?? 0) + d);
-      const n = { ...c, [id]: q };
-      if (!q) delete n[id];
-      return n;
+  const cancelPendingPixOnExplicitEdit = useCallback(() => {
+    setPendingPixPayment((current) => {
+      if (!current) return null;
+      cancelOrderDelivery(current.orderId, {
+        cancelledBy: "CLIENTE",
+        reason: "Itens da sacola alterados antes do pagamento do Pix.",
+      });
+      return null;
     });
+  }, []);
 
-  const removeFromCart = (id: number) =>
+  const change = useCallback(
+    (id: number, d: number) => {
+      cancelPendingPixOnExplicitEdit();
+      setCart((c) => {
+        const q = Math.max(0, (c[id] ?? 0) + d);
+        const n = { ...c, [id]: q };
+        if (!q) delete n[id];
+        return n;
+      });
+    },
+    [cancelPendingPixOnExplicitEdit],
+  );
+
+  const removeFromCart = (id: number) => {
+    cancelPendingPixOnExplicitEdit();
     setCart((c) => {
       const n = { ...c };
       delete n[id];
       return n;
     });
+  };
 
   const clearCart = () => {
+    cancelPendingPixOnExplicitEdit();
     setCart({});
     setComboCart([]);
   };
 
   const addComboToCart = (product: Product, details: string) => {
     if (product.comboPrice == null) return;
+    cancelPendingPixOnExplicitEdit();
     const price = product.comboPrice;
     const label = `${product.comboLabel ?? "Combo"} ${product.name}`;
     setComboCart((prev) => {
@@ -1270,15 +1360,19 @@ function Index() {
     });
   };
 
-  const changeComboQty = (uid: string, delta: number) =>
+  const changeComboQty = (uid: string, delta: number) => {
+    cancelPendingPixOnExplicitEdit();
     setComboCart((prev) =>
       prev
         .map((c) => (c.uid === uid ? { ...c, qty: c.qty + delta } : c))
         .filter((c) => c.qty > 0),
     );
+  };
 
-  const removeComboFromCart = (uid: string) =>
+  const removeComboFromCart = (uid: string) => {
+    cancelPendingPixOnExplicitEdit();
     setComboCart((prev) => prev.filter((c) => c.uid !== uid));
+  };
 
   const formatCep = (value: string) => {
     const digits = value.replace(/\D/g, "").slice(0, 8);
@@ -1308,42 +1402,92 @@ function Index() {
       setCepError("Digite os 8 dígitos do CEP.");
       return;
     }
+    cepAbortRef.current?.abort();
+    const controller = new AbortController();
+    cepAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 8_000);
+
     setCepLoading(true);
     setCepError(null);
     try {
-      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
-      if (!res.ok) throw new Error("Falha ao consultar CEP");
-      const data: {
-        erro?: boolean;
-        logradouro?: string;
-        bairro?: string;
-        localidade?: string;
-        uf?: string;
-      } = await res.json();
-      if (data.erro) {
-        setCepError("CEP não encontrado. Verifique e tente novamente.");
+      let nextStreet = "";
+      let nextNeighborhood = "";
+      let nextCityUf = "";
+      let found = false;
+
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data: {
+            erro?: boolean;
+            logradouro?: string;
+            bairro?: string;
+            localidade?: string;
+            uf?: string;
+          } = await res.json();
+          if (data.erro) {
+            setCepError("CEP não encontrado. Verifique e tente novamente.");
+            return;
+          }
+          nextStreet = data.logradouro ?? "";
+          nextNeighborhood = data.bairro ?? "";
+          nextCityUf = data.localidade && data.uf ? `${data.localidade}/${data.uf}` : "";
+          found = true;
+        }
+      } catch {
+        // Fallback automático para BrasilAPI caso ViaCEP esteja lento/indisponível
+        if (!controller.signal.aborted) {
+          const fallbackRes = await fetch(`https://brasilapi.com.br/api/cep/v1/${digits}`, {
+            signal: controller.signal,
+          });
+          if (fallbackRes.ok) {
+            const fb = (await fallbackRes.json()) as {
+              street?: string;
+              neighborhood?: string;
+              city?: string;
+              state?: string;
+            };
+            nextStreet = fb.street ?? "";
+            nextNeighborhood = fb.neighborhood ?? "";
+            nextCityUf = fb.city && fb.state ? `${fb.city}/${fb.state}` : "";
+            found = true;
+          }
+        }
+      }
+
+      if (controller.signal.aborted) return;
+      if (!found) {
+        setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
         return;
       }
-      const nextStreet = data.logradouro ?? "";
-      const nextNeighborhood = data.bairro ?? "";
-      const nextCityUf = data.localidade && data.uf ? `${data.localidade}/${data.uf}` : "";
+
       const formatted = formatCep(digits);
-      setStreet(nextStreet);
-      setNeighborhood(nextNeighborhood);
-      setCityUf(nextCityUf);
+      const resolvedStreet = nextStreet || street;
+      const resolvedNeighborhood = nextNeighborhood || neighborhood;
+      const resolvedCityUf = nextCityUf || cityUf;
+      if (nextStreet) setStreet(nextStreet);
+      if (nextNeighborhood) setNeighborhood(nextNeighborhood);
+      if (nextCityUf) setCityUf(nextCityUf);
       syncCustomAddress(
-        nextStreet,
+        resolvedStreet,
         addressNumber,
         complement,
-        nextNeighborhood,
-        nextCityUf,
+        resolvedNeighborhood,
+        resolvedCityUf,
         formatted,
       );
-      setTimeout(() => numberInputRef.current?.focus(), 50);
+      window.setTimeout(() => numberInputRef.current?.focus(), 50);
     } catch {
-      setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
+      if (!controller.signal.aborted) {
+        setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
+      }
     } finally {
-      setCepLoading(false);
+      window.clearTimeout(timeoutId);
+      if (cepAbortRef.current === controller) {
+        setCepLoading(false);
+      }
     }
   };
 

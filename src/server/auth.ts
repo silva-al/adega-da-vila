@@ -1,0 +1,362 @@
+type EnvLike = Record<string, unknown> | undefined;
+
+export type StaffRole = "admin" | "pedidos" | "motoboy";
+
+export const SESSION_COOKIE_NAME = "adega_staff_session";
+const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 horas
+const LOGIN_WINDOW_MS = 15 * 60_000; // 15 minutos
+const LOGIN_MAX_ATTEMPTS = 5;
+
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+export function readServerEnv(env: EnvLike, key: string): string {
+  const fromBinding = env && typeof env[key] === "string" ? (env[key] as string) : "";
+  if (fromBinding) return fromBinding.trim();
+  if (typeof process !== "undefined" && process.env && typeof process.env[key] === "string") {
+    return (process.env[key] ?? "").trim();
+  }
+  return "";
+}
+
+export function getTrustedClientIp(request: Request): string {
+  return (
+    request.headers.get("cf-connecting-ip")?.trim() ||
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "anon"
+  );
+}
+
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(a);
+  const bBytes = encoder.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function toBase64Url(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromBase64Url(input: string): string | null {
+  try {
+    const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((input.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+  return bytesToHex(new Uint8Array(signature));
+}
+
+function getSigningSecret(env: EnvLike): string {
+  return (
+    readServerEnv(env, "AUTH_SESSION_SECRET") ||
+    readServerEnv(env, "MP_WEBHOOK_SECRET") ||
+    readServerEnv(env, "MP_ACCESS_TOKEN") ||
+    "adega-dev-fallback-configure-auth-session-secret"
+  );
+}
+
+export function getExpectedPinForRole(env: EnvLike, role: StaffRole): string {
+  const roleKey =
+    role === "admin"
+      ? "ADMIN_ACCESS_PIN"
+      : role === "pedidos"
+        ? "PEDIDOS_ACCESS_PIN"
+        : "MOTOBOY_ACCESS_PIN";
+  return readServerEnv(env, roleKey) || readServerEnv(env, "STAFF_ACCESS_PIN");
+}
+
+export function isRoleAuthConfigured(env: EnvLike, role: StaffRole): boolean {
+  return Boolean(getExpectedPinForRole(env, role));
+}
+
+export function isAnyStaffAuthConfigured(env: EnvLike): boolean {
+  return (
+    isRoleAuthConfigured(env, "admin") ||
+    isRoleAuthConfigured(env, "pedidos") ||
+    isRoleAuthConfigured(env, "motoboy")
+  );
+}
+
+export function parseCookies(request: Request): Record<string, string> {
+  const raw = request.headers.get("cookie") ?? "";
+  const out: Record<string, string> = {};
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) out[key] = decodeURIComponent(val);
+  }
+  return out;
+}
+
+export interface StaffSession {
+  role: StaffRole;
+  exp: number;
+}
+
+export async function createStaffSessionToken(env: EnvLike, role: StaffRole): Promise<string> {
+  const payload: StaffSession = {
+    role,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+  };
+  const encoded = toBase64Url(JSON.stringify(payload));
+  const sig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}`);
+  return `${encoded}.${sig}`;
+}
+
+export async function verifyStaffSession(
+  request: Request,
+  env: EnvLike,
+): Promise<StaffSession | null> {
+  const cookies = parseCookies(request);
+  const token = cookies[SESSION_COOKIE_NAME];
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expectedSig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}`);
+  if (!timingSafeEqualStrings(sig, expectedSig)) return null;
+  const decoded = fromBase64Url(encoded);
+  if (!decoded) return null;
+  try {
+    const parsed = JSON.parse(decoded) as Partial<StaffSession>;
+    if (
+      (parsed.role !== "admin" && parsed.role !== "pedidos" && parsed.role !== "motoboy") ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp < Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return { role: parsed.role, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+export function sessionHasRoleAccess(session: StaffSession | null, required: StaffRole): boolean {
+  if (!session) return false;
+  if (session.role === "admin") return true;
+  return session.role === required;
+}
+
+/**
+ * Gera um token HMAC curto vinculado ao par (orderId, paymentId), entregue apenas ao
+ * navegador do cliente que criou o pagamento (nunca salvo na tabela pública orders).
+ * Impede estornos não autorizados por terceiros no endpoint /api/mercadopago/refund.
+ */
+export async function createRefundToken(
+  env: EnvLike,
+  orderId: string,
+  paymentId: string,
+): Promise<string> {
+  return hmacSha256Hex(getSigningSecret(env), `refund:${orderId.trim()}:${paymentId.trim()}`);
+}
+
+export async function verifyRefundToken(
+  env: EnvLike,
+  orderId: string,
+  paymentId: string,
+  token: string,
+): Promise<boolean> {
+  if (!orderId.trim() || !paymentId.trim() || !token.trim()) return false;
+  const expected = await createRefundToken(env, orderId, paymentId);
+  return timingSafeEqualStrings(token.trim(), expected);
+}
+
+export function validateSameOrigin(request: Request, env: EnvLike): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true; // requisições server-to-server ou same-origin sem header Origin
+  try {
+    const reqUrl = new URL(request.url);
+    const allowedOrigins = new Set<string>([reqUrl.origin]);
+    const publicUrl = readServerEnv(env, "PUBLIC_APP_URL");
+    if (publicUrl) {
+      try {
+        allowedOrigins.add(new URL(publicUrl).origin);
+      } catch {
+        // ignore invalid PUBLIC_APP_URL
+      }
+    }
+    allowedOrigins.add("https://adegadavila19.com.br");
+    allowedOrigins.add("https://www.adegadavila19.com.br");
+    return allowedOrigins.has(origin);
+  } catch {
+    return false;
+  }
+}
+
+function checkLoginRateLimit(request: Request, role: StaffRole): boolean {
+  const key = `${getTrustedClientIp(request)}:login:${role}`;
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now >= entry.resetAt) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    if (loginAttempts.size > 500) {
+      for (const [k, v] of loginAttempts) {
+        if (now >= v.resetAt) loginAttempts.delete(k);
+      }
+    }
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= LOGIN_MAX_ATTEMPTS;
+}
+
+export function resetAuthRateLimitForTests() {
+  loginAttempts.clear();
+}
+
+function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...(extraHeaders ?? {}),
+    },
+  });
+}
+
+function buildSessionCookie(request: Request, value: string, maxAge: number): string {
+  const isHttps = new URL(request.url).protocol === "https:";
+  return [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    ...(isHttps ? ["Secure"] : []),
+    `Max-Age=${maxAge}`,
+  ].join("; ");
+}
+
+function isValidRole(value: unknown): value is StaffRole {
+  return value === "admin" || value === "pedidos" || value === "motoboy";
+}
+
+export async function handleAuthApi(request: Request, env: EnvLike): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (path === "/api/auth/session" && request.method === "GET") {
+    const roleParam = url.searchParams.get("role");
+    const role: StaffRole = isValidRole(roleParam) ? roleParam : "admin";
+    const required = isRoleAuthConfigured(env, role);
+    const session = await verifyStaffSession(request, env);
+    const authenticated = sessionHasRoleAccess(session, role);
+
+    return jsonResponse({
+      ok: true,
+      role,
+      authConfigured: required,
+      authenticated: required ? authenticated : true,
+      sessionRole: session?.role ?? null,
+    });
+  }
+
+  if (path === "/api/auth/login" && request.method === "POST") {
+    if (!validateSameOrigin(request, env)) {
+      return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return jsonResponse({ ok: false, error: "Content-Type application/json obrigatório." }, 415);
+    }
+
+    let body: { role?: unknown; pin?: unknown };
+    try {
+      const text = await request.text();
+      if (text.length > 2048) {
+        return jsonResponse({ ok: false, error: "Payload muito grande." }, 413);
+      }
+      body = JSON.parse(text) as { role?: unknown; pin?: unknown };
+    } catch {
+      return jsonResponse({ ok: false, error: "JSON inválido." }, 400);
+    }
+
+    const role: StaffRole = isValidRole(body.role) ? body.role : "admin";
+    const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+
+    if (!checkLoginRateLimit(request, role)) {
+      return jsonResponse(
+        { ok: false, error: "Muitas tentativas incorretas. Aguarde 15 minutos e tente novamente." },
+        429,
+      );
+    }
+
+    const expectedPin = getExpectedPinForRole(env, role);
+    if (!expectedPin) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "PIN de acesso não configurado nas variáveis de ambiente do servidor.",
+        },
+        503,
+      );
+    }
+
+    // Admin PIN também libera acesso a /pedidos e /motoboy
+    const adminPin = getExpectedPinForRole(env, "admin");
+    const matchedRole: StaffRole | null =
+      pin && timingSafeEqualStrings(pin, expectedPin)
+        ? role
+        : pin && adminPin && timingSafeEqualStrings(pin, adminPin)
+          ? "admin"
+          : null;
+
+    if (!matchedRole) {
+      return jsonResponse({ ok: false, error: "PIN incorreto." }, 401);
+    }
+
+    const token = await createStaffSessionToken(env, matchedRole);
+    return jsonResponse(
+      { ok: true, authenticated: true, role: matchedRole },
+      200,
+      { "set-cookie": buildSessionCookie(request, token, SESSION_TTL_SECONDS) },
+    );
+  }
+
+  if (path === "/api/auth/logout" && request.method === "POST") {
+    if (!validateSameOrigin(request, env)) {
+      return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+    }
+    return jsonResponse(
+      { ok: true, authenticated: false },
+      200,
+      { "set-cookie": buildSessionCookie(request, "", 0) },
+    );
+  }
+
+  return jsonResponse({ ok: false, error: "Endpoint de autenticação não encontrado." }, 404);
+}

@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { handleAuthApi } from "./server/auth";
 import { handleMercadoPagoApi } from "./server/mercadopago";
 
 type ServerEntry = {
@@ -45,19 +46,34 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-function applySecurityHeaders(response: Response): Response {
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://sdk.mercadopago.com https://http2.mlstatic.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.mlstatic.com https://*.mercadopago.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://*.mlstatic.com",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://*.mlstatic.com https://*.mercadopago.com https://*.supabase.co https:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.mercadopago.com https://sdk.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mlstatic.com https://viacep.com.br https://brasilapi.com.br https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.open-meteo.com",
+  "frame-src 'self' https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mlstatic.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+export function applySecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
+  headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("X-Frame-Options", "SAMEORIGIN");
+  headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   headers.set(
     "Permissions-Policy",
-    "geolocation=(self), camera=(), microphone=(), payment=(self \"https://*.mercadopago.com\" \"https://*.mercadolivre.com\")",
+    'geolocation=(self), camera=(), microphone=(), payment=(self "https://*.mercadopago.com" "https://*.mercadolivre.com")',
   );
-  headers.set(
-    "Strict-Transport-Security",
-    "max-age=63072000; includeSubDomains; preload",
-  );
+  headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -72,6 +88,13 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (url.pathname.startsWith("/api/auth/")) {
+        const authRes = await handleAuthApi(
+          request,
+          env as Record<string, unknown> | undefined,
+        );
+        return applySecurityHeaders(authRes);
+      }
       if (url.pathname.startsWith("/api/mercadopago/")) {
         const apiRes = await handleMercadoPagoApi(
           request,

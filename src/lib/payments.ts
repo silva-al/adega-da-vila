@@ -4,14 +4,38 @@ export const PIX_KEY = "68184839000160";
 export const MP_PUBLIC_KEY = (import.meta.env["VITE_MP_PUBLIC_KEY"] ?? "").trim();
 export const isMercadoPagoConfigured = Boolean(MP_PUBLIC_KEY);
 
+const REFUND_TOKENS_STORAGE_KEY = "adega_refund_tokens_v1";
+const utf8Encoder = new TextEncoder();
+
+function sanitizePixAscii(value: string, maxLen: number): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, "")
+    .trim()
+    .toUpperCase()
+    .slice(0, maxLen);
+}
+
 function tlv(id: string, value: string): string {
-  return `${id}${String(value.length).padStart(2, "0")}${value}`;
+  const bytes = utf8Encoder.encode(value);
+  if (bytes.length > 99) {
+    // Trunca com segurança em bytes UTF-8 para respeitar o padrão EMV (tamanho 2 dígitos)
+    let safe = value;
+    while (utf8Encoder.encode(safe).length > 99 && safe.length > 0) {
+      safe = safe.slice(0, -1);
+    }
+    const len = utf8Encoder.encode(safe).length;
+    return `${id}${String(len).padStart(2, "0")}${safe}`;
+  }
+  return `${id}${String(bytes.length).padStart(2, "0")}${value}`;
 }
 
 function crc16Ccitt(payload: string): string {
+  const bytes = utf8Encoder.encode(payload);
   let crc = 0xffff;
-  for (let i = 0; i < payload.length; i++) {
-    crc ^= payload.charCodeAt(i) << 8;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= (bytes[i] ?? 0) << 8;
     for (let j = 0; j < 8; j++) {
       crc = crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1;
       crc &= 0xffff;
@@ -21,16 +45,21 @@ function crc16Ccitt(payload: string): string {
 }
 
 /**
- * Gera o código Pix Copia e Cola (EMV BR Code) válido com CRC16-CCITT.
+ * Gera o código Pix Copia e Cola (EMV BR Code) válido com CRC16-CCITT sobre bytes UTF-8.
  */
 export function generatePixPayload(
   amount: number,
   pixKey = PIX_KEY,
   merchantName = "ADEGA DA VILA",
-  merchantCity = "SAO PAULO",
+  merchantCity = "HORTOLANDIA",
 ): string {
-  const merchantAccount = tlv("00", "br.gov.bcb.pix") + tlv("01", pixKey);
-  const amountField = amount > 0 ? tlv("54", amount.toFixed(2)) : "";
+  const cleanKey = pixKey.trim().slice(0, 77);
+  const cleanName = sanitizePixAscii(merchantName, 25) || "ADEGA DA VILA";
+  const cleanCity = sanitizePixAscii(merchantCity, 15) || "HORTOLANDIA";
+
+  const merchantAccount = tlv("00", "br.gov.bcb.pix") + tlv("01", cleanKey);
+  const hasValidAmount = Number.isFinite(amount) && amount > 0 && amount <= 9999999.99;
+  const amountField = hasValidAmount ? tlv("54", amount.toFixed(2)) : "";
 
   const payloadWithoutCrc =
     tlv("00", "01") +
@@ -39,12 +68,37 @@ export function generatePixPayload(
     tlv("53", "986") +
     amountField +
     tlv("58", "BR") +
-    tlv("59", merchantName.slice(0, 25)) +
-    tlv("60", merchantCity.slice(0, 15)) +
+    tlv("59", cleanName) +
+    tlv("60", cleanCity) +
     tlv("62", tlv("05", "***")) +
     "6304";
 
   return payloadWithoutCrc + crc16Ccitt(payloadWithoutCrc);
+}
+
+export function saveOrderRefundToken(orderId: string, token: string): void {
+  if (typeof window === "undefined" || !orderId || !token) return;
+  try {
+    const raw = window.localStorage.getItem(REFUND_TOKENS_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const entries = Object.entries({ ...map, [orderId]: token }).slice(-30);
+    window.localStorage.setItem(REFUND_TOKENS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getOrderRefundToken(orderId: string): string | undefined {
+  if (typeof window === "undefined" || !orderId) return undefined;
+  try {
+    const raw = window.localStorage.getItem(REFUND_TOKENS_STORAGE_KEY);
+    if (!raw) return undefined;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const token = map[orderId];
+    return typeof token === "string" && token.trim() ? token.trim() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export type PaymentGateway = "MANUAL" | "MERCADO_PAGO" | "OUTRO";
@@ -79,6 +133,7 @@ export interface PaymentMetadata {
 export interface RefundRequestOptions {
   reason?: string;
   cancelledBy?: "CLIENTE" | "MOTOBOY" | "LOJA";
+  refundToken?: string;
 }
 
 export interface RefundResult {
@@ -93,20 +148,11 @@ export interface RefundResult {
 
 export interface PaymentGatewayAdapter {
   gateway: PaymentGateway;
-  /**
-   * Executa o estorno na API do provedor (ex: Mercado Pago /v1/payments/{id}/refunds).
-   * Para PIX, a devolução volta automaticamente para a conta bancária de origem do cliente.
-   * Para Cartão de Crédito, o estorno é lançado na fatura pela operadora.
-   */
   refundPayment: (order: Pedido, options?: RefundRequestOptions) => Promise<RefundResult>;
 }
 
 let activeGatewayAdapter: PaymentGatewayAdapter | null = null;
 
-/**
- * Registra o adaptador de pagamento ativo (ex.: Mercado Pago / Mercado Livre ou outro gateway).
- * Basta chamar uma vez na inicialização do app quando a API estiver configurada.
- */
 export function registerPaymentGatewayAdapter(adapter: PaymentGatewayAdapter | null) {
   activeGatewayAdapter = adapter;
 }
@@ -137,9 +183,8 @@ export function createInitialPaymentMetadata(
 }
 
 /**
- * Indica se o pedido exige confirmação online via API (Mercado Pago) antes de ir para o motoboy
+ * Indica se o pedido exige confirmação online via API (Mercado Pago) antes de ir para a loja/motoboy
  * e ainda está aguardando a aprovação do pagamento.
- * Pix direto para a chave Nubank da loja usa gateway MANUAL e não bloqueia pela API.
  */
 export function isAwaitingOnlinePayment(order: Pedido): boolean {
   if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
@@ -173,7 +218,7 @@ export function isOrderReleasedForMotoboy(order: Pedido): boolean {
 
 /**
  * Prepara imediatamente o estado de pagamento/estorno ao cancelar um pedido,
- * diferenciando PIX (devolução automática ao banco), Cartão (estorno na fatura) e WhatsApp.
+ * diferenciando PIX (devolução automática ao banco), Cartão (estorno na fatura) e Pagar na Entrega.
  */
 export function prepareCancellationPaymentState(
   order: Pedido,
@@ -208,8 +253,10 @@ export function prepareCancellationPaymentState(
     };
   }
 
-  const defaultMessage =
-    order.metodoPgto === "PIX"
+  const isManualGateway = (prev?.gateway ?? "MANUAL") === "MANUAL";
+  const defaultMessage = isManualGateway
+    ? "Pedido cancelado. Caso já tenha transferido via Pix manual, fale com a Adega no WhatsApp para devolução."
+    : order.metodoPgto === "PIX"
       ? "PIX: devolução automática para o banco do cliente solicitada."
       : order.metodoPgto === "CARTAO_DEBITO"
         ? "Cartão de Débito: estorno automático solicitado para a operadora."
@@ -266,8 +313,8 @@ export async function requestAutomaticRefund(
       status: "ESTORNO_SOLICITADO",
       message:
         order.metodoPgto === "PIX"
-          ? "Estorno do PIX preparado para envio automático ao banco assim que a API de pagamento for conectada."
-          : "Estorno do cartão preparado para envio automático à operadora assim que a API de pagamento for conectada.",
+          ? "Caso já tenha realizado o Pix manual, entre em contato com a Adega para devolução."
+          : "Estorno manual pendente de confirmação com a loja.",
     };
   }
 
@@ -285,12 +332,6 @@ export async function requestAutomaticRefund(
   }
 }
 
-/**
- * Exemplo pronto para Mercado Pago (Mercado Livre):
- * No seu endpoint backend (com MP_ACCESS_TOKEN no servidor), faça POST para:
- * https://api.mercadopago.com/v1/payments/{externalPaymentId}/refunds
- * e registre este adaptador com `registerPaymentGatewayAdapter(createMercadoPagoProxyAdapter())`.
- */
 export function createMercadoPagoProxyAdapter(
   refundEndpoint = "/api/mercadopago/refund",
 ): PaymentGatewayAdapter {
@@ -308,27 +349,37 @@ export function createMercadoPagoProxyAdapter(
         };
       }
 
-      const res = await fetch(refundEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: order.id,
-          orderCode: order.codigo,
-          paymentId,
-          metodoPgto: order.metodoPgto,
-          amount: order.total,
-          reason: options?.reason ?? "Cancelado pelo cliente",
-        }),
-      });
+      const refundToken = options?.refundToken ?? getOrderRefundToken(order.id);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20_000);
+
+      let res: Response;
+      try {
+        res = await fetch(refundEndpoint, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            orderId: order.id,
+            orderCode: order.codigo,
+            paymentId,
+            reason: options?.reason ?? "Cancelado pelo cliente",
+            ...(refundToken ? { refundToken } : {}),
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
       if (!res.ok) {
-        const text = await res.text().catch(() => "");
+        const parsedErr = (await res.json().catch(() => null)) as { error?: string } | null;
         return {
           ok: false,
           gateway: "MERCADO_PAGO",
           status: "FALHA_ESTORNO",
           message: "API de estorno retornou erro.",
-          error: text || `HTTP ${res.status}`,
+          error: parsedErr?.error || `HTTP ${res.status}`,
         };
       }
 

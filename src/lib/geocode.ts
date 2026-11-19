@@ -31,12 +31,31 @@ export function parseAppAddress(raw: string): ParsedAddress {
       result.cep = cepMatch[0].replace(/\D/g, "");
       continue;
     }
-    const [b, c] = part.split(/\s+-\s+/);
-    const cityUf = (c ?? b ?? "").trim();
-    if (c) result.bairro = (b ?? "").trim();
-    const [city, uf] = cityUf.split(/\s*\/\s*/);
-    result.city = (city ?? "").trim();
-    result.uf = (uf ?? "").trim();
+    const dashSegments = part.split(/\s+-\s+/).map((s) => s.trim()).filter(Boolean);
+    if (dashSegments.length === 1) {
+      const [city, uf] = (dashSegments[0] ?? "").split(/\s*\/\s*/);
+      result.city = (city ?? "").trim();
+      result.uf = (uf ?? "").trim();
+    } else if (dashSegments.length === 2) {
+      const first = dashSegments[0] ?? "";
+      const second = dashSegments[1] ?? "";
+      if (/^[A-Za-z]{2}$/.test(second)) {
+        // Ex.: "Hortolândia - SP"
+        result.city = first;
+        result.uf = second.toUpperCase();
+      } else {
+        // Ex.: "Parque São Miguel - Hortolândia/SP"
+        result.bairro = first;
+        const [city, uf] = second.split(/\s*\/\s*/);
+        result.city = (city ?? "").trim();
+        result.uf = (uf ?? "").trim();
+      }
+    } else if (dashSegments.length >= 3) {
+      // Ex.: "Parque São Miguel - Hortolândia - SP"
+      result.bairro = dashSegments[0] ?? "";
+      result.city = dashSegments[1] ?? "";
+      result.uf = (dashSegments[2] ?? "").slice(0, 2).toUpperCase();
+    }
   }
   return result;
 }
@@ -56,6 +75,12 @@ interface NominatimItem {
   address?: { house_number?: string };
 }
 
+const geocodeCache = new Map<string, GeocodeResult | null>();
+
+export function clearGeocodeCacheForTests() {
+  geocodeCache.clear();
+}
+
 async function nominatim(params: Record<string, string>): Promise<NominatimItem | null> {
   const qs = new URLSearchParams({
     format: "jsonv2",
@@ -64,15 +89,20 @@ async function nominatim(params: Record<string, string>): Promise<NominatimItem 
     addressdetails: "1",
     ...params,
   });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs.toString()}`, {
       headers: { "Accept-Language": "pt-BR" },
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const data = (await res.json()) as NominatimItem[];
     return data[0] ?? null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -81,7 +111,8 @@ function toResult(item: NominatimItem | null, requireHouse: boolean): GeocodeRes
   const lat = Number.parseFloat(item.lat);
   const lng = Number.parseFloat(item.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  const exact = Boolean(item.address?.house_number) || item.addresstype === "building" || item.type === "house";
+  const exact =
+    Boolean(item.address?.house_number) || item.addresstype === "building" || item.type === "house";
   if (requireHouse && !exact) return null;
   return { lat, lng, exact };
 }
@@ -91,10 +122,25 @@ function toResult(item: NominatimItem | null, requireHouse: boolean): GeocodeRes
  * número cadastrado, cai para a rua dentro do CEP/cidade informados.
  */
 export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | null> {
+  const cacheKey = raw.trim().toLowerCase();
+  if (!cacheKey) return null;
+  if (geocodeCache.has(cacheKey)) {
+    return geocodeCache.get(cacheKey) ?? null;
+  }
+
   const a = parseAppAddress(raw);
   if (!a.street) return null;
   const city = a.city || "Hortolândia";
   const state = a.uf || "SP";
+
+  const remember = (res: GeocodeResult | null): GeocodeResult | null => {
+    if (geocodeCache.size > 200) {
+      const firstKey = geocodeCache.keys().next().value;
+      if (firstKey !== undefined) geocodeCache.delete(firstKey);
+    }
+    geocodeCache.set(cacheKey, res);
+    return res;
+  };
 
   if (a.number) {
     const exact = toResult(
@@ -107,7 +153,7 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       }),
       true,
     );
-    if (exact) return exact;
+    if (exact) return remember(exact);
   }
 
   if (a.cep) {
@@ -115,18 +161,18 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       await nominatim({ street: a.street, city, state, postalcode: a.cep, country: "Brasil" }),
       false,
     );
-    if (cepStreet) return { ...cepStreet, exact: false };
+    if (cepStreet) return remember({ ...cepStreet, exact: false });
   }
 
   const streetOnly = toResult(
     await nominatim({ street: a.street, city, state, country: "Brasil" }),
     false,
   );
-  if (streetOnly) return { ...streetOnly, exact: false };
+  if (streetOnly) return remember({ ...streetOnly, exact: false });
 
-  return toResult(
+  const fallback = toResult(
     await nominatim({ q: [a.street, a.number, a.bairro, city, state].filter(Boolean).join(", ") }),
     false,
   );
+  return remember(fallback);
 }
-

@@ -1,9 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 23:10 (-03:00)  
+**Última atualização:** 2026-11-19 09:39 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Recuperação pós-desligamento + Modo Moto (`travelmode=two-wheeler`), rótulos `Entrega A / B` e ordenação estrita da Adega (`src/routes/motoboy.tsx`, `src/lib/routeOrder.ts`)**:
+  - **Google Maps já abre no modo Moto (`travelmode=two-wheeler`)**: atualizado `buildMapsDirectionsUrl`, `buildMultiStopMapsUrl` e `getOrderGpsPinUrl` para abrir o Google Maps diretamente no modo motocicleta (`two-wheeler`), evitando que o motoboy precise trocar o modal dentro do app do Maps (o que fazia o Maps sobrescrever a origem da Adega pelo GPS atual).
+  - **Rótulos `Entrega A`, `Entrega B`, ...**: tanto o resumo da rota quanto os cards em `/motoboy` agora exibem `Entrega A • Próxima`, `Entrega B`, etc. (inclusive com 1 ou 2+ rotas), alinhado aos marcadores A/B do Google Maps.
+  - **Ordenação estrita do mais perto da Adega para o mais longe**: `sortOrdersNearestToFarthest` agora ordena sempre pela distância direta a partir de `ADEGA_ORIGIN`.
+  - **Continuidade automática ao finalizar entrega**: ao confirmar uma entrega, abre automaticamente a próxima parada (`Entrega B`, etc.) no Maps em modo moto; ao concluir a última da rota, se houver novos pedidos aguardando, redireciona direto para a aba **Novos**.
 - **Auditoria Completa Multi-Skills (`007`, `api-security-best-practices`, `react-best-practices`, `database-architect`, `tailwind-design-system`, `verification`) + Hardening de Segurança, PWA e Documentação (`src/server.ts`, `src/server/mercadopago.ts`, `src/routes/__root.tsx`, `public/manifest.json`, `supabase/schema.sql`, `README.md`, `src/test/app-routing.test.tsx`)**:
   - **Segurança & API Hardening (`007` + `api-security-best-practices`)**: adicionados headers de segurança HTTP globais em `src/server.ts` (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`); validação rigorosa de schemas com `Zod` (`createOrderSchema`, `createPixSchema`, `refundSchema`), rate limiting por IP (`429 Too Many Requests`), sanitização contra SSRF/path injection em `paymentId`/`resourceId`, `fetchWithTimeout` (10s–15s com `AbortController`) e remoção de `details: mpData` de respostas de erro em `src/server/mercadopago.ts`.
   - **PWA Instalável (`public/manifest.json`, `src/routes/__root.tsx`)**: criado `manifest.json` oficial e meta tags mobile (`theme-color`, `apple-mobile-web-app-capable`), permitindo instalar o app direto na tela inicial do Android e iPhone sem precisar de loja.

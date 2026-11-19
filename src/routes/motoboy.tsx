@@ -13,6 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import StaffAuthGate from "@/components/StaffAuthGate";
 import {
   acceptOrderForDelivery,
   brl,
@@ -47,34 +48,57 @@ export const Route = createFileRoute("/motoboy")({
         name: "description",
         content: "Painel exclusivo de entregas com rota direta no Google Maps para motoboys.",
       },
+      { name: "robots", content: "noindex, nofollow" },
     ],
   }),
   component: MotoboyPage,
 });
+
+export function formatBrazilWhatsAppDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length >= 10 && digits.length <= 11) {
+    return `55${digits}`;
+  }
+  return digits;
+}
+
+function getRouteStopLabel(index: number): string {
+  return index >= 0 && index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+}
 
 function buildMapsDirectionsUrl(order: Pedido, originOverride?: string): string {
   const destination = getMapsDestination(order);
   const origin = originOverride
     ? encodeURIComponent(originOverride).replace(/%2C/gi, ",")
     : getAdegaOriginParam();
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=driving`;
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=two-wheeler`;
 }
 
-function buildMultiStopMapsUrl(stops: Pedido[]): string {
+export function buildMultiStopMapsUrl(stops: Pedido[]): string {
   const first = stops[0];
   if (!first) return "";
   if (stops.length === 1) return buildMapsDirectionsUrl(first);
+  // Google Maps URLs API v1 suporta origem + até 9 waypoints + destino final (10 paradas)
   const limited = stops.slice(0, 10);
-  const segments = [
-    getAdegaOriginParam(),
-    ...limited.map((s) => getMapsDestination(s)),
-  ].map((s) => encodeURIComponent(s).replace(/%2C/gi, ","));
-  return `https://www.google.com/maps/dir/${segments.join("/")}`;
+  const finalStop = limited[limited.length - 1];
+  if (!finalStop) return "";
+  const waypoints = limited.slice(0, -1).map((s) => getMapsDestination(s));
+  const params = new URLSearchParams({
+    api: "1",
+    origin: getAdegaOriginParam(),
+    destination: getMapsDestination(finalStop),
+    travelmode: "two-wheeler",
+  });
+  if (waypoints.length > 0) {
+    params.set("waypoints", waypoints.join("|"));
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
 type MotoboyTab = "novos" | "em_rota" | "entregues";
 
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
+const DEPARTED_ADEGA_SESSION_KEY = "adega_motoboy_departed_v1";
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -93,12 +117,13 @@ function getInitialMotoboyTab(): MotoboyTab {
   return "novos";
 }
 
-function MotoboyPage() {
+function MotoboyContent() {
   const { orders, driver } = useStore();
   const [tab, setTab] = useState<MotoboyTab>("novos");
-  const hasRestoredTabRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearCancelled, setConfirmClearCancelled] = useState(false);
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
   const [driverGpsStatus, setDriverGpsStatus] = useState<
     "idle" | "active" | "standby_far" | "error"
@@ -106,47 +131,70 @@ function MotoboyPage() {
   const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
   const departedFromAdegaRef = useRef(false);
-  const attemptedGeocodeRef = useRef<Set<string>>(new Set());
+  const completedGeocodeRef = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<number | null>(null);
+  const autoNotifiedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const initial = getInitialMotoboyTab();
-    hasRestoredTabRef.current = true;
-    if (initial !== "novos") {
-      setTab(initial);
+    setTab(initial);
+    try {
+      if (window.sessionStorage.getItem(DEPARTED_ADEGA_SESSION_KEY) === "1") {
+        departedFromAdegaRef.current = true;
+      }
+    } catch {
+      // ignore
     }
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !hasRestoredTabRef.current) return;
+  const handleTabChange = (nextTab: MotoboyTab) => {
+    setTab(nextTab);
+    if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(MOTOBOY_TAB_STORAGE_KEY, tab);
+      window.localStorage.setItem(MOTOBOY_TAB_STORAGE_KEY, nextTab);
     } catch {
-      // ignore storage errors
+      // ignore
     }
     const url = new URL(window.location.href);
-    if (url.searchParams.get("aba") !== tab) {
-      url.searchParams.set("aba", tab);
+    if (url.searchParams.get("aba") !== nextTab) {
+      url.searchParams.set("aba", nextTab);
       window.history.replaceState(window.history.state, "", url.toString());
     }
-  }, [tab]);
+  };
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+  };
 
   useEffect(() => {
     const pendingToGeocode = orders.filter(
       (o) =>
         o.status !== "ENTREGUE" &&
         o.status !== "CANCELADO" &&
-        !attemptedGeocodeRef.current.has(o.id) &&
+        !completedGeocodeRef.current.has(o.id) &&
         Boolean(o.cliente.endereco?.trim()),
     );
     if (pendingToGeocode.length === 0) return;
 
     let cancelled = false;
     (async () => {
-      for (const order of pendingToGeocode) {
-        if (cancelled) break;
-        attemptedGeocodeRef.current.add(order.id);
+      for (let idx = 0; idx < pendingToGeocode.length; idx++) {
+        const order = pendingToGeocode[idx];
+        if (cancelled || !order) break;
+        if (idx > 0) {
+          // Respeita rate limit do Nominatim (1 req/s)
+          await new Promise((r) => window.setTimeout(r, 1100));
+          if (cancelled) break;
+        }
         const geo = await geocodeAppAddress(order.cliente.endereco);
-        if (geo && !cancelled) {
+        if (cancelled) break;
+        completedGeocodeRef.current.add(order.id);
+        if (geo) {
           setGeocodedCoords((prev) => ({ ...prev, [order.id]: { lat: geo.lat, lng: geo.lng } }));
         }
       }
@@ -177,21 +225,39 @@ function MotoboyPage() {
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
   const fullRouteMapsUrl = useMemo(() => buildMultiStopMapsUrl(emRota), [emRota]);
+  const hasActiveRoute = emRota.length > 0;
 
-  const autoNotifiedRef = useRef<Set<string>>(new Set());
+  // Refs evitam destruir e recriar watchPosition a cada 5s quando `orders` atualiza
+  const emRotaRef = useRef(emRota);
+  emRotaRef.current = emRota;
+  const geocodedCoordsRef = useRef(geocodedCoords);
+  geocodedCoordsRef.current = geocodedCoords;
 
-  const notify = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+  const activateManualGps = () => {
+    departedFromAdegaRef.current = true;
+    try {
+      window.sessionStorage.setItem(DEPARTED_ADEGA_SESSION_KEY, "1");
+    } catch {
+      // ignore
+    }
+    setGpsRetryCount((c) => c + 1);
+    notify("Transmissão GPS ao vivo ativada!");
   };
 
   useEffect(() => {
     if (
       typeof navigator === "undefined" ||
       !("geolocation" in navigator) ||
-      emRota.length === 0
+      !hasActiveRoute
     ) {
-      departedFromAdegaRef.current = false;
+      if (!hasActiveRoute) {
+        departedFromAdegaRef.current = false;
+        try {
+          window.sessionStorage.removeItem(DEPARTED_ADEGA_SESSION_KEY);
+        } catch {
+          // ignore
+        }
+      }
       setDriverGpsStatus("idle");
       return;
     }
@@ -210,11 +276,13 @@ function MotoboyPage() {
 
         if (distFromAdega <= 450) {
           departedFromAdegaRef.current = true;
+          try {
+            window.sessionStorage.setItem(DEPARTED_ADEGA_SESSION_KEY, "1");
+          } catch {
+            // ignore
+          }
         }
 
-        // Só transmite o GPS do aparelho automaticamente quando o motoboy estiver na Adega (<= 450m)
-        // ou já tiver partido da Adega nesta rota.
-        // Evita que abrir o painel fora da loja sobrescreva a origem da Adega ou acione <500m.
         if (!departedFromAdegaRef.current) {
           setDriverGpsStatus("standby_far");
           return;
@@ -223,7 +291,9 @@ function MotoboyPage() {
         setDriverGpsStatus("active");
         updateActiveDeliveriesDriverLocation(driverLat, driverLng, pos.coords.accuracy);
 
-        for (const order of emRota) {
+        const currentRoute = emRotaRef.current;
+        const currentGeo = geocodedCoordsRef.current;
+        for (const order of currentRoute) {
           if (
             order.status !== "EM_ROTA" ||
             order.notificadoGeofence ||
@@ -233,9 +303,9 @@ function MotoboyPage() {
           }
 
           const hasExactOrGeocoded = Boolean(
-            order.cliente.localizacaoPrecisa || geocodedCoords[order.id],
+            order.cliente.localizacaoPrecisa || currentGeo[order.id],
           );
-          const coords = getOrderCoords(order, geocodedCoords);
+          const coords = getOrderCoords(order, currentGeo);
           const sameAsAdega =
             Math.abs(coords.lat - ADEGA_ORIGIN.lat) < 0.0001 &&
             Math.abs(coords.lng - ADEGA_ORIGIN.lng) < 0.0001;
@@ -254,14 +324,13 @@ function MotoboyPage() {
         }
       },
       () => {
-        // Sem permissão de GPS no aparelho: mantém o botão manual Chegando (<500m)
         setDriverGpsStatus("error");
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [emRota, geocodedCoords, gpsRetryCount]);
+  }, [hasActiveRoute, gpsRetryCount]);
 
   return (
     <div className="min-h-screen bg-background pb-12 text-foreground">
@@ -282,7 +351,7 @@ function MotoboyPage() {
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                {driver.nome} • {driver.veiculo} ({driver.placa})
+                {driver.nome} • {driver.veiculo}
               </p>
             </div>
           </div>
@@ -297,10 +366,12 @@ function MotoboyPage() {
         </div>
 
         {/* Abas de status */}
-        <div className="mx-auto grid max-w-2xl grid-cols-3 gap-2 px-4 pb-3">
+        <div role="tablist" aria-label="Status das entregas" className="mx-auto grid max-w-2xl grid-cols-3 gap-2 px-4 pb-3">
           <button
             type="button"
-            onClick={() => setTab("novos")}
+            role="tab"
+            aria-selected={tab === "novos"}
+            onClick={() => handleTabChange("novos")}
             className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
               tab === "novos"
                 ? "border-primary bg-primary text-primary-foreground shadow"
@@ -319,7 +390,9 @@ function MotoboyPage() {
 
           <button
             type="button"
-            onClick={() => setTab("em_rota")}
+            role="tab"
+            aria-selected={tab === "em_rota"}
+            onClick={() => handleTabChange("em_rota")}
             className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
               tab === "em_rota"
                 ? "border-primary bg-primary text-primary-foreground shadow"
@@ -338,7 +411,9 @@ function MotoboyPage() {
 
           <button
             type="button"
-            onClick={() => setTab("entregues")}
+            role="tab"
+            aria-selected={tab === "entregues"}
+            onClick={() => handleTabChange("entregues")}
             className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
               tab === "entregues"
                 ? "border-primary bg-primary text-primary-foreground shadow"
@@ -358,7 +433,7 @@ function MotoboyPage() {
       </header>
 
       {toast && (
-        <div className="mx-auto mt-3 max-w-2xl px-4">
+        <div role="status" className="mx-auto mt-3 max-w-2xl px-4">
           <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
             {toast}
           </div>
@@ -366,14 +441,16 @@ function MotoboyPage() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
-        {emRota.length > 0 && driverGpsStatus !== "standby_far" && (
+        {hasActiveRoute && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold ${
               driverGpsStatus === "active"
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
                 : driverGpsStatus === "error"
                   ? "border-destructive/40 bg-destructive/10 text-destructive"
-                  : "border-sky-500/35 bg-sky-500/10 text-sky-300"
+                  : driverGpsStatus === "standby_far"
+                    ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                    : "border-sky-500/35 bg-sky-500/10 text-sky-300"
             }`}
           >
             <span className="min-w-0 flex-1">
@@ -381,7 +458,9 @@ function MotoboyPage() {
                 ? `📡 GPS ao vivo transmitindo para os clientes${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} • aviso 500m automático`
                 : driverGpsStatus === "error"
                   ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
-                  : "📡 Conectando GPS do motoboy..."}
+                  : driverGpsStatus === "standby_far"
+                    ? "📍 GPS em espera (fora do raio da Adega). Se você já está em trânsito, toque para transmitir ao vivo."
+                    : "📡 Conectando GPS do motoboy..."}
             </span>
             {driverGpsStatus === "error" && (
               <button
@@ -390,6 +469,15 @@ function MotoboyPage() {
                 className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
               >
                 Ativar GPS
+              </button>
+            )}
+            {driverGpsStatus === "standby_far" && (
+              <button
+                type="button"
+                onClick={activateManualGps}
+                className="shrink-0 rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-black text-black"
+              >
+                Transmitir GPS agora
               </button>
             )}
           </div>
@@ -409,7 +497,7 @@ function MotoboyPage() {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => setTab("em_rota")}
+                onClick={() => handleTabChange("em_rota")}
                 className="rounded-xl border border-amber-500/40 bg-background px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary"
               >
                 Ver Rota ({emRota.length})
@@ -417,7 +505,7 @@ function MotoboyPage() {
               <a
                 href={fullRouteMapsUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-extrabold text-black transition hover:brightness-110"
               >
                 <Navigation className="h-3.5 w-3.5" />
@@ -467,7 +555,7 @@ function MotoboyPage() {
                             : "bg-red-500 text-white"
                         }`}
                       >
-                        Entrega {stopIdx + 1}
+                        Entrega {getRouteStopLabel(stopIdx)}
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-[11px] font-bold text-foreground">
@@ -486,10 +574,16 @@ function MotoboyPage() {
               })}
             </div>
 
+            {emRota.length > 10 && (
+              <p className="mt-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
+                Aviso: o Google Maps aceita no máximo 10 paradas por link. O botão abaixo abre as 10 primeiras entregas.
+              </p>
+            )}
+
             <a
               href={fullRouteMapsUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-black text-black shadow-md transition hover:brightness-110 active:scale-95"
             >
               <Navigation className="h-4 w-4" />
@@ -499,21 +593,41 @@ function MotoboyPage() {
         )}
 
         {tab === "entregues" && cancelledCount > 0 && (
-          <div className="flex items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs">
             <span className="font-bold text-destructive">
               {cancelledCount} {cancelledCount === 1 ? "pedido cancelado" : "pedidos cancelados"}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                clearCancelledOrders();
-                notify("Pedidos cancelados excluídos da tela.");
-              }}
-              className="inline-flex items-center gap-1 rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground transition hover:brightness-110"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Limpar cancelados</span>
-            </button>
+            {confirmClearCancelled ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearCancelled(false)}
+                  className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                >
+                  Não
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearCancelledOrders();
+                    setConfirmClearCancelled(false);
+                    notify("Pedidos cancelados excluídos da tela.");
+                  }}
+                  className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                >
+                  Sim, limpar todos
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearCancelled(true)}
+                className="inline-flex items-center gap-1 rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground transition hover:brightness-110"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Limpar cancelados</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -528,17 +642,19 @@ function MotoboyPage() {
                   : "Nenhuma entrega concluída ainda."}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Assim que o cliente finalizar o pedido com o CEP, ele aparece aqui automaticamente.
+              {tab === "novos"
+                ? "Assim que a Adega separar um pedido em /pedidos e liberar para entrega, ele aparece aqui automaticamente."
+                : "Os pedidos atualizam aqui em tempo real."}
             </p>
           </div>
         ) : (
           activeList.map((order, index) => {
             const mapsUrl = buildMapsDirectionsUrl(order);
-            const isNew = order.status === "PENDENTE" || order.status === "PREPARANDO";
+            const isNew = order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
-            const phoneDigits = order.cliente.telefone.replace(/\D/g, "");
+            const waPhone = formatBrazilWhatsAppDigits(order.cliente.telefone);
             const adegaKm = getOrderDistanceKm(order, geocodedCoords);
 
             return (
@@ -567,7 +683,9 @@ function MotoboyPage() {
                               : "bg-red-500 text-white"
                           }`}
                         >
-                          {index === 0 ? "Entrega 1 • Próxima" : `Entrega ${index + 1}`}
+                          {index === 0
+                            ? `Entrega ${getRouteStopLabel(index)} • Próxima`
+                            : `Entrega ${getRouteStopLabel(index)}`}
                         </span>
                       )}
                       <span
@@ -607,7 +725,9 @@ function MotoboyPage() {
                         </span>
                       ) : order.metodoPgto === "PIX" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-300">
-                          Pix (Aguardando confirmação)
+                          {order.pagamento?.gateway === "MANUAL"
+                            ? "Pix Direto (Conferir comprovante)"
+                            : "Pix (Aguardando confirmação)"}
                         </span>
                       ) : order.metodoPgto === "PAGAR_NA_ENTREGA" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
@@ -701,10 +821,10 @@ function MotoboyPage() {
                       <a
                         href={mapsUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         onClick={() => {
                           acceptOrderForDelivery(order.id);
-                          setTab("em_rota");
+                          handleTabChange("em_rota");
                         }}
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-extrabold text-black shadow transition hover:brightness-110 active:scale-95"
                       >
@@ -719,7 +839,7 @@ function MotoboyPage() {
                       <a
                         href={mapsUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 py-3.5 text-sm font-black text-white shadow-md transition hover:brightness-110 active:scale-95"
                       >
                         <Navigation className="h-4 w-4" />
@@ -733,37 +853,47 @@ function MotoboyPage() {
                           <a
                             href={pinUrl}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
                           >
                             <MapPin className="h-3.5 w-3.5" />
-                            <span>
-                              Ver pino GPS de apoio (se não achar o nº)
-                            </span>
+                            <span>Ver pino GPS de apoio (se não achar o nº)</span>
                           </a>
                         );
                       })()}
 
                       <div className="grid grid-cols-2 gap-2">
-                        <a
-                          href={`https://wa.me/${phoneDigits}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex items-center justify-center gap-1.5 rounded-xl border bg-background py-2.5 text-xs font-bold text-foreground transition hover:border-primary"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>WhatsApp Cliente</span>
-                        </a>
+                        {waPhone.length >= 12 ? (
+                          <a
+                            href={`https://wa.me/${waPhone}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-center gap-1.5 rounded-xl border bg-background py-2.5 text-xs font-bold text-foreground transition hover:border-primary"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>WhatsApp Cliente</span>
+                          </a>
+                        ) : (
+                          <span className="flex items-center justify-center gap-1.5 rounded-xl border bg-background/50 py-2.5 text-xs font-bold text-muted-foreground opacity-60">
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>Sem WhatsApp</span>
+                          </span>
+                        )}
                         <button
                           type="button"
+                          disabled={order.status === "PROXIMO_500M"}
                           onClick={() => {
                             updateOrderDistance(order.id, 350);
                             notify(`Cliente do pedido ${order.codigo} avisado que você está chegando!`);
                           }}
-                          className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
+                          className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
                         >
                           <MapPin className="h-3.5 w-3.5" />
-                          <span>Chegando (&lt;500m)</span>
+                          <span>
+                            {order.status === "PROXIMO_500M"
+                              ? "Aviso enviado ✓"
+                              : "Chegando (<500m)"}
+                          </span>
                         </button>
                       </div>
 
@@ -771,13 +901,8 @@ function MotoboyPage() {
                         type="button"
                         onClick={() => {
                           const remaining = emRota.filter((o) => o.id !== order.id);
-                          const currentStopCoords = getOrderCoords(order, geocodedCoords);
                           updateOrderDistance(order.id, 0);
-                          const nextStop = sortOrdersNearestToFarthest(
-                            remaining,
-                            currentStopCoords,
-                            geocodedCoords,
-                          )[0];
+                          const nextStop = remaining[0];
                           if (nextStop) {
                             notify(
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
@@ -787,8 +912,13 @@ function MotoboyPage() {
                               "_blank",
                               "noopener,noreferrer",
                             );
+                          } else if (novos.length > 0) {
+                            handleTabChange("novos");
+                            notify(
+                              `Entrega ${order.codigo} concluída! Há ${novos.length} ${novos.length === 1 ? "novo pedido aguardando" : "novos pedidos aguardando"} para iniciar.`,
+                            );
                           } else {
-                            setTab("entregues");
+                            handleTabChange("entregues");
                             notify(
                               `Entrega ${order.codigo} concluída! Todas as corridas da rota foram finalizadas.`,
                             );
@@ -823,9 +953,15 @@ function MotoboyPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              cancelOrderDelivery(order.id);
+                              const remainingActive = emRota.filter((o) => o.id !== order.id);
+                              cancelOrderDelivery(order.id, {
+                                cancelledBy: "MOTOBOY",
+                                reason: "Cancelado pelo motoboy",
+                              });
                               setConfirmCancelId(null);
-                              setTab("entregues");
+                              if (remainingActive.length === 0) {
+                                handleTabChange("entregues");
+                              }
                               notify(`Entrega ${order.codigo} cancelada.`);
                             }}
                             className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
@@ -848,7 +984,7 @@ function MotoboyPage() {
 
                   {(isDelivered || isCancelled) && (
                     <div
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
                         isCancelled
                           ? "border-destructive/30 bg-destructive/10"
                           : "border-emerald-500/30 bg-emerald-500/10"
@@ -870,23 +1006,45 @@ function MotoboyPage() {
                         )}
                       </span>
                       <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resetGeofenceCacheForOrder(order.id);
-                            setTab("em_rota");
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                        >
-                          <RotateCcw className="h-3 w-3" /> Reabrir rota
-                        </button>
-                        {(isDelivered || isCancelled) && (
+                        {/* Só permite reabrir entregas concluídas, NUNCA pedidos cancelados/estornados */}
+                        {isDelivered && (
                           <button
                             type="button"
                             onClick={() => {
-                              deleteOrder(order.id);
-                              notify(`Pedido ${order.codigo} excluído.`);
+                              autoNotifiedRef.current.delete(order.id);
+                              resetGeofenceCacheForOrder(order.id);
+                              handleTabChange("em_rota");
                             }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Reabrir rota
+                          </button>
+                        )}
+                        {confirmDeleteId === order.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg border bg-background px-2 py-1 text-[10px] font-bold text-foreground"
+                            >
+                              Não
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteOrder(order.id);
+                                setConfirmDeleteId(null);
+                                notify(`Pedido ${order.codigo} excluído.`);
+                              }}
+                              className="rounded-lg bg-destructive px-2 py-1 text-[10px] font-extrabold text-destructive-foreground"
+                            >
+                              Sim, excluir
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(order.id)}
                             className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-2 py-1 text-[11px] font-bold text-destructive transition hover:bg-destructive/25"
                           >
                             <Trash2 className="h-3 w-3" /> Excluir
@@ -905,3 +1063,14 @@ function MotoboyPage() {
   );
 }
 
+function MotoboyPage() {
+  return (
+    <StaffAuthGate
+      role="motoboy"
+      title="App do Motoboy • Adega da Vila"
+      subtitle="Acesso restrito aos entregadores cadastrados."
+    >
+      <MotoboyContent />
+    </StaffAuthGate>
+  );
+}
