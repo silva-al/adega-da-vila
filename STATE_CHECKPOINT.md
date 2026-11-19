@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 21:58 (-03:00)  
+**Última atualização:** 2026-11-18 22:05 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Remoção do aviso "Finalize clicando em Pagar no formulário do cartão acima" + Prioridade do aviso de notificações ("Ligar avisos") na tela pós-pagamento (`src/routes/index.tsx`)**:
+  - Removido o texto `"Finalize clicando em Pagar no formulário do cartão acima."` da sacola quando Crédito/Débito está selecionado.
+  - Adicionado o card de ativação de notificações (`"Ative as notificações para receber aviso quando o motoboy sair e chegar perto."` com botão **`Ligar avisos`**) em destaque na tela de **Pedido Confirmado** logo que o cliente termina de pagar, mantendo-o também na sacola e em *Meus Pedidos*.
 - **Tela exclusiva da Adega para Separar Pedidos (`/pedidos`) + Fluxo de liberação para o cliente (em *Meus Pedidos* no app) e envio para o Motoboy (`src/routes/pedidos.tsx`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/lib/store.ts`, `src/lib/payments.ts`, `src/routeTree.gen.ts`)**:
   - **No App do Cliente (`/`)**: quando o cliente paga, o app abre diretamente o modal **Meus Pedidos** dentro da própria loja (sem redirecionar para link externo de cliente), mostrando `"Separando na Adega"` (`"🍺 A Adega está separando seu pedido..."`).
   - **Tela `/pedidos` (Exclusiva da Adega)**: limpa e direta, sem visão de cliente e sem abas extras — exibe apenas os pedidos para separar com os **itens do pedido**, o **endereço de entrega** e o botão **"Enviar para o Motoboy"** (`releaseOrderFromStore`).

@@ -1585,12 +1585,7 @@ function Index() {
     setCart({});
     setComboCart([]);
     setCartOpen(false);
-    if (!isAwaitingOnlinePayment(newOrder)) {
-      setConfirmedOrder(null);
-      setOrdersOpen(true);
-    } else {
-      setConfirmedOrder(newOrder);
-    }
+    setConfirmedOrder(newOrder);
     setOrderSuccessToast(
       isAwaitingOnlinePayment(newOrder)
         ? `Pedido ${newOrder.codigo} registrado! Aguardando confirmação do pagamento pelo banco.`
@@ -1688,15 +1683,13 @@ function Index() {
           setComboCart([]);
           setPendingPixPayment(null);
           setPixError(null);
-          setConfirmedOrder(null);
-          setOrdersOpen(true);
+          if (paidOrder) setConfirmedOrder(paidOrder);
           setOrderSuccessToast(
             `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} enviado para separação na Adega.`,
           );
           setTimeout(() => setOrderSuccessToast(null), 6000);
         } else if (confirmedOrder?.id === orderId && paidOrder) {
-          setConfirmedOrder(null);
-          setOrdersOpen(true);
+          setConfirmedOrder(paidOrder);
           setOrderSuccessToast(
             `Pagamento confirmado! Pedido ${paidOrder.codigo} enviado para separação na Adega.`,
           );
@@ -1754,8 +1747,7 @@ function Index() {
       setPinnedOrderId(syncedOrder.id);
       setPendingPixPayment(null);
       setPixError(null);
-      setConfirmedOrder(null);
-      setOrdersOpen(true);
+      setConfirmedOrder(syncedOrder);
       setOrderSuccessToast(
         `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} enviado para separação na Adega.`,
       );
@@ -1788,8 +1780,7 @@ function Index() {
     const synced = orders.find((o) => o.id === confirmedOrder.id);
     if (synced && synced.pagamento?.status === "PAGO") {
       setPinnedOrderId(synced.id);
-      setConfirmedOrder(null);
-      setOrdersOpen(true);
+      setConfirmedOrder(synced);
       setOrderSuccessToast(
         `Pagamento confirmado! Pedido ${synced.codigo} enviado para separação na Adega.`,
       );
@@ -3312,22 +3303,24 @@ function Index() {
             </div>
 
             {notifSupported && notifPermission !== "granted" && (
-              <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
-                <span className="font-semibold text-amber-200">
-                  {notifPermission === "denied"
-                    ? "Notificações bloqueadas neste navegador. Toque no ícone de cadeado ao lado do endereço do site e permita Notificações."
-                    : "Ative a Notificação e deixe o app em segundo plano pra receber o aviso quando o motoboy sair e chegar perto."}
-                </span>
-                {notifPermission !== "denied" && (
-                  <button
-                    type="button"
-                    onClick={() => void requestBrowserNotifications()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
-                  >
-                    <Bell className="h-3.5 w-3.5" />
-                    <span>Ativar</span>
-                  </button>
-                )}
+              <div className="mb-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-amber-200">
+                    {notifPermission === "denied"
+                      ? "Notificações bloqueadas no navegador — libere no cadeado da URL para receber aviso de entrega."
+                      : "Ative as notificações para receber aviso quando o motoboy sair e chegar perto."}
+                  </span>
+                  {notifPermission !== "denied" && (
+                    <button
+                      type="button"
+                      onClick={() => void requestBrowserNotifications()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                    >
+                      <Bell className="h-3.5 w-3.5" />
+                      <span>Ligar avisos</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -4186,7 +4179,7 @@ function Index() {
                   {!(
                     (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
                     isMercadoPagoConfigured
-                  ) ? (
+                  ) && (
                     <button
                       disabled={!customAddress.trim() || pixGenerating}
                       onClick={() => {
@@ -4208,10 +4201,6 @@ function Index() {
                           ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
                           : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
                     </button>
-                  ) : (
-                    <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-center text-[11px] font-semibold text-primary">
-                      Finalize clicando em Pagar no formulário do cartão acima.
-                    </p>
                   )}
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
@@ -4555,6 +4544,28 @@ function Index() {
                 </p>
               )}
             </div>
+
+            {notifSupported && notifPermission !== "granted" && (
+              <div className="mt-4 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-amber-200">
+                    {notifPermission === "denied"
+                      ? "Notificações bloqueadas no navegador — libere no cadeado da URL para receber aviso de entrega."
+                      : "Ative as notificações para receber aviso quando o motoboy sair e chegar perto."}
+                  </span>
+                  {notifPermission !== "denied" && (
+                    <button
+                      type="button"
+                      onClick={() => void requestBrowserNotifications()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                    >
+                      <Bell className="h-3.5 w-3.5" />
+                      <span>Ligar avisos</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="mt-4 space-y-3 rounded-2xl border bg-background/70 p-3.5 text-xs">
               <div className="flex items-start gap-2">
