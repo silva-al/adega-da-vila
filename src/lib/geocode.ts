@@ -1,4 +1,5 @@
-// Geocodificação de endereços da Adega da Vila com foco em precisão (número da casa).
+// Geocodificação multi-fonte (Photon + Nominatim) da Adega da Vila com foco em precisão
+// (número exato da casa e ruas recém-renomeadas em loteamentos que o Google Maps ainda não indexou).
 
 export interface ParsedAddress {
   street: string;
@@ -7,6 +8,66 @@ export interface ParsedAddress {
   city: string;
   uf: string;
   cep: string;
+}
+
+const HORTOLANDIA_BIAS = { lat: -22.87269, lng: -47.21411 };
+
+const STREET_PREFIX_RE =
+  /^(?:rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|estrada|est\.?|rodovia|rod\.?|praca|pca\.?|viela|vl\.?|largo|lg\.?|passagem|pass\.?)\s+/i;
+
+const PT_STOPWORDS = new Set(["de", "da", "do", "das", "dos", "d", "e"]);
+
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function extractStreetCoreTokens(street: string): string[] {
+  const norm = normalizeText(street).replace(STREET_PREFIX_RE, "").trim();
+  const tokens = norm.split(" ").filter((t) => t.length > 0 && !PT_STOPWORDS.has(t));
+  return tokens.length > 0 ? tokens : norm.split(" ").filter(Boolean);
+}
+
+export function isMatchingStreetName(requestedStreet: string, candidateStreet: string): boolean {
+  const reqTokens = extractStreetCoreTokens(requestedStreet);
+  const candTokens = extractStreetCoreTokens(candidateStreet);
+  if (reqTokens.length === 0 || candTokens.length === 0) return false;
+
+  const reqStr = reqTokens.join(" ");
+  const candStr = candTokens.join(" ");
+  if (reqStr === candStr) return true;
+
+  // Exige que todos os tokens principais do nome solicitado estejam presentes
+  // e que o candidato não tenha tokens extras não relacionados (evita "Rua Rio Grande do Norte" para "Rua Bicudo do Norte").
+  const candSet = new Set(candTokens);
+  const reqSet = new Set(reqTokens);
+  const reqInCand = reqTokens.filter((t) => candSet.has(t)).length;
+  const candInReq = candTokens.filter((t) => reqSet.has(t)).length;
+
+  return reqInCand === reqTokens.length && candInReq / candTokens.length >= 0.75;
+}
+
+function isMatchingCity(requestedCity: string, candidateCity?: string): boolean {
+  if (!requestedCity || !candidateCity) return true;
+  const req = normalizeText(requestedCity);
+  const cand = normalizeText(candidateCity);
+  return req === cand || cand.includes(req) || req.includes(cand);
+}
+
+function approxMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 /**
@@ -31,7 +92,10 @@ export function parseAppAddress(raw: string): ParsedAddress {
       result.cep = cepMatch[0].replace(/\D/g, "");
       continue;
     }
-    const dashSegments = part.split(/\s+-\s+/).map((s) => s.trim()).filter(Boolean);
+    const dashSegments = part
+      .split(/\s+-\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (dashSegments.length === 1) {
       const [city, uf] = (dashSegments[0] ?? "").split(/\s*\/\s*/);
       result.city = (city ?? "").trim();
@@ -40,18 +104,15 @@ export function parseAppAddress(raw: string): ParsedAddress {
       const first = dashSegments[0] ?? "";
       const second = dashSegments[1] ?? "";
       if (/^[A-Za-z]{2}$/.test(second)) {
-        // Ex.: "Hortolândia - SP"
         result.city = first;
         result.uf = second.toUpperCase();
       } else {
-        // Ex.: "Parque São Miguel - Hortolândia/SP"
         result.bairro = first;
         const [city, uf] = second.split(/\s*\/\s*/);
         result.city = (city ?? "").trim();
         result.uf = (uf ?? "").trim();
       }
     } else if (dashSegments.length >= 3) {
-      // Ex.: "Parque São Miguel - Hortolândia - SP"
       result.bairro = dashSegments[0] ?? "";
       result.city = dashSegments[1] ?? "";
       result.uf = (dashSegments[2] ?? "").slice(0, 2).toUpperCase();
@@ -65,6 +126,10 @@ export interface GeocodeResult {
   lng: number;
   /** true quando a coordenada corresponde ao número da casa (não só à rua) */
   exact: boolean;
+  /** extensão estimada (em metros) da rua no OSM/Photon */
+  streetSpanMeters?: number;
+  /** nome da rua casada no mapa */
+  matchedStreet?: string;
 }
 
 interface NominatimItem {
@@ -72,7 +137,37 @@ interface NominatimItem {
   lon?: string;
   addresstype?: string;
   type?: string;
-  address?: { house_number?: string };
+  boundingbox?: [string, string, string, string];
+  address?: {
+    house_number?: string;
+    road?: string;
+    pedestrian?: string;
+    city?: string;
+    town?: string;
+    municipality?: string;
+  };
+}
+
+interface PhotonFeature {
+  properties?: {
+    type?: string;
+    name?: string;
+    street?: string;
+    housenumber?: string;
+    district?: string;
+    locality?: string;
+    city?: string;
+    state?: string;
+    countrycode?: string;
+    extent?: [number, number, number, number];
+  };
+  geometry?: {
+    coordinates?: [number, number];
+  };
+}
+
+interface PhotonResponse {
+  features?: PhotonFeature[];
 }
 
 const geocodeCache = new Map<string, GeocodeResult | null>();
@@ -81,7 +176,145 @@ export function clearGeocodeCacheForTests() {
   geocodeCache.clear();
 }
 
-async function nominatim(params: Record<string, string>): Promise<NominatimItem | null> {
+async function photonSearch(query: string, biasToHortolandia: boolean): Promise<PhotonFeature[]> {
+  const qs = new URLSearchParams({
+    q: query,
+    limit: "10",
+  });
+  if (biasToHortolandia) {
+    qs.set("lat", String(HORTOLANDIA_BIAS.lat));
+    qs.set("lon", String(HORTOLANDIA_BIAS.lng));
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  try {
+    const res = await fetch(`https://photon.komoot.io/api/?${qs.toString()}`, {
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as PhotonResponse;
+    return Array.isArray(data.features) ? data.features : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function evaluatePhotonFeatures(
+  features: PhotonFeature[],
+  a: ParsedAddress,
+  city: string,
+): GeocodeResult | null {
+  const normNumber = a.number.trim().toLowerCase();
+  const normBairro = normalizeText(a.bairro);
+
+  interface Candidate {
+    lat: number;
+    lng: number;
+    exact: boolean;
+    streetName: string;
+    bairroMatch: boolean;
+    extent?: [number, number, number, number];
+  }
+
+  const matched: Candidate[] = [];
+
+  for (const f of features) {
+    const coords = f.geometry?.coordinates;
+    const p = f.properties;
+    if (!coords || coords.length < 2 || !p) continue;
+    const [lng, lat] = coords;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (p.countrycode && p.countrycode.toUpperCase() !== "BR") continue;
+    if (!isMatchingCity(city, p.city)) continue;
+
+    const candidateStreet = p.street || (p.type === "street" ? p.name : "") || "";
+    if (!candidateStreet || !isMatchingStreetName(a.street, candidateStreet)) continue;
+
+    const houseNum = (p.housenumber ?? "").trim().toLowerCase();
+    const exact = Boolean(normNumber && houseNum && houseNum === normNumber);
+    const candBairro = normalizeText(`${p.district ?? ""} ${p.locality ?? ""}`);
+    const bairroMatch = Boolean(normBairro && candBairro && candBairro.includes(normBairro));
+
+    matched.push({
+      lat,
+      lng,
+      exact,
+      streetName: candidateStreet,
+      bairroMatch,
+      ...(Array.isArray(p.extent) && p.extent.length === 4 ? { extent: p.extent } : {}),
+    });
+  }
+
+  if (matched.length === 0) return null;
+
+  // Calcula extensão total da rua somando todos os trechos encontrados
+  let minLat = Number.POSITIVE_INFINITY;
+  let maxLat = Number.NEGATIVE_INFINITY;
+  let minLng = Number.POSITIVE_INFINITY;
+  let maxLng = Number.NEGATIVE_INFINITY;
+
+  for (const m of matched) {
+    if (m.extent) {
+      const [extMinLng, extMaxLat, extMaxLng, extMinLat] = m.extent;
+      minLng = Math.min(minLng, extMinLng, extMaxLng);
+      maxLng = Math.max(maxLng, extMinLng, extMaxLng);
+      minLat = Math.min(minLat, extMinLat, extMaxLat);
+      maxLat = Math.max(maxLat, extMinLat, extMaxLat);
+    } else {
+      minLat = Math.min(minLat, m.lat);
+      maxLat = Math.max(maxLat, m.lat);
+      minLng = Math.min(minLng, m.lng);
+      maxLng = Math.max(maxLng, m.lng);
+    }
+  }
+
+  const streetSpanMeters =
+    Number.isFinite(minLat) && Number.isFinite(maxLat)
+      ? Math.round(approxMeters(minLat, minLng, maxLat, maxLng))
+      : undefined;
+
+  const exactHit = matched.find((m) => m.exact && m.bairroMatch) ?? matched.find((m) => m.exact);
+  if (exactHit) {
+    return {
+      lat: exactHit.lat,
+      lng: exactHit.lng,
+      exact: true,
+      ...(streetSpanMeters !== undefined ? { streetSpanMeters } : {}),
+      matchedStreet: exactHit.streetName,
+    };
+  }
+
+  const preferredPool = matched.some((m) => m.bairroMatch)
+    ? matched.filter((m) => m.bairroMatch)
+    : matched;
+
+  const midLat = (minLat + maxLat) / 2;
+  const midLng = (minLng + maxLng) / 2;
+  let best = preferredPool[0]!;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const cand of preferredPool) {
+    const d = approxMeters(cand.lat, cand.lng, midLat, midLng);
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+
+  return {
+    lat: best.lat,
+    lng: best.lng,
+    exact: false,
+    ...(streetSpanMeters !== undefined ? { streetSpanMeters } : {}),
+    matchedStreet: best.streetName,
+  };
+}
+
+async function nominatim(
+  params: Record<string, string>,
+  timeoutMs = 5_000,
+): Promise<NominatimItem | null> {
   const qs = new URLSearchParams({
     format: "jsonv2",
     limit: "1",
@@ -90,7 +323,7 @@ async function nominatim(params: Record<string, string>): Promise<NominatimItem 
     ...params,
   });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?${qs.toString()}`, {
       headers: { "Accept-Language": "pt-BR" },
@@ -106,20 +339,50 @@ async function nominatim(params: Record<string, string>): Promise<NominatimItem 
   }
 }
 
-function toResult(item: NominatimItem | null, requireHouse: boolean): GeocodeResult | null {
+function toNominatimResult(
+  item: NominatimItem | null,
+  a: ParsedAddress,
+  city: string,
+  requireHouse: boolean,
+): GeocodeResult | null {
   if (!item?.lat || !item?.lon) return null;
   const lat = Number.parseFloat(item.lat);
   const lng = Number.parseFloat(item.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const road = item.address?.road || item.address?.pedestrian || "";
+  if (road && !isMatchingStreetName(a.street, road)) return null;
+
+  const itemCity = item.address?.city || item.address?.town || item.address?.municipality || "";
+  if (itemCity && !isMatchingCity(city, itemCity)) return null;
+
   const exact =
     Boolean(item.address?.house_number) || item.addresstype === "building" || item.type === "house";
   if (requireHouse && !exact) return null;
-  return { lat, lng, exact };
+
+  let streetSpanMeters: number | undefined;
+  if (Array.isArray(item.boundingbox) && item.boundingbox.length === 4) {
+    const s = Number.parseFloat(item.boundingbox[0]);
+    const n = Number.parseFloat(item.boundingbox[1]);
+    const w = Number.parseFloat(item.boundingbox[2]);
+    const e = Number.parseFloat(item.boundingbox[3]);
+    if ([s, n, w, e].every(Number.isFinite)) {
+      streetSpanMeters = Math.round(approxMeters(s, w, n, e));
+    }
+  }
+
+  return {
+    lat,
+    lng,
+    exact,
+    ...(streetSpanMeters !== undefined ? { streetSpanMeters } : {}),
+    ...(road ? { matchedStreet: road } : {}),
+  };
 }
 
 /**
- * Tenta primeiro achar o número exato da casa; se o mapa aberto não tiver o
- * número cadastrado, cai para a rua dentro do CEP/cidade informados.
+ * Resolve coordenadas precisas usando Photon (rápido, sem bloqueio 429 e tolerante a preposições)
+ * combinado com Nominatim para tentar o número exato da casa.
  */
 export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | null> {
   const cacheKey = raw.trim().toLowerCase();
@@ -132,9 +395,10 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
   if (!a.street) return null;
   const city = a.city || "Hortolândia";
   const state = a.uf || "SP";
+  const biasToHortolandia = normalizeText(city).includes("hortolandia");
 
   const remember = (res: GeocodeResult | null): GeocodeResult | null => {
-    if (geocodeCache.size > 200) {
+    if (geocodeCache.size > 250) {
       const firstKey = geocodeCache.keys().next().value;
       if (firstKey !== undefined) geocodeCache.delete(firstKey);
     }
@@ -142,36 +406,91 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
     return res;
   };
 
-  if (a.number) {
-    const exact = toResult(
-      await nominatim({
-        street: `${a.number} ${a.street}`,
+  // 1) Busca no Photon com endereço completo (encontra casa exata ou rua com extensão)
+  const photonQuery = [a.street, a.number, a.bairro, city, state].filter(Boolean).join(", ");
+  let photonHit = evaluatePhotonFeatures(
+    await photonSearch(photonQuery, biasToHortolandia),
+    a,
+    city,
+  );
+
+  // Se não encontrou, tenta sem o número e sem preposições extras (ex: "Rua Bicudo Norte, Hortolândia")
+  if (!photonHit) {
+    const simplifiedStreet = [
+      a.street.replace(/\b(?:do|da|dos|das|de)\b/gi, " ").replace(/\s+/g, " ").trim(),
+      city,
+      state,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    if (simplifiedStreet !== photonQuery) {
+      photonHit = evaluatePhotonFeatures(
+        await photonSearch(simplifiedStreet, biasToHortolandia),
+        a,
         city,
-        state,
-        ...(a.cep ? { postalcode: a.cep } : {}),
-        country: "Brasil",
-      }),
-      true,
-    );
-    if (exact) return remember(exact);
+      );
+    }
   }
 
+  if (photonHit?.exact) {
+    return remember(photonHit);
+  }
+
+  // 2) Tenta achar número exato da casa no Nominatim (timeout curto para não travar se der 429)
+  if (a.number) {
+    const exactNom = toNominatimResult(
+      await nominatim(
+        {
+          street: `${a.number} ${a.street}`,
+          city,
+          state,
+          ...(a.cep ? { postalcode: a.cep } : {}),
+          country: "Brasil",
+        },
+        4_000,
+      ),
+      a,
+      city,
+      true,
+    );
+    if (exactNom) {
+      return remember({
+        ...exactNom,
+        ...(photonHit?.streetSpanMeters !== undefined
+          ? { streetSpanMeters: photonHit.streetSpanMeters }
+          : {}),
+      });
+    }
+  }
+
+  // 3) Se Photon já encontrou a rua validada, retorna imediatamente (ex: Rua do Ancis, Rua Bicudo do Norte)
+  if (photonHit) {
+    return remember(photonHit);
+  }
+
+  // 4) Fallbacks Nominatim por rua (somente se casar com o nome da rua)
   if (a.cep) {
-    const cepStreet = toResult(
+    const cepStreet = toNominatimResult(
       await nominatim({ street: a.street, city, state, postalcode: a.cep, country: "Brasil" }),
+      a,
+      city,
       false,
     );
     if (cepStreet) return remember({ ...cepStreet, exact: false });
   }
 
-  const streetOnly = toResult(
+  const streetOnly = toNominatimResult(
     await nominatim({ street: a.street, city, state, country: "Brasil" }),
+    a,
+    city,
     false,
   );
   if (streetOnly) return remember({ ...streetOnly, exact: false });
 
-  const fallback = toResult(
+  const fallback = toNominatimResult(
     await nominatim({ q: [a.street, a.number, a.bairro, city, state].filter(Boolean).join(", ") }),
+    a,
+    city,
     false,
   );
   return remember(fallback);

@@ -1,9 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-19 09:39 (-03:00)  
+**Última atualização:** 2026-11-19 10:03 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção crítica de rotas no Google Maps para ruas recém-renomeadas (ex.: `Rua do Ancis` / `Rua Cinco`) + Geocoder multi-fonte Photon + Nominatim (`src/lib/geocode.ts`, `src/lib/routeOrder.ts`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/test/maps-routing.test.ts`)**:
+  - **Causa raiz identificada e eliminada**: o Google Maps ainda chama a *Rua do Ancis* (Jardim Boa Esperança, Hortolândia) pelo nome antigo de loteamento (*Rua Cinco*). Ao enviar apenas texto para o Maps, ele não encontrava a rua e jogava o pino em um terreno vazio no centroide do bairro (`Jardim Boa Esperança, 13183-091`). Além disso, o Nominatim sozinho sofria bloqueio `429` e não casava `"Rua do Bicudo do Norte"` com `"Rua Bicudo do Norte"`, deixando pedidos salvos no fallback da Adega.
+  - **Geocodificação multi-fonte (`src/lib/geocode.ts`)**: integrado **Photon (Komoot/OSM)** com viés geográfico em Hortolândia + validação estrita de nome de rua (ignorando preposições `do/da/dos/das/de` e rejeitando ruas não relacionadas) + cálculo da extensão total da rua (`streetSpanMeters`), mantendo Nominatim para busca de número exato da casa.
+  - **Destino inteligente à prova de erro (`src/lib/routeOrder.ts`)**: `getMapsDestination()` agora envia coordenadas exatas (`lat,lng`) para GPS validado, número exato geocodificado ou ruas residenciais validadas (`<= 700m`), preservando texto em avenidas/rodovias longas sem número exato e nunca usando o fallback da Adega como destino do cliente. `buildMultiStopMapsUrl()` preserva vírgulas brutas (sem `%2C`) em `origin`, `waypoints` e `destination`.
+  - **Auto-cura de pedidos & persistência imediata (`src/routes/motoboy.tsx`, `src/routes/index.tsx`)**: `/motoboy` agora passa `geocodedCoords` para todos os links do Maps, autocorrige pedidos salvos com o fallback da Adega via `updateOrderClienteCoords()` e oferece botão alternativo por texto escrito; `/` já grava as coordenadas geocodificadas sincronamente ao criar o pedido.
+  - **Cobertura TDD (`src/test/maps-routing.test.ts`)**: 7 novos testes unitários cobrindo `Rua do Ancis`, `Rua do Bicudo do Norte`, avenidas longas, proteção contra fallback da Adega, multi-stop sem `%2C` e resiliência a 429 do Nominatim.
 - **Recuperação pós-desligamento + Modo Moto (`travelmode=two-wheeler`), rótulos `Entrega A / B` e ordenação estrita da Adega (`src/routes/motoboy.tsx`, `src/lib/routeOrder.ts`)**:
   - **Google Maps já abre no modo Moto (`travelmode=two-wheeler`)**: atualizado `buildMapsDirectionsUrl`, `buildMultiStopMapsUrl` e `getOrderGpsPinUrl` para abrir o Google Maps diretamente no modo motocicleta (`two-wheeler`), evitando que o motoboy precise trocar o modal dentro do app do Maps (o que fazia o Maps sobrescrever a origem da Adega pelo GPS atual).
   - **Rótulos `Entrega A`, `Entrega B`, ...**: tanto o resumo da rota quanto os cards em `/motoboy` agora exibem `Entrega A • Próxima`, `Entrega B`, etc. (inclusive com 1 ou 2+ rotas), alinhado aos marcadores A/B do Google Maps.

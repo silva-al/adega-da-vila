@@ -1,6 +1,13 @@
 import type { Pedido } from "@/lib/store";
 
-export type CoordsMap = Record<string, { lat: number; lng: number }>;
+export interface GeocodedOrderCoord {
+  lat: number;
+  lng: number;
+  exact?: boolean;
+  streetSpanMeters?: number;
+}
+
+export type CoordsMap = Record<string, GeocodedOrderCoord>;
 
 export const ADEGA_ORIGIN = {
   // Ponto exato da fachada de esquina da Adega da Vila na R. Agnaldo Roberto Zanre
@@ -10,12 +17,25 @@ export const ADEGA_ORIGIN = {
   address: "R. Agnaldo Roberto Zanre, 550 - Parque Sao Miguel, Hortolândia - SP, 13184-662",
 };
 
+const MAJOR_ROAD_PREFIX_RE = /^(?:av\.?|avenida|rod\.?|rodovia|estrada|est\.?|marginal|via)\b/i;
+
 /**
  * Coordenadas exatas da loja para origin/destination no Google Maps, evitando que
  * a interpolação textual do número 550 jogue o pino mais acima no quarteirão.
  */
 export function getAdegaOriginParam(): string {
   return `${ADEGA_ORIGIN.lat.toFixed(6)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
+}
+
+export function isAdegaFallbackCoords(lat: number, lng: number, address?: string): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return true;
+  const distToAdega = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, lat, lng);
+  if (distToAdega > 35) return false;
+  const normAddr = (address ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return !normAddr.includes("agnaldo roberto zanre");
 }
 
 export function stripComplementForMaps(address: string): string {
@@ -36,9 +56,7 @@ export function stripComplementForMaps(address: string): string {
     .trim();
 }
 
-export function getMapsDestination(order: Pedido): string {
-  // Prioridade máxima: SEMPRE o endereço digitado pelo cliente (com número da casa),
-  // pois ele pode pedir de outro local ou sair após finalizar o pedido.
+export function getMapsTextDestination(order: Pedido): string {
   const rawAddr = order.cliente.endereco?.trim();
   if (rawAddr && rawAddr.includes("•")) {
     // Formato do app: "Rua X, 182 (Casa B) • Bairro - Cidade/UF • CEP 00000-000"
@@ -74,21 +92,137 @@ export function getMapsDestination(order: Pedido): string {
   if (cleanAddr && !cleanAddr.includes("Entrega Expressa")) {
     return cleanAddr;
   }
-  if (Number.isFinite(order.cliente.lat) && Number.isFinite(order.cliente.lng)) {
+  if (
+    Number.isFinite(order.cliente.lat) &&
+    Number.isFinite(order.cliente.lng) &&
+    !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, rawAddr)
+  ) {
     return `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
   }
   return cleanAddr;
+}
+
+function formatCoordParam(lat: number, lng: number): string {
+  return `${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+/**
+ * Escolhe o destino mais confiável para o Google Maps:
+ * - Usa coordenadas exatas (lat,lng) quando há GPS preciso do cliente validado,
+ *   número exato geocodificado (exact=true), ou rua residencial validada (<= 700m),
+ *   evitando que ruas recém-renomeadas (ex: "Rua do Ancis", ainda "Rua Cinco" no Google Maps)
+ *   caiam no centroide vazio do bairro.
+ * - Usa endereço textual em avenidas/rodovias longas (> 700m) sem número exato geocodificado,
+ *   ou quando não há coordenadas válidas fora da Adega.
+ */
+export function getMapsDestination(order: Pedido, geocodedCoords: CoordsMap = {}): string {
+  const rawAddr = order.cliente.endereco?.trim() ?? "";
+  const geo = geocodedCoords[order.id];
+  const isMajorRoad = MAJOR_ROAD_PREFIX_RE.test(rawAddr);
+
+  // 1) GPS preciso da casa do cliente (validado contra a rua quando geocodificada)
+  if (
+    order.cliente.localizacaoPrecisa &&
+    !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, rawAddr)
+  ) {
+    const consistentWithGeo =
+      !geo || haversineMeters(geo.lat, geo.lng, order.cliente.lat, order.cliente.lng) <= 1000;
+    if (consistentWithGeo) {
+      return formatCoordParam(order.cliente.lat, order.cliente.lng);
+    }
+  }
+
+  // 2) Coordenada geocodificada no OSM/Photon (prioridade para casa exata ou rua residencial)
+  if (geo && !isAdegaFallbackCoords(geo.lat, geo.lng, rawAddr)) {
+    if (geo.exact) {
+      return formatCoordParam(geo.lat, geo.lng);
+    }
+    if (geo.streetSpanMeters !== undefined) {
+      if (geo.streetSpanMeters <= 700) {
+        return formatCoordParam(geo.lat, geo.lng);
+      }
+      // Avenida/rua muito longa (> 700m) sem número exato -> texto para o Maps localizar o nº
+      return getMapsTextDestination(order);
+    }
+    if (!isMajorRoad) {
+      return formatCoordParam(geo.lat, geo.lng);
+    }
+  }
+
+  // 3) Coordenada já salva no pedido (quando não é o fallback da Adega e não é avenida longa)
+  if (
+    Number.isFinite(order.cliente.lat) &&
+    Number.isFinite(order.cliente.lng) &&
+    !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, rawAddr) &&
+    !isMajorRoad
+  ) {
+    return formatCoordParam(order.cliente.lat, order.cliente.lng);
+  }
+
+  // 4) Fallback textual limpo (nunca envia coordenada da Adega como destino)
+  return getMapsTextDestination(order);
+}
+
+function encodeMapsLocationParam(value: string): string {
+  return encodeURIComponent(value).replace(/%2C/gi, ",");
+}
+
+export function buildMapsDirectionsUrl(
+  order: Pedido,
+  originOverride?: string,
+  geocodedCoords: CoordsMap = {},
+): string {
+  const destination = getMapsDestination(order, geocodedCoords);
+  const origin = originOverride
+    ? encodeMapsLocationParam(originOverride)
+    : getAdegaOriginParam();
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
+}
+
+export function buildMapsTextDirectionsUrl(order: Pedido, originOverride?: string): string {
+  const destination = getMapsTextDestination(order);
+  const origin = originOverride
+    ? encodeMapsLocationParam(originOverride)
+    : getAdegaOriginParam();
+  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
+}
+
+export function buildMultiStopMapsUrl(stops: Pedido[], geocodedCoords: CoordsMap = {}): string {
+  const first = stops[0];
+  if (!first) return "";
+  if (stops.length === 1) return buildMapsDirectionsUrl(first, undefined, geocodedCoords);
+  // Google Maps URLs API v1 suporta origem + até 9 waypoints + destino final (10 paradas)
+  const limited = stops.slice(0, 10);
+  const finalStop = limited[limited.length - 1];
+  if (!finalStop) return "";
+
+  const origin = getAdegaOriginParam();
+  const destination = encodeMapsLocationParam(getMapsDestination(finalStop, geocodedCoords));
+  const waypoints = limited
+    .slice(0, -1)
+    .map((s) => encodeMapsLocationParam(getMapsDestination(s, geocodedCoords)))
+    .join("|");
+
+  const parts = [
+    "api=1",
+    `origin=${origin}`,
+    `destination=${destination}`,
+    ...(waypoints ? [`waypoints=${waypoints}`] : []),
+    "travelmode=two-wheeler",
+  ];
+  return `https://www.google.com/maps/dir/?${parts.join("&")}`;
 }
 
 export function getOrderGpsPinUrl(order: Pedido): string | null {
   if (
     !order.cliente.localizacaoPrecisa ||
     !Number.isFinite(order.cliente.lat) ||
-    !Number.isFinite(order.cliente.lng)
+    !Number.isFinite(order.cliente.lng) ||
+    isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco)
   ) {
     return null;
   }
-  const dest = `${order.cliente.lat.toFixed(6)},${order.cliente.lng.toFixed(6)}`;
+  const dest = formatCoordParam(order.cliente.lat, order.cliente.lng);
   return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${dest}&travelmode=two-wheeler`;
 }
 
@@ -117,11 +251,12 @@ export function getOrderCoords(
     // Se há GPS salvo no momento do pedido, usa-o apenas se bater com a rua digitada (<= 1000m)
     if (
       order.cliente.localizacaoPrecisa &&
+      !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco) &&
       haversineMeters(geo.lat, geo.lng, order.cliente.lat, order.cliente.lng) <= 1000
     ) {
       return { lat: order.cliente.lat, lng: order.cliente.lng };
     }
-    return geo;
+    return { lat: geo.lat, lng: geo.lng };
   }
   return { lat: order.cliente.lat, lng: order.cliente.lng };
 }

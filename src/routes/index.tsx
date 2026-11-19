@@ -1538,15 +1538,26 @@ function Index() {
 
     const preciseGps =
       useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
+    const matchingGeo =
+      geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
+        ? geocodedAddressCoords
+        : null;
+    const validatedGps =
+      preciseGps &&
+      (!matchingGeo ||
+        haversineMeters(matchingGeo.lat, matchingGeo.lng, preciseGps.lat, preciseGps.lng) <= 1000)
+        ? preciseGps
+        : null;
+    const initialCoords = validatedGps ?? matchingGeo;
 
-    const realDistanceKm = preciseGps
+    const realDistanceKm = initialCoords
       ? Number(
         (
           (haversineMeters(
             ADEGA_ORIGIN.lat,
             ADEGA_ORIGIN.lng,
-            preciseGps.lat,
-            preciseGps.lng,
+            initialCoords.lat,
+            initialCoords.lng,
           ) *
             1.25) /
           1000
@@ -1588,10 +1599,10 @@ function Index() {
       nome: customerName,
       telefone: customerPhone,
       endereco: customAddress.trim() || selectedZone.label,
-      lat: preciseGps ? preciseGps.lat : selectedZone.lat,
-      lng: preciseGps ? preciseGps.lng : selectedZone.lng,
-      localizacaoPrecisa: Boolean(preciseGps),
-      ...(preciseGps ? { accuracyMetros: preciseGps.accuracy } : {}),
+      lat: initialCoords ? initialCoords.lat : selectedZone.lat,
+      lng: initialCoords ? initialCoords.lng : selectedZone.lng,
+      localizacaoPrecisa: Boolean(validatedGps),
+      ...(validatedGps ? { accuracyMetros: validatedGps.accuracy } : {}),
       metodoPgto: paymentMethod,
       ...(mpPayment
         ? {

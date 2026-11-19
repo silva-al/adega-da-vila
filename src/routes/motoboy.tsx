@@ -22,6 +22,7 @@ import {
   deleteOrder,
   resetGeofenceCacheForOrder,
   updateActiveDeliveriesDriverLocation,
+  updateOrderClienteCoords,
   updateOrderDistance,
   useStore,
   type Pedido,
@@ -30,15 +31,20 @@ import { geocodeAppAddress } from "@/lib/geocode";
 import { isOrderReleasedForMotoboy } from "@/lib/payments";
 import {
   ADEGA_ORIGIN,
-  getAdegaOriginParam,
+  buildMapsDirectionsUrl,
+  buildMapsTextDirectionsUrl,
+  buildMultiStopMapsUrl,
   getMapsDestination,
   getOrderCoords,
   getOrderDistanceKm,
   getOrderGpsPinUrl,
   haversineMeters,
+  isAdegaFallbackCoords,
   sortOrdersNearestToFarthest,
   type CoordsMap,
 } from "@/lib/routeOrder";
+
+export { buildMultiStopMapsUrl };
 
 export const Route = createFileRoute("/motoboy")({
   head: () => ({
@@ -64,35 +70,6 @@ export function formatBrazilWhatsAppDigits(phone: string): string {
 
 function getRouteStopLabel(index: number): string {
   return index >= 0 && index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
-}
-
-function buildMapsDirectionsUrl(order: Pedido, originOverride?: string): string {
-  const destination = getMapsDestination(order);
-  const origin = originOverride
-    ? encodeURIComponent(originOverride).replace(/%2C/gi, ",")
-    : getAdegaOriginParam();
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeURIComponent(destination).replace(/%2C/gi, ",")}&travelmode=two-wheeler`;
-}
-
-export function buildMultiStopMapsUrl(stops: Pedido[]): string {
-  const first = stops[0];
-  if (!first) return "";
-  if (stops.length === 1) return buildMapsDirectionsUrl(first);
-  // Google Maps URLs API v1 suporta origem + até 9 waypoints + destino final (10 paradas)
-  const limited = stops.slice(0, 10);
-  const finalStop = limited[limited.length - 1];
-  if (!finalStop) return "";
-  const waypoints = limited.slice(0, -1).map((s) => getMapsDestination(s));
-  const params = new URLSearchParams({
-    api: "1",
-    origin: getAdegaOriginParam(),
-    destination: getMapsDestination(finalStop),
-    travelmode: "two-wheeler",
-  });
-  if (waypoints.length > 0) {
-    params.set("waypoints", waypoints.join("|"));
-  }
-  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
 type MotoboyTab = "novos" | "em_rota" | "entregues";
@@ -187,15 +164,30 @@ function MotoboyContent() {
         const order = pendingToGeocode[idx];
         if (cancelled || !order) break;
         if (idx > 0) {
-          // Respeita rate limit do Nominatim (1 req/s)
-          await new Promise((r) => window.setTimeout(r, 1100));
+          await new Promise((r) => window.setTimeout(r, 250));
           if (cancelled) break;
         }
         const geo = await geocodeAppAddress(order.cliente.endereco);
         if (cancelled) break;
-        completedGeocodeRef.current.add(order.id);
         if (geo) {
-          setGeocodedCoords((prev) => ({ ...prev, [order.id]: { lat: geo.lat, lng: geo.lng } }));
+          completedGeocodeRef.current.add(order.id);
+          setGeocodedCoords((prev) => ({
+            ...prev,
+            [order.id]: {
+              lat: geo.lat,
+              lng: geo.lng,
+              exact: geo.exact,
+              ...(geo.streetSpanMeters !== undefined
+                ? { streetSpanMeters: geo.streetSpanMeters }
+                : {}),
+            },
+          }));
+          // Se o pedido ainda estava salvo no banco com o fallback da Adega, corrige automaticamente
+          if (
+            isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco)
+          ) {
+            updateOrderClienteCoords(order.id, geo.lat, geo.lng, false);
+          }
         }
       }
     })();
@@ -224,7 +216,10 @@ function MotoboyContent() {
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
-  const fullRouteMapsUrl = useMemo(() => buildMultiStopMapsUrl(emRota), [emRota]);
+  const fullRouteMapsUrl = useMemo(
+    () => buildMultiStopMapsUrl(emRota, geocodedCoords),
+    [emRota, geocodedCoords],
+  );
   const hasActiveRoute = emRota.length > 0;
 
   // Refs evitam destruir e recriar watchPosition a cada 5s quando `orders` atualiza
@@ -649,7 +644,9 @@ function MotoboyContent() {
           </div>
         ) : (
           activeList.map((order, index) => {
-            const mapsUrl = buildMapsDirectionsUrl(order);
+            const mapsUrl = buildMapsDirectionsUrl(order, undefined, geocodedCoords);
+            const mapsTextUrl = buildMapsTextDirectionsUrl(order);
+            const mapsUsesCoords = mapsUrl !== mapsTextUrl;
             const isNew = order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
@@ -843,24 +840,36 @@ function MotoboyContent() {
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 py-3.5 text-sm font-black text-white shadow-md transition hover:brightness-110 active:scale-95"
                       >
                         <Navigation className="h-4 w-4" />
-                        <span>Abrir Rota no Maps (Endereço)</span>
+                        <span>Abrir Rota no Maps (Moto)</span>
                       </a>
 
-                      {(() => {
-                        const pinUrl = getOrderGpsPinUrl(order);
-                        if (!pinUrl) return null;
-                        return (
-                          <a
-                            href={pinUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-                          >
-                            <MapPin className="h-3.5 w-3.5" />
-                            <span>Ver pino GPS de apoio (se não achar o nº)</span>
-                          </a>
-                        );
-                      })()}
+                      {mapsUsesCoords ? (
+                        <a
+                          href={mapsTextUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-background/60 py-2 text-[11px] font-bold text-muted-foreground transition hover:border-primary hover:text-foreground"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
+                          <span>Abrir por endereço escrito (alternativo)</span>
+                        </a>
+                      ) : (
+                        (() => {
+                          const pinUrl = getOrderGpsPinUrl(order);
+                          if (!pinUrl) return null;
+                          return (
+                            <a
+                              href={pinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+                            >
+                              <MapPin className="h-3.5 w-3.5" />
+                              <span>Ver pino GPS de apoio (se não achar o nº)</span>
+                            </a>
+                          );
+                        })()
+                      )}
 
                       <div className="grid grid-cols-2 gap-2">
                         {waPhone.length >= 12 ? (
@@ -908,7 +917,11 @@ function MotoboyContent() {
                               `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
                             );
                             window.open(
-                              buildMapsDirectionsUrl(nextStop, getMapsDestination(order)),
+                              buildMapsDirectionsUrl(
+                                nextStop,
+                                getMapsDestination(order, geocodedCoords),
+                                geocodedCoords,
+                              ),
                               "_blank",
                               "noopener,noreferrer",
                             );
