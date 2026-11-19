@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-18 22:05 (-03:00)  
+**Última atualização:** 2026-11-18 22:11 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Tela exclusiva de Pagamento Pix (com QR Code + Copiar Código Pix + Copiar Chave Pix) e sincronização GPS 100% invisível (`src/routes/index.tsx`)**:
+  - **Sincronização GPS 100% automática e invisível**: removido o bloco visual (`gpsLocationBlock` — *"Sincronização inteligente..."*, checkbox e botão *"Localização exata salva..."*) para não poluir a tela do cliente, mantendo toda a inteligência automática nos bastidores.
+  - **Tela dedicada apenas para o Pix**: removido o card intermediário *"Pix via Mercado Pago • Confirmação automática / Clique em Gerar Pix para Pagar"* de dentro da sacola. Agora, ao apertar em **Pix** (ou em **Pagar com Pix**), abre diretamente a **Tela Exclusiva do Pix** em tela cheia com o **QR Code grande**, botão **Copiar Código Pix (Copia e Cola)** e botão **Copiar Chave Pix (`68184839000160`)**, com confirmação automática assim que o pagamento cai.
 - **Remoção do aviso "Finalize clicando em Pagar no formulário do cartão acima" + Prioridade do aviso de notificações ("Ligar avisos") na tela pós-pagamento (`src/routes/index.tsx`)**:
   - Removido o texto `"Finalize clicando em Pagar no formulário do cartão acima."` da sacola quando Crédito/Débito está selecionado.
   - Adicionado o card de ativação de notificações (`"Ative as notificações para receber aviso quando o motoboy sair e chegar perto."` com botão **`Ligar avisos`**) em destaque na tela de **Pedido Confirmado** logo que o cliente termina de pagar, mantendo-o também na sacola e em *Meus Pedidos*.

@@ -231,17 +231,15 @@ function ProductCard({
 
   return (
     <div
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${
-        compact ? "w-[122px] shrink-0 sm:w-[138px]" : ""
-      }`}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${compact ? "w-[122px] shrink-0 sm:w-[138px]" : ""
+        }`}
     >
       {/* Image Area (clickable to open quick view) */}
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-white text-left ${
-          compact ? "h-24 sm:h-28" : "aspect-square"
-        }`}
+        className={`relative w-full overflow-hidden bg-white text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
+          }`}
       >
         {!imgError ? (
           <img
@@ -295,9 +293,8 @@ function ProductCard({
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`line-clamp-2 text-left font-bold leading-snug hover:text-primary ${
-            compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
-          }`}
+          className={`line-clamp-2 text-left font-bold leading-snug hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+            }`}
         >
           {p.name}
         </button>
@@ -348,9 +345,8 @@ function ProductCard({
           ) : (
             <button
               onClick={() => onChange(p.id, 1)}
-              className={`w-full rounded-lg bg-primary font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95 ${
-                compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
-              }`}
+              className={`w-full rounded-lg bg-primary font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95 ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
+                }`}
             >
               + Adicionar
             </button>
@@ -539,56 +535,7 @@ function Index() {
     }
   };
 
-  const gpsLocationBlock = (
-    <div className="space-y-1.5 rounded-xl border border-border/60 bg-background/50 p-2.5">
-      <p className="text-[10px] font-bold text-sky-300">
-        📍 Sincronização inteligente: se estiver no endereço ao pedir, salva o ponto exato da porta; se pedir de outro local, vale o endereço digitado.
-      </p>
-
-      <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-background/70 px-2 py-1.5 text-[11px] font-semibold text-foreground">
-        <input
-          type="checkbox"
-          checked={useGpsForDelivery}
-          onChange={(e) => {
-            const checked = e.target.checked;
-            setUseGpsForDelivery(checked);
-            if (checked) {
-              captureCustomerLocation();
-            } else {
-              stopGpsWatch();
-            }
-          }}
-          className="h-3.5 w-3.5 accent-emerald-500"
-        />
-        <span>Sincronizar GPS exato se eu estiver no endereço (desmarque se pedir para outra pessoa)</span>
-      </label>
-
-      {useGpsForDelivery && (
-        <button
-          type="button"
-          onClick={captureCustomerLocation}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
-            gpsStatus === "ok"
-              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-              : gpsStatus === "imprecise" || gpsStatus === "error"
-                ? "border-amber-500/50 bg-amber-500/10 text-amber-300"
-                : "border-primary/50 bg-primary/10 text-primary hover:brightness-110"
-          }`}
-        >
-          <MapPin className="h-4 w-4 shrink-0" />
-          {gpsStatus === "loading"
-            ? gpsCoords
-              ? `Refinando GPS (±${gpsCoords.accuracy}m)...`
-              : "Capturando localização exata..."
-            : gpsStatus === "ok" && gpsCoords
-              ? `🎯 Localização exata salva (±${gpsCoords.accuracy}m) • atualizar`
-              : gpsStatus === "imprecise"
-                ? `⚠️ Sinal GPS fraco (±${lastRawAccuracy ?? "?"}m) • tentar de novo`
-                : "📍 Capturar localização exata agora"}
-        </button>
-      )}
-    </div>
-  );
+  const gpsLocationBlock = null;
   const [complement, setComplement] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [cityUf, setCityUf] = useState("");
@@ -658,6 +605,7 @@ function Index() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
   const [pixCopied, setPixCopied] = useState(false);
+  const [pixKeyCopied, setPixKeyCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
   const [pendingPixPayment, setPendingPixPayment] = useState<{
@@ -931,14 +879,14 @@ function Index() {
     try {
       const hasAnyData = Boolean(
         customerName.trim() ||
-          customerPhone.trim() ||
-          cep.trim() ||
-          street.trim() ||
-          addressNumber.trim() ||
-          complement.trim() ||
-          neighborhood.trim() ||
-          cityUf.trim() ||
-          customAddress.trim(),
+        customerPhone.trim() ||
+        cep.trim() ||
+        street.trim() ||
+        addressNumber.trim() ||
+        complement.trim() ||
+        neighborhood.trim() ||
+        cityUf.trim() ||
+        customAddress.trim(),
       );
       if (hasAnyData) {
         window.localStorage.setItem(
@@ -1092,7 +1040,7 @@ function Index() {
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
             : p.cat === cat ||
-              (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+            (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       const matchesSearch =
         !search.trim() ||
@@ -1230,7 +1178,7 @@ function Index() {
           Math.round(
             (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, gpsCoords.lat, gpsCoords.lng) /
               1000) *
-              10,
+            10,
           ) / 10,
         );
         return { km, viaGps: true };
@@ -1243,7 +1191,7 @@ function Index() {
         Math.round(
           (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, matchingGeo.lat, matchingGeo.lng) /
             1000) *
-            10,
+          10,
         ) / 10,
       );
       return { km, viaGps: false };
@@ -1450,17 +1398,17 @@ function Index() {
 
     const realDistanceKm = preciseGps
       ? Number(
-          (
-            (haversineMeters(
-              ADEGA_ORIGIN.lat,
-              ADEGA_ORIGIN.lng,
-              preciseGps.lat,
-              preciseGps.lng,
-            ) *
-              1.25) /
-            1000
-          ).toFixed(1),
-        )
+        (
+          (haversineMeters(
+            ADEGA_ORIGIN.lat,
+            ADEGA_ORIGIN.lng,
+            preciseGps.lat,
+            preciseGps.lng,
+          ) *
+            1.25) /
+          1000
+        ).toFixed(1),
+      )
       : selectedZone.distanciaKm;
 
     if (
@@ -1504,28 +1452,28 @@ function Index() {
       metodoPgto: paymentMethod,
       ...(mpPayment
         ? {
-            pagamento: {
-              gateway: "MERCADO_PAGO",
-              status: mpPayment.approved ? "PAGO" : "PENDENTE",
-              externalPaymentId: mpPayment.mpOrderId,
-              ...(mpPayment.approved ? { paidAt: new Date().toISOString() } : {}),
-              refundMessage: mpPayment.approved
-                ? "Pagamento aprovado online via Mercado Pago."
-                : "Pagamento em processamento no Mercado Pago (aguardando aprovação para liberar ao motoboy).",
-            },
-          }
+          pagamento: {
+            gateway: "MERCADO_PAGO",
+            status: mpPayment.approved ? "PAGO" : "PENDENTE",
+            externalPaymentId: mpPayment.mpOrderId,
+            ...(mpPayment.approved ? { paidAt: new Date().toISOString() } : {}),
+            refundMessage: mpPayment.approved
+              ? "Pagamento aprovado online via Mercado Pago."
+              : "Pagamento em processamento no Mercado Pago (aguardando aprovação para liberar ao motoboy).",
+          },
+        }
         : pixOverride
           ? {
-              pagamento: {
-                gateway: "MERCADO_PAGO",
-                status: pixOverride.paid ? "PAGO" : "PENDENTE",
-                externalPaymentId: pixOverride.mpPaymentId,
-                ...(pixOverride.paid ? { paidAt: new Date().toISOString() } : {}),
-                refundMessage: pixOverride.paid
-                  ? "Pagamento Pix confirmado via Mercado Pago."
-                  : "Aguardando confirmação do Pix via Mercado Pago.",
-              },
-            }
+            pagamento: {
+              gateway: "MERCADO_PAGO",
+              status: pixOverride.paid ? "PAGO" : "PENDENTE",
+              externalPaymentId: pixOverride.mpPaymentId,
+              ...(pixOverride.paid ? { paidAt: new Date().toISOString() } : {}),
+              refundMessage: pixOverride.paid
+                ? "Pagamento Pix confirmado via Mercado Pago."
+                : "Aguardando confirmação do Pix via Mercado Pago.",
+            },
+          }
           : {}),
       subtotal,
       frete: fee,
@@ -2128,11 +2076,10 @@ function Index() {
                     className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                   >
                     <div
-                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 bg-[#120f0a] p-1 transition sm:h-20 sm:p-1.5 ${
-                        active
+                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 bg-[#120f0a] p-1 transition sm:h-20 sm:p-1.5 ${active
                           ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
                           : "border-amber-500/50 group-hover:border-amber-400"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between px-0.5">
                         <span className="rounded-full border border-orange-400/70 px-1 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
@@ -2176,11 +2123,10 @@ function Index() {
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition sm:h-20 ${
-                      active
+                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition sm:h-20 ${active
                         ? "border-primary ring-2 ring-primary/40 shadow-glow"
                         : "border-border/40 group-hover:border-primary/60"
-                    }`}
+                      }`}
                   >
                     {c.badge && (
                       <span className="absolute top-1 left-1 rounded bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white">
@@ -2199,9 +2145,8 @@ function Index() {
                     </div>
                   </div>
                   <span
-                    className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${
-                      active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
-                    }`}
+                    className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
+                      }`}
                   >
                     {c.label}
                   </span>
@@ -2243,11 +2188,10 @@ function Index() {
               className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
             >
               <div
-                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center transition sm:h-24 sm:w-24 ${
-                  cat === "Combos"
+                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center transition sm:h-24 sm:w-24 ${cat === "Combos"
                     ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
                     : "border-amber-500/50 group-hover:border-amber-400"
-                }`}
+                  }`}
               >
                 <Crown className="h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
                 <span className="mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
@@ -2258,9 +2202,8 @@ function Index() {
                 </span>
               </div>
               <span
-                className={`text-[11px] font-bold ${
-                  cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
-                }`}
+                className={`text-[11px] font-bold ${cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
+                  }`}
               >
                 Combos
               </span>
@@ -2273,23 +2216,20 @@ function Index() {
                   key={b.id}
                   onClick={() => setSelectedBrand(active ? null : b.id)}
                   aria-label={`Filtrar por ${b.name}`}
-                  className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${
-                    active ? "opacity-100" : "opacity-90 hover:opacity-100"
-                  }`}
+                  className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${active ? "opacity-100" : "opacity-90 hover:opacity-100"
+                    }`}
                 >
                   <div
-                    className={`h-20 w-20 overflow-hidden rounded-2xl border-2 transition sm:h-24 sm:w-24 ${
-                      active
+                    className={`h-20 w-20 overflow-hidden rounded-2xl border-2 transition sm:h-24 sm:w-24 ${active
                         ? "border-primary ring-2 ring-primary/40 shadow-glow"
                         : "border-transparent group-hover:border-primary/50"
-                    }`}
+                      }`}
                   >
                     <img src={b.image} alt={b.name} className="h-full w-full object-cover" />
                   </div>
                   <span
-                    className={`text-[11px] font-bold ${
-                      active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                    }`}
+                    className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                      }`}
                   >
                     {b.name}
                   </span>
@@ -2376,11 +2316,10 @@ function Index() {
                             key={tab.id}
                             type="button"
                             onClick={() => setComboTab(tab.id)}
-                            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
-                              comboTab === tab.id
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${comboTab === tab.id
                                 ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow"
                                 : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
-                            }`}
+                              }`}
                           >
                             {tab.label}
                           </button>
@@ -2686,11 +2625,10 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => setPurchaseMode("bottle")}
-                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
-                        purchaseMode === "bottle"
+                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "bottle"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       <span className="block">Só a Garrafa</span>
                       <span className="text-xs font-extrabold">{brl(selectedProduct.price)}</span>
@@ -2698,11 +2636,10 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => setPurchaseMode("combo")}
-                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
-                        purchaseMode === "combo"
+                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "combo"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       <span className="block">{selectedProduct.comboLabel ?? "Combo"}</span>
                       <span className="text-xs font-extrabold">
@@ -2734,9 +2671,8 @@ function Index() {
                             4x Red Bull + 4x Gelos Saborizados
                           </span>
                           <span
-                            className={`font-bold ${
-                              totalIce === 4 ? "text-emerald-400" : "text-amber-400"
-                            }`}
+                            className={`font-bold ${totalIce === 4 ? "text-emerald-400" : "text-amber-400"
+                              }`}
                           >
                             {totalIce}/4 gelos
                           </span>
@@ -2974,25 +2910,22 @@ function Index() {
         <button
           type="button"
           onClick={() => setTrackingSheetOpen(true)}
-          className={`fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-card/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-md transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${
-            count > 0 ? "bottom-[136px]" : "bottom-[70px]"
-          }`}
+          className={`fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-card/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-md transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${count > 0 ? "bottom-[136px]" : "bottom-[70px]"
+            }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
               <span
-                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
-                  trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
+                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
                     ? "bg-amber-400"
                     : "bg-emerald-400"
-                }`}
+                  }`}
               />
               <span
-                className={`relative inline-flex h-2 w-2 rounded-full ${
-                  trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
+                className={`relative inline-flex h-2 w-2 rounded-full ${trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
                     ? "bg-amber-400"
                     : "bg-emerald-400"
-                }`}
+                  }`}
               />
             </span>
             <div className="min-w-0">
@@ -3012,15 +2945,13 @@ function Index() {
               </div>
               <p className="truncate text-[11px] font-semibold text-emerald-300">
                 {trackingStopIdx >= 0
-                  ? `Entrega ${trackingStopIdx + 1} de ${activeRouteOrders.length}${
-                      trackingDriverLive
-                        ? ` • ~${trackingDriverLive.etaMin} min (${
-                            trackingDriverLive.distMeters < 1000
-                              ? `${Math.round(trackingDriverLive.distMeters)} m`
-                              : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km`
-                          })`
-                        : ""
-                    }`
+                  ? `Entrega ${trackingStopIdx + 1} de ${activeRouteOrders.length}${trackingDriverLive
+                    ? ` • ~${trackingDriverLive.etaMin} min (${trackingDriverLive.distMeters < 1000
+                      ? `${Math.round(trackingDriverLive.distMeters)} m`
+                      : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km`
+                    })`
+                    : ""
+                  }`
                   : "Toque para acompanhar seu pedido"}
               </p>
             </div>
@@ -3144,9 +3075,8 @@ function Index() {
                       {labels.map((_, idx) => (
                         <div
                           key={idx}
-                          className={`h-1.5 rounded-full transition-colors ${
-                            idx + 1 <= step ? "bg-emerald-400" : "bg-secondary"
-                          }`}
+                          className={`h-1.5 rounded-full transition-colors ${idx + 1 <= step ? "bg-emerald-400" : "bg-secondary"
+                            }`}
                         />
                       ))}
                     </div>
@@ -3213,13 +3143,12 @@ function Index() {
                       <span key={ro.id} className="flex items-center gap-1">
                         <span className="text-muted-foreground">→</span>
                         <span
-                          className={`rounded-md px-1.5 py-0.5 ${
-                            isMe
+                          className={`rounded-md px-1.5 py-0.5 ${isMe
                               ? "bg-emerald-500 font-black text-black"
                               : idx < trackingStopIdx
                                 ? "bg-amber-500/20 text-amber-200"
                                 : "bg-background text-muted-foreground"
-                          }`}
+                            }`}
                         >
                           {idx + 1}
                           {isMe ? " (Você)" : ""}
@@ -3335,11 +3264,10 @@ function Index() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-extrabold text-primary">Pedido {o.codigo}</span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          o.status === "CANCELADO"
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${o.status === "CANCELADO"
                             ? "bg-destructive/15 text-destructive"
                             : "bg-accent/15 text-accent"
-                        }`}
+                          }`}
                       >
                         {o.status === "CANCELADO" ? (
                           <XCircle className="h-3 w-3" />
@@ -3350,8 +3278,8 @@ function Index() {
                           ? "Saiu para entrega"
                           : o.status === "PROXIMO_500M"
                             ? (Boolean(o.entregador?.gpsAtualizadoEm) &&
-                                nowTickMs - Date.parse(o.entregador!.gpsAtualizadoEm!) <=
-                                  5 * 60_000) ||
+                              nowTickMs - Date.parse(o.entregador!.gpsAtualizadoEm!) <=
+                              5 * 60_000) ||
                               haversineMeters(
                                 ADEGA_ORIGIN.lat,
                                 ADEGA_ORIGIN.lng,
@@ -3384,14 +3312,14 @@ function Index() {
                           typeof o.entregador?.lng === "number";
                         const distM =
                           hasDriverGps &&
-                          typeof o.cliente.lat === "number" &&
-                          typeof o.cliente.lng === "number"
+                            typeof o.cliente.lat === "number" &&
+                            typeof o.cliente.lng === "number"
                             ? haversineMeters(
-                                o.entregador!.lat!,
-                                o.entregador!.lng!,
-                                o.cliente.lat,
-                                o.cliente.lng
-                              )
+                              o.entregador!.lat!,
+                              o.entregador!.lng!,
+                              o.cliente.lat,
+                              o.cliente.lng
+                            )
                             : null;
                         return (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-[11px]">
@@ -3906,12 +3834,16 @@ function Index() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod("PIX")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
-                        paymentMethod === "PIX"
+                      onClick={() => {
+                        setPaymentMethod("PIX");
+                        if (isMercadoPagoConfigured) {
+                          void handleStartPixPayment();
+                        }
+                      }}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "PIX"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <QrCode className="h-4 w-4" />
                       <span>Pix</span>
@@ -3924,11 +3856,10 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_CREDITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
-                        paymentMethod === "CARTAO_CREDITO"
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_CREDITO"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <CreditCard className="h-4 w-4" />
                       <span>Crédito</span>
@@ -3941,11 +3872,10 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_DEBITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
-                        paymentMethod === "CARTAO_DEBITO"
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_DEBITO"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <CreditCard className="h-4 w-4" />
                       <span>Débito</span>
@@ -3953,86 +3883,65 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PAGAR_NA_ENTREGA")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
-                        paymentMethod === "PAGAR_NA_ENTREGA"
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
                           ? "border-primary bg-primary/15 text-primary"
                           : "bg-background text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       <Bike className="h-4 w-4" />
                       <span className="text-center leading-tight">Pagar na entrega</span>
                     </button>
                   </div>
 
-                  {paymentMethod === "PIX" && (
+                  {paymentMethod === "PIX" && pixError && (
+                    <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] font-semibold text-destructive">
+                      {pixError}
+                    </p>
+                  )}
+
+                  {paymentMethod === "PIX" && !isMercadoPagoConfigured && (
                     <div className="space-y-2.5 rounded-2xl border bg-background p-3.5">
-                      {isMercadoPagoConfigured ? (
-                        <div className="flex items-start gap-3">
-                          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                            <QrCode className="h-7 w-7" />
-                          </div>
-                          <div className="space-y-1">
-                            <span className="inline-block rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                              Pix via Mercado Pago • Confirmação automática
-                            </span>
-                            <p className="text-muted-foreground">
-                              Clique em <strong className="text-foreground">Gerar Pix para Pagar</strong> abaixo para gerar seu QR Code oficial. Assim que o banco confirmar, seu pedido é liberado na hora para o motoboy.
-                            </p>
-                          </div>
+                      <div className="flex items-center gap-3">
+                        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white p-1.5 text-black">
+                          <QrCode className="h-10 w-10" />
                         </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-3">
-                            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white p-1.5 text-black">
-                              <QrCode className="h-10 w-10" />
-                            </div>
-                            <div className="space-y-1">
-                              <span className="inline-block rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-300">
-                                Pix direto • Nubank
-                              </span>
-                              <p className="text-muted-foreground">
-                                Copie o código Pix abaixo para pagar direto na conta Nubank da Adega e finalize seu pedido.
-                              </p>
-                              <p className="text-[11px] font-medium text-foreground">
-                                Chave Pix (CNPJ): <span className="font-mono">{PIX_KEY}</span>
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              readOnly
-                              value={pixPayload}
-                              className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(pixPayload);
-                                setPixCopied(true);
-                                setTimeout(() => setPixCopied(false), 2000);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
-                            >
-                              {pixCopied ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                                  Copiado
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5" />
-                                  Copiar Pix
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </>
-                      )}
-                      {pixError && (
-                        <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] font-semibold text-destructive">
-                          {pixError}
-                        </p>
-                      )}
+                        <div className="space-y-1">
+                          <span className="inline-block rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-300">
+                            Pix direto • Nubank
+                          </span>
+                          <p className="text-[11px] font-medium text-foreground">
+                            Chave Pix (CNPJ): <span className="font-mono">{PIX_KEY}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          readOnly
+                          value={pixPayload}
+                          className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(pixPayload);
+                            setPixCopied(true);
+                            setTimeout(() => setPixCopied(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
+                        >
+                          {pixCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copiar Pix
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -4180,28 +4089,28 @@ function Index() {
                     (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
                     isMercadoPagoConfigured
                   ) && (
-                    <button
-                      disabled={!customAddress.trim() || pixGenerating}
-                      onClick={() => {
-                        if (paymentMethod === "PIX" && isMercadoPagoConfigured) {
-                          void handleStartPixPayment();
-                        } else {
-                          handleFinalizeOrder();
-                        }
-                      }}
-                      className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
-                    >
-                      {paymentMethod === "PIX"
-                        ? pixGenerating
-                          ? "Gerando QR Code Pix..."
-                          : isMercadoPagoConfigured
-                            ? `Gerar Pix para Pagar (${brl(total)})`
-                            : `Confirmar Pedido via Pix (${brl(total)})`
-                        : paymentMethod === "PAGAR_NA_ENTREGA"
-                          ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
-                          : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
-                    </button>
-                  )}
+                      <button
+                        disabled={!customAddress.trim() || pixGenerating}
+                        onClick={() => {
+                          if (paymentMethod === "PIX" && isMercadoPagoConfigured) {
+                            void handleStartPixPayment();
+                          } else {
+                            handleFinalizeOrder();
+                          }
+                        }}
+                        className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
+                      >
+                        {paymentMethod === "PIX"
+                          ? pixGenerating
+                            ? "Abrindo tela do Pix..."
+                            : isMercadoPagoConfigured
+                              ? `Pagar com Pix (${brl(total)})`
+                              : `Confirmar Pedido via Pix (${brl(total)})`
+                          : paymentMethod === "PAGAR_NA_ENTREGA"
+                            ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
+                            : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
+                      </button>
+                    )}
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
                   </p>
@@ -4377,74 +4286,106 @@ function Index() {
           target="_blank"
           rel="noreferrer"
           title="Falar com a Adega no WhatsApp"
-          className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6 ${
-            trackingOrder
+          className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6 ${trackingOrder
               ? count > 0
                 ? "bottom-[198px]"
                 : "bottom-[132px]"
               : count > 0
                 ? "bottom-36"
                 : "bottom-20"
-          }`}
+            }`}
         >
           <MessageCircle className="h-6 w-6 fill-white" />
         </a>
       )}
 
-      {/* Awaiting Pix Payment Modal */}
+      {/* Dedicated Full Pix Payment Screen */}
       {pendingPixPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
-          <div className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-primary/40 bg-card p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md">
+          <div className="w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border border-primary/50 bg-card p-6 shadow-2xl">
             <div className="text-center space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
-                <Clock className="h-3.5 w-3.5 animate-pulse" />
-                AGUARDANDO PAGAMENTO PIX
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-black text-emerald-300">
+                <QrCode className="h-3.5 w-3.5" />
+                PAGAMENTO PIX • ADEGA DA VILA
               </span>
-              <h2 className="text-xl font-black text-foreground">
-                Pague {brl(pendingPixPayment.amount)} via Pix
+              <h2 className="text-2xl font-black text-foreground">
+                {brl(pendingPixPayment.amount)}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Pedido <strong className="text-primary font-mono">{pendingPixPayment.orderCode}</strong> • O pedido só é liberado para o motoboy após o pagamento cair na conta.
+                Pedido <strong className="text-primary font-mono">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie o código Pix abaixo.
               </p>
             </div>
 
-            <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border bg-background/80 p-4">
+            <div className="mt-4 flex flex-col items-center gap-3.5 rounded-2xl border bg-background/85 p-4">
               {pendingPixPayment.qrCodeBase64 ? (
                 <img
                   src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
-                  alt="QR Code Pix Mercado Pago"
-                  className="h-44 w-44 rounded-xl bg-white p-2 shadow"
+                  alt="QR Code Pix"
+                  className="h-52 w-52 rounded-2xl bg-white p-2.5 shadow-lg"
                 />
               ) : (
-                <div className="grid h-32 w-32 place-items-center rounded-xl bg-white p-2 text-black">
-                  <QrCode className="h-24 w-24" />
+                <div className="grid h-44 w-44 place-items-center rounded-2xl bg-white p-3 text-black">
+                  <QrCode className="h-32 w-32" />
                 </div>
               )}
 
-              <div className="flex w-full items-center gap-2">
-                <input
-                  readOnly
-                  value={pendingPixPayment.qrCode}
-                  className="flex-1 truncate rounded-lg border bg-card px-2.5 py-2 font-mono text-[10px] text-muted-foreground"
-                />
+              {/* Opção 1: Botão grande para Copiar Código Pix Copia e Cola */}
+              <div className="w-full space-y-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     navigator.clipboard?.writeText(pendingPixPayment.qrCode);
                     setPixCopied(true);
-                    setTimeout(() => setPixCopied(false), 2000);
+                    setTimeout(() => setPixCopied(false), 2500);
                   }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3.5 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110 active:scale-95"
                 >
                   {pixCopied ? (
                     <>
+                      <Check className="h-4 w-4" />
+                      <span>Código Pix Copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4" />
+                      <span>Copiar Código Pix (Copia e Cola)</span>
+                    </>
+                  )}
+                </button>
+
+                <input
+                  readOnly
+                  value={pendingPixPayment.qrCode}
+                  className="w-full truncate rounded-xl border bg-card px-3 py-1.5 text-center font-mono text-[10px] text-muted-foreground"
+                />
+              </div>
+
+              {/* Opção 2: Copiar a Chave Pix CNPJ da Adega */}
+              <div className="flex w-full items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-bold text-muted-foreground uppercase">
+                    Chave Pix (CNPJ)
+                  </span>
+                  <span className="font-mono font-extrabold text-foreground">{PIX_KEY}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(PIX_KEY);
+                    setPixKeyCopied(true);
+                    setTimeout(() => setPixKeyCopied(false), 2500);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-3 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+                >
+                  {pixKeyCopied ? (
+                    <>
                       <Check className="h-3.5 w-3.5" />
-                      Copiado
+                      <span>Chave Copiada</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      Copiar Pix
+                      <span>Copiar Chave Pix</span>
                     </>
                   )}
                 </button>
@@ -4452,7 +4393,7 @@ function Index() {
 
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-                Verificando pagamento automaticamente a cada 3 segundos...
+                Confirmação automática assim que você pagar no banco...
               </p>
 
               {pixError && (
@@ -4469,14 +4410,14 @@ function Index() {
                 onClick={() => void verifyPendingPixPayment(true)}
                 className="w-full rounded-2xl bg-emerald-500 py-3 text-sm font-black text-black shadow-lg transition hover:brightness-110 disabled:opacity-60"
               >
-                {checkingPaymentNow ? "Consultando Mercado Pago..." : "Já paguei — verificar agora"}
+                {checkingPaymentNow ? "Consultando pagamento..." : "Já paguei — verificar agora"}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   cancelOrderDelivery(pendingPixPayment.orderId, {
                     cancelledBy: "CLIENTE",
-                    reason: "Cliente cancelou antes de concluir o Pix.",
+                    reason: "Cliente voltou para escolher outra forma de pagamento.",
                   });
                   setPendingPixPayment(null);
                   setPixError(null);
@@ -4484,7 +4425,7 @@ function Index() {
                 }}
                 className="w-full rounded-2xl border bg-background py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
               >
-                Cancelar e trocar forma de pagamento
+                Voltar e trocar forma de pagamento
               </button>
             </div>
           </div>
@@ -4498,20 +4439,18 @@ function Index() {
           onClick={() => setConfirmedOrder(null)}
         >
           <div
-            className={`w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border bg-card p-6 shadow-2xl ${
-              isAwaitingOnlinePayment(confirmedOrder)
+            className={`w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border bg-card p-6 shadow-2xl ${isAwaitingOnlinePayment(confirmedOrder)
                 ? "border-amber-500/40"
                 : "border-emerald-500/40"
-            }`}
+              }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-2">
               <div
-                className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${
-                  isAwaitingOnlinePayment(confirmedOrder)
+                className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${isAwaitingOnlinePayment(confirmedOrder)
                     ? "bg-amber-500/20 text-amber-400"
                     : "bg-emerald-500/20 text-emerald-400"
-                }`}
+                  }`}
               >
                 {isAwaitingOnlinePayment(confirmedOrder) ? (
                   <Clock className="h-9 w-9 animate-pulse" />
@@ -4520,11 +4459,10 @@ function Index() {
                 )}
               </div>
               <span
-                className={`inline-block rounded-full px-3 py-1 text-xs font-black ${
-                  isAwaitingOnlinePayment(confirmedOrder)
+                className={`inline-block rounded-full px-3 py-1 text-xs font-black ${isAwaitingOnlinePayment(confirmedOrder)
                     ? "bg-amber-500/15 text-amber-300"
                     : "bg-emerald-500/15 text-emerald-400"
-                }`}
+                  }`}
               >
                 {isAwaitingOnlinePayment(confirmedOrder)
                   ? "AGUARDANDO CONFIRMAÇÃO"
