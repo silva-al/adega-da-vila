@@ -16,7 +16,12 @@ export type OrderStatus =
   | "ENTREGUE"
   | "CANCELADO";
 
-export type PaymentMethod = "PIX" | "CARTAO_CREDITO" | "CARTAO_DEBITO" | "WHATSAPP";
+export type PaymentMethod =
+  | "PIX"
+  | "CARTAO_CREDITO"
+  | "CARTAO_DEBITO"
+  | "PAGAR_NA_ENTREGA"
+  | "WHATSAPP";
 
 export interface Usuario {
   id: string;
@@ -2855,7 +2860,11 @@ export function cancelOrderDelivery(orderId: string, options?: RefundRequestOpti
     updatedOrder,
   );
 
-  if (updatedOrder && updatedOrder.metodoPgto !== "WHATSAPP") {
+  if (
+    updatedOrder &&
+    updatedOrder.metodoPgto !== "WHATSAPP" &&
+    updatedOrder.metodoPgto !== "PAGAR_NA_ENTREGA"
+  ) {
     void requestAutomaticRefund(updatedOrder, options).then((res) => {
       const nextPagamento: PaymentMetadata = {
         ...updatedOrder.pagamento,

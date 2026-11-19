@@ -657,9 +657,6 @@ function Index() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
-  const [cardMode, setCardMode] = useState<"ONLINE" | "ENTREGA">(
-    isMercadoPagoConfigured ? "ONLINE" : "ENTREGA",
-  );
   const [pixCopied, setPixCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
@@ -3441,7 +3438,17 @@ function Index() {
                       ))}
                     </div>
                     <div className="flex justify-between border-t pt-2 text-sm font-extrabold">
-                      <span>Total ({o.metodoPgto})</span>
+                      <span>
+                        Total (
+                        {o.metodoPgto === "PIX"
+                          ? "Pix"
+                          : o.metodoPgto === "PAGAR_NA_ENTREGA"
+                            ? "Pagar na Entrega"
+                            : o.metodoPgto === "CARTAO_DEBITO"
+                              ? "Cartão de Débito"
+                              : "Cartão de Crédito"}
+                        )
+                      </span>
                       <span className="text-primary">{brl(o.total)}</span>
                     </div>
                     {isAwaitingOnlinePayment(o) && (
@@ -3892,7 +3899,7 @@ function Index() {
                   <p className="font-bold tracking-wider text-muted-foreground uppercase">
                     2. Forma de Pagamento
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PIX")}
@@ -3938,6 +3945,18 @@ function Index() {
                     >
                       <CreditCard className="h-4 w-4" />
                       <span>Débito</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod("PAGAR_NA_ENTREGA")}
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${
+                        paymentMethod === "PAGAR_NA_ENTREGA"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "bg-background text-muted-foreground"
+                      }`}
+                    >
+                      <Bike className="h-4 w-4" />
+                      <span className="text-center leading-tight">Pagar na entrega</span>
                     </button>
                   </div>
 
@@ -4013,59 +4032,47 @@ function Index() {
                     </div>
                   )}
 
-                  {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") && (
-                    <div className="space-y-2.5">
-                      {isMercadoPagoConfigured && (
-                        <div className="grid grid-cols-2 gap-1.5 rounded-xl border bg-background p-1 text-[11px] font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setCardMode("ONLINE")}
-                            className={`rounded-lg py-1.5 transition ${
-                              cardMode === "ONLINE"
-                                ? "bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            Pagar Online Agora
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCardMode("ENTREGA")}
-                            className={`rounded-lg py-1.5 transition ${
-                              cardMode === "ENTREGA"
-                                ? "bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            Maquininha na Entrega
-                          </button>
+                  {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
+                    !isMercadoPagoConfigured && (
+                      <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                        <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                          <span className="flex items-center gap-1.5">
+                            <CreditCard className="h-4 w-4 text-primary" />
+                            <span>
+                              {paymentMethod === "CARTAO_DEBITO"
+                                ? "Débito na Maquininha"
+                                : "Crédito na Maquininha"}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                            <Lock className="h-3 w-3" /> Seguro
+                          </span>
                         </div>
-                      )}
+                        <p className="text-[11px] text-muted-foreground">
+                          O motoboy leva a maquininha até você na entrega (
+                          {paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"}).
+                        </p>
+                      </div>
+                    )}
 
-                      {!(isMercadoPagoConfigured && cardMode === "ONLINE") && (
-                        <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
-                          <div className="flex items-center justify-between text-xs font-bold text-foreground">
-                            <span className="flex items-center gap-1.5">
-                              <CreditCard className="h-4 w-4 text-primary" />
-                              <span>
-                                {paymentMethod === "CARTAO_DEBITO"
-                                  ? "Débito na Maquininha"
-                                  : "Crédito na Maquininha"}
-                              </span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                              <Lock className="h-3 w-3" /> Seguro
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            O motoboy leva a maquininha até você na entrega ({paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"}).
-                          </p>
-                        </div>
-                      )}
+                  {paymentMethod === "PAGAR_NA_ENTREGA" && (
+                    <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                      <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <Bike className="h-4 w-4 text-primary" />
+                          <span>Pagar na Entrega (Maquininha ou Dinheiro)</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Na porta
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        O motoboy leva a maquininha (Crédito, Débito ou Pix na maquininha) ou recebe em dinheiro quando entregar seu pedido.
+                      </p>
                     </div>
                   )}
 
-                  {isMercadoPagoConfigured && cardMode === "ONLINE" && total > 0 && (
+                  {isMercadoPagoConfigured && total > 0 && (
                     <div
                       className={
                         paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO"
@@ -4167,7 +4174,6 @@ function Index() {
 
                   {!(
                     (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
-                    cardMode === "ONLINE" &&
                     isMercadoPagoConfigured
                   ) ? (
                     <button
@@ -4187,7 +4193,9 @@ function Index() {
                           : isMercadoPagoConfigured
                             ? `Gerar Pix para Pagar (${brl(total)})`
                             : `Confirmar Pedido via Pix (${brl(total)})`
-                        : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
+                        : paymentMethod === "PAGAR_NA_ENTREGA"
+                          ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
+                          : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
                     </button>
                   ) : (
                     <p className="mt-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-center text-[11px] font-semibold text-primary">
@@ -4561,13 +4569,15 @@ function Index() {
                   Total (
                   {confirmedOrder.metodoPgto === "PIX"
                     ? "Pix"
-                    : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
-                      ? confirmedOrder.metodoPgto === "CARTAO_DEBITO"
-                        ? "Débito Online • Mercado Pago"
-                        : "Crédito Online • Mercado Pago"
-                      : confirmedOrder.metodoPgto === "CARTAO_DEBITO"
-                        ? "Débito na Entrega"
-                        : "Crédito na Entrega"}
+                    : confirmedOrder.metodoPgto === "PAGAR_NA_ENTREGA"
+                      ? "Pagar na Entrega"
+                      : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
+                        ? confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                          ? "Débito Online • Mercado Pago"
+                          : "Crédito Online • Mercado Pago"
+                        : confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                          ? "Débito na Entrega"
+                          : "Crédito na Entrega"}
                   ):
                 </span>
                 <span className="text-primary">{brl(confirmedOrder.total)}</span>

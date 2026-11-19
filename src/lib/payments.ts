@@ -128,7 +128,10 @@ export function createInitialPaymentMetadata(
 ): PaymentMetadata {
   return {
     gateway,
-    status: metodoPgto === "WHATSAPP" ? "NAO_APLICAVEL" : "PENDENTE",
+    status:
+      metodoPgto === "WHATSAPP" || metodoPgto === "PAGAR_NA_ENTREGA"
+        ? "NAO_APLICAVEL"
+        : "PENDENTE",
     ...(externalPaymentId ? { externalPaymentId } : {}),
   };
 }
@@ -170,7 +173,7 @@ export function prepareCancellationPaymentState(
   const prev = order.pagamento;
   const refundMethod = getRefundDestinationForMethod(order.metodoPgto);
 
-  if (order.metodoPgto === "WHATSAPP") {
+  if (order.metodoPgto === "WHATSAPP" || order.metodoPgto === "PAGAR_NA_ENTREGA") {
     return {
       gateway: prev?.gateway ?? "MANUAL",
       status: "NAO_APLICAVEL",
@@ -178,7 +181,7 @@ export function prepareCancellationPaymentState(
       ...(options?.reason ? { refundReason: options.reason } : {}),
       cancelledBy: options?.cancelledBy ?? "CLIENTE",
       refundRequestedAt: now,
-      refundMessage: "Pedido no WhatsApp cancelado (sem cobrança online).",
+      refundMessage: "Pedido cancelado (sem cobrança online).",
     };
   }
 
@@ -222,7 +225,7 @@ export async function requestAutomaticRefund(
   order: Pedido,
   options?: RefundRequestOptions,
 ): Promise<RefundResult> {
-  if (order.metodoPgto === "WHATSAPP") {
+  if (order.metodoPgto === "WHATSAPP" || order.metodoPgto === "PAGAR_NA_ENTREGA") {
     return {
       ok: true,
       gateway: order.pagamento?.gateway ?? "MANUAL",

@@ -609,6 +609,10 @@ function MotoboyPage() {
                         <span className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-300">
                           Pix (Aguardando confirmação)
                         </span>
+                      ) : order.metodoPgto === "PAGAR_NA_ENTREGA" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                          Cobrar na entrega (Maquininha / Dinheiro)
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
                           Cobrar na entrega (Maquininha •{" "}
@@ -628,7 +632,9 @@ function MotoboyPage() {
                         ? "Crédito"
                         : order.metodoPgto === "CARTAO_DEBITO"
                           ? "Débito"
-                          : order.metodoPgto}
+                          : order.metodoPgto === "PAGAR_NA_ENTREGA"
+                            ? "Na Entrega"
+                            : order.metodoPgto}
                     </span>
                   </div>
                 </div>
