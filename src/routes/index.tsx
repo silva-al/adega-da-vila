@@ -69,7 +69,6 @@ import {
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
-  buildMapsDirectionsUrl,
   haversineMeters,
   isAdegaFallbackCoords,
   sortOrdersNearestToFarthest,
@@ -3618,8 +3617,8 @@ function Index() {
                     );
                   })()}
 
-                  {/* Route Origin (Adega) -> Destination (Cliente) Card + Google Maps Moto Link */}
-                  <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+                  {/* Route Origin (Adega) -> Destination (Cliente) Card */}
+                  <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4">
                     <div className="flex items-stretch gap-3">
                       <div className="flex flex-col items-center py-1">
                         <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-400/50">
@@ -3649,40 +3648,6 @@ function Index() {
                           </p>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="grid h-8 w-8 place-items-center rounded-xl bg-white/5 text-primary">
-                          <Bike className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-extrabold text-white">
-                            {trackingOrder.entregador?.nome || "Entregador Adega da Vila"}
-                          </p>
-                          <p className="text-[10px] font-semibold text-white/55">
-                            Moto Entrega Expressa •{" "}
-                            {trackingOrder.metodoPgto === "PIX"
-                              ? "Pix"
-                              : trackingOrder.metodoPgto === "CARTAO_DEBITO"
-                                ? "Débito"
-                                : trackingOrder.metodoPgto === "CARTAO_CREDITO"
-                                  ? "Crédito"
-                                  : "Na Entrega"}{" "}
-                            • {brl(trackingOrder.total)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <a
-                        href={buildMapsDirectionsUrl(trackingOrder)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-[11px] font-extrabold text-emerald-300 transition hover:bg-emerald-500/25"
-                      >
-                        <Navigation className="h-3.5 w-3.5" />
-                        <span>Rota no Maps (Moto)</span>
-                      </a>
                     </div>
                   </div>
 

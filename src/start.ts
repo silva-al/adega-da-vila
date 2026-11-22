@@ -2,7 +2,7 @@ import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/r
 
 import { renderErrorPage } from "./lib/error-page";
 
-const errorMiddleware = createMiddleware().server(async ({ next }: { next: () => Promise<Response> }) => {
+const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
     return await next();
   } catch (error) {
@@ -21,7 +21,7 @@ const errorMiddleware = createMiddleware().server(async ({ next }: { next: () =>
 // file opts out, so re-add it explicitly to keep server functions protected
 // from cross-site requests.
 const csrfMiddleware = createCsrfMiddleware({
-  filter: (ctx: { handlerType?: string }) => ctx.handlerType === "serverFn",
+  filter: (ctx) => ctx.handlerType === "serverFn",
 });
 
 // requestMiddleware runs on every request; functionMiddleware only on server functions, where

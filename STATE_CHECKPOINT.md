@@ -1,9 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 23:37 (-03:00)  
+**Última atualização:** 2026-11-21 23:42 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Remoção do bloco "Entregador Adega da Vila / Moto Entrega Expressa / Rota no Maps (Moto)" da tela de rastreamento do cliente (`src/routes/index.tsx`)**:
+  - Removida a seção inferior com nome do entregador, resumo de pagamento/total e botão `"Rota no Maps (Moto)"` do cartão de trajeto na tela de rastreamento ao vivo do cliente (`/`), deixando a visualização mais limpa apenas com **Saída • Adega da Vila** e **Destino • Seu Endereço**, além de remover o import não utilizado `buildMapsDirectionsUrl`.
 - **Redesign Moderno & Premium nos 4 links (`/`, `/pedidos`, `/motoboy`, `/admin`) preservando 100% as cores oficiais da empresa + Recuperação pós-desligamento (`src/styles.css`, `src/routes/__root.tsx`, `src/routes/index.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/components/AgeVerificationModal.tsx`, `src/components/StaffAuthGate.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
   - **Sistema Visual Premium em `@layer components` (`src/styles.css`)**: inspirado em referências modernas e fora do nicho (*Linear*, *Raycast*, *Apple Liquid Glass*, *Stripe* e *flagships* de destilados de luxo), preservando integralmente a paleta oficial OKLCH da marca (`--background`, `--card`, `--primary`, `--accent`, `--destructive`).
     - **Bordas Hairline Especulares & Profundidade**: `.adega-card`, `.adega-card-hover`, `.adega-card-premium`, `.adega-card-vip` (fio dourado especular para o Lounge VIP Black & Gold) e `.adega-inset` com iluminação direcional na aresta superior, sombras em camadas e elevação suave (`cubic-bezier(0.22, 1, 0.36, 1)`), declarados em `@layer components` para conviver sem conflito com overrides semânticos do Tailwind v4 (`border-emerald-500/45`, `border-red-500/45`, `border-amber-500/40`).
@@ -235,15 +237,8 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
-- `src/styles.css`
-- `src/routes/__root.tsx`
 - `src/routes/index.tsx`
-- `src/routes/pedidos.tsx`
-- `src/routes/motoboy.tsx`
-- `src/routes/admin.tsx`
-- `src/components/AgeVerificationModal.tsx`
-- `src/components/MercadoPagoCardForm.tsx`
-- `src/components/StaffAuthGate.tsx`
+- `src/start.ts`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` (`/`, `/pedidos`, `/motoboy`, `/admin`) — conferir no celular e desktop o novo acabamento de bordas especulares, vidro líquido e fontes modernas preservando as cores oficiais da marca.
+- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com o bloco do entregador e o botão `Rota no Maps (Moto)` removidos da tela de rastreamento do cliente.
