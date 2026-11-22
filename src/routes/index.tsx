@@ -4934,6 +4934,35 @@ function Index() {
 
                   {paymentMethod === "PIX" && (
                     <div className="adega-inset space-y-3 rounded-2xl border-primary/45 p-3.5">
+                      {/* Chave Pix CNPJ oficial da empresa sempre visível na aba Pix */}
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/35 bg-card/90 px-3 py-2.5 text-xs shadow-sm">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-extrabold tracking-wider text-primary uppercase">
+                            Chave Pix (CNPJ)
+                          </span>
+                          <span className="font-mono text-sm font-black text-white">
+                            {PIX_KEY}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyPixKey}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/50 bg-primary/20 px-3 py-1.5 text-[11px] font-black text-primary transition hover:bg-primary/30"
+                        >
+                          {pixKeyCopied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              <span>CNPJ Copiado!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copiar Chave Pix</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
                       {isMercadoPagoConfigured ? (
                         pendingPixPayment ? (
                           <div className="flex flex-col items-center gap-3">
@@ -5017,59 +5046,30 @@ function Index() {
                           </div>
                         )
                       ) : (
-                        <>
-                          <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
-                            <div className="min-w-0">
-                              <span className="block text-[10px] font-bold text-muted-foreground uppercase">
-                                Chave Pix (CNPJ)
-                              </span>
-                              <span className="font-mono font-extrabold text-foreground">
-                                {PIX_KEY}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleCopyPixKey}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
-                            >
-                              {pixKeyCopied ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>Chave Copiada</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5" />
-                                  <span>Copiar Chave Pix</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              readOnly
-                              value={pixPayload}
-                              className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleCopyPixCode(pixPayload)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
-                            >
-                              {pixCopied ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                                  Copiado
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-3.5 w-3.5" />
-                                  Copiar Pix
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </>
+                        <div className="flex items-center gap-2">
+                          <input
+                            readOnly
+                            value={pixPayload}
+                            className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPixCode(pixPayload)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
+                          >
+                            {pixCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                Copiado
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                Copiar Pix
+                              </>
+                            )}
+                          </button>
+                        </div>
                       )}
 
                       {pixError && (

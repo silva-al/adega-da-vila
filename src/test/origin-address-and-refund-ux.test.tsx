@@ -4,7 +4,6 @@ import {
   geocodeAppAddress,
   isMatchingStreetName,
 } from "@/lib/geocode";
-import { getRefundCustomerGuidance } from "@/lib/payments";
 import {
   ADEGA_ORIGIN,
   buildMapsDirectionsUrl,
@@ -14,6 +13,7 @@ import {
 } from "@/lib/routeOrder";
 import {
   cancelOrderDelivery,
+  calculateDeliveryFeeByKm,
   createNewOrder,
   releaseOrderFromStore,
   resetStoreStateForTests,
@@ -21,6 +21,7 @@ import {
   useStore,
   type Pedido,
 } from "@/lib/store";
+import { PIX_KEY, generatePixPayload, getRefundCustomerGuidance } from "@/lib/payments";
 import { formatBrazilWhatsAppDigits } from "@/routes/motoboy";
 
 function makeSampleOrder(overrides: Partial<Pedido> = {}): Pedido {
@@ -256,5 +257,34 @@ describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensage
 
     expect(maxConcurrentBricks).toBe(1);
     expect(events).toEqual(["mount:credit", "unmount:credit", "mount:debit"]);
+  });
+
+  it("aplica a tabela de frete por km (até 5km, até 7km, >7km, chuva e pós-00:00) e usa o CNPJ 68184839000160 no PIX", () => {
+    // Horário normal (sem chuva)
+    expect(calculateDeliveryFeeByKm(2.0, { isAfterMidnight: false, isRaining: false })).toBe(5);
+    expect(calculateDeliveryFeeByKm(5.0, { isAfterMidnight: false, isRaining: false })).toBe(5);
+    expect(calculateDeliveryFeeByKm(6.5, { isAfterMidnight: false, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: false, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(7.5, { isAfterMidnight: false, isRaining: false })).toBe(8);
+
+    // Chovendo (antes da 00:00) -> R$ 10,00
+    expect(calculateDeliveryFeeByKm(3.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
+    expect(calculateDeliveryFeeByKm(6.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
+    expect(calculateDeliveryFeeByKm(9.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
+
+    // Depois da 00:00 (sem chuva) -> até 5km = R$ 7, até 7km = R$ 7, acima de 7km = R$ 9
+    expect(calculateDeliveryFeeByKm(2.5, { isAfterMidnight: true, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(5.0, { isAfterMidnight: true, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(6.8, { isAfterMidnight: true, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: true, isRaining: false })).toBe(7);
+    expect(calculateDeliveryFeeByKm(8.2, { isAfterMidnight: true, isRaining: false })).toBe(9);
+
+    // Depois da 00:00 + Chovendo -> R$ 10,00
+    expect(calculateDeliveryFeeByKm(4.0, { isAfterMidnight: true, isRaining: true })).toBe(10);
+    expect(calculateDeliveryFeeByKm(8.5, { isAfterMidnight: true, isRaining: true })).toBe(10);
+
+    // Chave PIX oficial CNPJ da empresa
+    expect(PIX_KEY).toBe("68184839000160");
+    expect(generatePixPayload(35.0)).toContain("68184839000160");
   });
 });

@@ -1,7 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 02:48 (-03:00)  
+**Última atualização:** 2026-11-22 02:56 (-03:00)  
 **Branch:** `main` (`origin`)  
+
+## Nova Tabela Oficial de Frete por Km/Horário/Chuva + Chave Pix CNPJ `68184839000160` Sempre Visível — CONCLUÍDA
+- **Nova Regra de Taxa de Entrega (`calculateDeliveryFeeByKm` em `src/lib/store.ts`)**:
+  - **Horário normal (sem chuva):** até `5 km` = **R$ 5,00** | até `7 km` = **R$ 7,00** | acima de `7 km` = **R$ 8,00**.
+  - **Depois da 00:00 (00:00–05:59, sem chuva):** até `5 km` = **R$ 7,00** | até `7 km` = **R$ 7,00** | acima de `7 km` = **R$ 9,00**.
+  - **Se estiver chovendo (antes ou depois da 00:00):** **R$ 10,00**.
+- **Chave Pix CNPJ `68184839000160` (`src/lib/payments.ts` e `src/routes/index.tsx`)**:
+  - `PIX_KEY = "68184839000160"` (CNPJ oficial da empresa) agora fica permanentemente exibida em destaque com botão **Copiar Chave Pix** no topo da aba **Pix** na sacola (tanto antes quanto depois de gerar o QR Code Pix).
 
 ## Correção Definitiva do Cartão de Débito / Crédito (`"The integration with Secure Fields failed"`) — CONCLUÍDA
 - **Causa raiz identificada (`src/routes/index.tsx` e `src/components/MercadoPagoCardForm.tsx`)**:
