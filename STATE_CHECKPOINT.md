@@ -1,7 +1,11 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 03:06 (-03:00)  
+**Última atualização:** 2026-11-22 03:12 (-03:00)  
 **Branch:** `main` (`origin`)  
+
+## Remoção do Bloco "Copiar Código Pix (Copia e Cola)" + Input `000201...` (Deixando Apenas o CNPJ `68184839000160`) — CONCLUÍDA
+- **Removido o botão `Copiar Código Pix (Copia e Cola)` e o campo `00020126440014br.gov.bcb.pix...` (`src/routes/index.tsx`)**:
+  - Na aba **Pix**, foi removido completamente o bloco do código Copia e Cola (`00020126440014br.gov.bcb.pix0122katia-kis1@...`), deixando apenas a **Chave Pix (CNPJ): `68184839000160`** com o botão **Copiar CNPJ**.
 
 ## Abertura 0ms de Débito/Crédito (Brick Único Pré-Montado) + Remoção de `"Cartão de crédito ou débito"` + Garantia Estrita Débito vs. Crédito + Precisão de Chuva — CONCLUÍDA
 - **Abertura em 0ms (sem demora ao clicar em Débito ou Crédito) (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:

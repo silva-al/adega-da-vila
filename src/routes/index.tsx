@@ -78,7 +78,6 @@ import {
 } from "@/lib/routeOrder";
 import {
   PIX_KEY,
-  generatePixPayload,
   getRefundCustomerGuidance,
   isAwaitingOnlinePayment,
   isMercadoPagoConfigured,
@@ -557,13 +556,6 @@ function Index() {
     toastTimerRef.current = window.setTimeout(() => setOrderSuccessToast(null), 6000);
   };
 
-  const handleCopyPixCode = (code: string) => {
-    void copyTextToClipboard(code);
-    setPixCopied(true);
-    if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
-    pixCopyTimerRef.current = window.setTimeout(() => setPixCopied(false), 2500);
-  };
-
   const handleCopyPixKey = () => {
     void copyTextToClipboard(PIX_KEY);
     setPixKeyCopied(true);
@@ -705,7 +697,6 @@ function Index() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
-  const [pixCopied, setPixCopied] = useState(false);
   const [pixKeyCopied, setPixKeyCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
@@ -1534,8 +1525,6 @@ function Index() {
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, 10).map((s) => s.p);
   }, [items, myOrders, catalogProducts]);
-
-  const pixPayload = useMemo(() => generatePixPayload(total), [total]);
 
   const pendingPixPaymentRef = useRef(pendingPixPayment);
   pendingPixPaymentRef.current = pendingPixPayment;
@@ -4965,13 +4954,13 @@ function Index() {
                           ) : (
                             <>
                               <Copy className="h-3.5 w-3.5" />
-                              <span>Copiar Chave Pix</span>
+                              <span>Copiar CNPJ</span>
                             </>
                           )}
                         </button>
                       </div>
 
-                      {isMercadoPagoConfigured ? (
+                      {isMercadoPagoConfigured && (
                         pendingPixPayment ? (
                           <div className="flex flex-col items-center gap-3">
                             <div className="text-center space-y-0.5">
@@ -4980,7 +4969,7 @@ function Index() {
                                 QR CODE PIX OFICIAL • {brl(pendingPixPayment.amount)}
                               </span>
                               <p className="text-[11px] font-semibold text-white/95">
-                                Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie abaixo
+                                Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie o CNPJ acima
                               </p>
                             </div>
 
@@ -4998,32 +4987,6 @@ function Index() {
                                 <QrCode className="h-28 w-28" />
                               </div>
                             )}
-
-                            {/* Botão Copiar Código Pix Copia e Cola */}
-                            <div className="w-full space-y-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPixCode(pendingPixPayment.qrCode)}
-                                className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-black"
-                              >
-                                {pixCopied ? (
-                                  <>
-                                    <Check className="h-4 w-4" />
-                                    <span>Código Pix Copiado!</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-4 w-4" />
-                                    <span>Copiar Código Pix (Copia e Cola)</span>
-                                  </>
-                                )}
-                              </button>
-                              <input
-                                readOnly
-                                value={pendingPixPayment.qrCode}
-                                className="w-full truncate rounded-lg border border-white/15 bg-card px-2.5 py-1 text-center font-mono text-[10px] font-semibold text-white/95"
-                              />
-                            </div>
 
                             <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
                               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
@@ -5048,36 +5011,11 @@ function Index() {
                               </div>
                             ) : (
                               <p className="text-xs font-semibold leading-relaxed text-white/95">
-                                Preencha seu nome, WhatsApp e endereço acima — o <strong className="font-extrabold text-primary">QR Code Pix e o código Copia e Cola</strong> aparecem automaticamente aqui mesmo na tela.
+                                Preencha seu nome, WhatsApp e endereço acima para finalizar seu pedido via Pix.
                               </p>
                             )}
                           </div>
                         )
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <input
-                            readOnly
-                            value={pixPayload}
-                            className="flex-1 truncate rounded-lg border bg-card px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleCopyPixCode(pixPayload)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
-                          >
-                            {pixCopied ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-400" />
-                                Copiado
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                Copiar Pix
-                              </>
-                            )}
-                          </button>
-                        </div>
                       )}
 
                       {pixError && (
