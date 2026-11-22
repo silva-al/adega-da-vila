@@ -3,7 +3,10 @@ type EnvLike = Record<string, unknown> | undefined;
 export type StaffRole = "admin" | "pedidos" | "motoboy";
 
 export const SESSION_COOKIE_NAME = "adega_staff_session";
+export const CUSTOMER_REFUND_COOKIE_NAME = "adega_customer_refunds";
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 horas
+const CUSTOMER_REFUND_COOKIE_TTL_SECONDS = 24 * 60 * 60; // 24 horas
+const CUSTOMER_REFUND_MAX_ENTRIES = 8;
 const LOGIN_WINDOW_MS = 15 * 60_000; // 15 minutos
 const LOGIN_MAX_ATTEMPTS = 5;
 
@@ -115,7 +118,12 @@ export function parseCookies(request: Request): Record<string, string> {
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
   }
   return out;
 }
@@ -195,6 +203,80 @@ export async function verifyRefundToken(
   return timingSafeEqualStrings(token.trim(), expected);
 }
 
+/**
+ * Grava um cookie HttpOnly assinado com o direito de estorno dos últimos pedidos criados
+ * neste navegador (backup automático caso o localStorage esteja limpo ou mude entre www/apex).
+ */
+export async function buildCustomerRefundSetCookie(
+  request: Request,
+  env: EnvLike,
+  orderId: string,
+  paymentId: string,
+): Promise<string> {
+  const cleanOrderId = orderId.trim();
+  const cleanPaymentId = paymentId.trim();
+  const sig = await createRefundToken(env, cleanOrderId, cleanPaymentId);
+  const newEntry = `${cleanOrderId}:${cleanPaymentId}:${sig}`;
+
+  const cookies = parseCookies(request);
+  const existingRaw = cookies[CUSTOMER_REFUND_COOKIE_NAME] ?? "";
+  const existingEntries = existingRaw
+    .split(",")
+    .map((e) => e.trim())
+    .filter((e) => e && !e.startsWith(`${cleanOrderId}:${cleanPaymentId}:`));
+
+  const nextValue = [newEntry, ...existingEntries].slice(0, CUSTOMER_REFUND_MAX_ENTRIES).join(",");
+
+  let isHttps = false;
+  let domainAttr: string | null = null;
+  try {
+    const parsedUrl = new URL(request.url);
+    isHttps = parsedUrl.protocol === "https:";
+    const host = parsedUrl.hostname.toLowerCase();
+    if (host === "adegadavila19.com.br" || host.endsWith(".adegadavila19.com.br")) {
+      domainAttr = "Domain=.adegadavila19.com.br";
+    }
+  } catch {
+    // ignore invalid request.url
+  }
+
+  return [
+    `${CUSTOMER_REFUND_COOKIE_NAME}=${encodeURIComponent(nextValue)}`,
+    "Path=/",
+    ...(domainAttr ? [domainAttr] : []),
+    "HttpOnly",
+    "SameSite=Lax",
+    ...(isHttps ? ["Secure"] : []),
+    `Max-Age=${CUSTOMER_REFUND_COOKIE_TTL_SECONDS}`,
+  ].join("; ");
+}
+
+export async function hasCustomerRefundCookie(
+  request: Request,
+  env: EnvLike,
+  orderId: string,
+  paymentId: string,
+): Promise<boolean> {
+  const cleanOrderId = orderId.trim();
+  const cleanPaymentId = paymentId.trim();
+  if (!cleanOrderId || !cleanPaymentId) return false;
+  const cookies = parseCookies(request);
+  const raw = cookies[CUSTOMER_REFUND_COOKIE_NAME] ?? "";
+  if (!raw) return false;
+
+  for (const entry of raw.split(",")) {
+    const parts = entry.trim().split(":");
+    if (parts.length !== 3) continue;
+    const [entryOrderId, entryPaymentId, entrySig] = parts;
+    if (entryOrderId === cleanOrderId && entryPaymentId === cleanPaymentId && entrySig) {
+      if (await verifyRefundToken(env, cleanOrderId, cleanPaymentId, entrySig)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function validateSameOrigin(request: Request, env: EnvLike): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true; // requisições server-to-server ou same-origin sem header Origin
@@ -211,6 +293,7 @@ export function validateSameOrigin(request: Request, env: EnvLike): boolean {
     }
     allowedOrigins.add("https://adegadavila19.com.br");
     allowedOrigins.add("https://www.adegadavila19.com.br");
+    allowedOrigins.add("https://adega-da-vila.vercel.app");
     return allowedOrigins.has(origin);
   } catch {
     return false;

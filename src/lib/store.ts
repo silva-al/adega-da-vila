@@ -2146,7 +2146,7 @@ const STATUS_RANK: Record<OrderStatus, number> = {
 // Fila sequencial por pedido: garante que um PATCH antigo nunca sobrescreve um ENTREGUE ou DELETE mais novo.
 const orderWriteQueues = new Map<string, Promise<void>>();
 
-function enqueueOrderWrite(orderId: string, task: () => Promise<void>) {
+function enqueueOrderWrite(orderId: string, task: () => Promise<void>): Promise<void> {
   const prev = orderWriteQueues.get(orderId) ?? Promise.resolve();
   const next = prev
     .catch(() => undefined)
@@ -2157,7 +2157,17 @@ function enqueueOrderWrite(orderId: string, task: () => Promise<void>) {
       }
     });
   orderWriteQueues.set(orderId, next);
+  return next;
 }
+
+const PAYMENT_STATUS_RANK: Record<PaymentMetadata["status"], number> = {
+  PENDENTE: 1,
+  NAO_APLICAVEL: 2,
+  PAGO: 3,
+  ESTORNO_SOLICITADO: 4,
+  FALHA_ESTORNO: 5,
+  ESTORNADO: 6,
+};
 
 function mergePaymentMetadata(
   localPag?: PaymentMetadata,
@@ -2165,16 +2175,12 @@ function mergePaymentMetadata(
 ): PaymentMetadata | undefined {
   if (!incomingPag) return localPag;
   if (!localPag) return incomingPag;
-  if (incomingPag.status === "PAGO" || incomingPag.status === "ESTORNADO") {
+  const localRank = PAYMENT_STATUS_RANK[localPag.status] ?? 0;
+  const incomingRank = PAYMENT_STATUS_RANK[incomingPag.status] ?? 0;
+  if (incomingRank > localRank) {
     return incomingPag;
   }
-  if (localPag.status === "PAGO" || localPag.status === "ESTORNADO") {
-    return localPag;
-  }
-  if (
-    localPag.status === "ESTORNO_SOLICITADO" &&
-    incomingPag.status === "PENDENTE"
-  ) {
+  if (localRank > incomingRank) {
     return localPag;
   }
   return { ...localPag, ...incomingPag };
@@ -2404,10 +2410,10 @@ function syncUpdateOrderInSupabase(
     >
   >,
   fallbackFullOrder?: Pedido,
-) {
-  if (!supabase || isOrderDeleted(orderId)) return;
+): Promise<void> {
+  if (!supabase || isOrderDeleted(orderId)) return Promise.resolve();
   const client = supabase;
-  enqueueOrderWrite(orderId, async () => {
+  return enqueueOrderWrite(orderId, async () => {
     if (isOrderDeleted(orderId)) return;
     const { data, error } = await client
       .from("orders")
@@ -2954,6 +2960,45 @@ export function acceptOrderForDelivery(orderId: string) {
   syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA", entregador: freshDriver }, updatedOrder);
 }
 
+function dispatchAutomaticRefundForCancelledOrder(
+  orderId: string,
+  orderSnapshot: Pedido,
+  syncPromise: Promise<void>,
+  options?: RefundRequestOptions,
+) {
+  const waitForSync = Promise.race([
+    syncPromise.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+  ]);
+
+  void waitForSync
+    .then(() => requestAutomaticRefund(orderSnapshot, options))
+    .then((res) => {
+      const { refundError: _prevErr, ...cleanPrevPagamento } = orderSnapshot.pagamento ?? {
+        gateway: res.gateway,
+        status: res.status,
+      };
+      const nextPagamento: PaymentMetadata = {
+        ...cleanPrevPagamento,
+        gateway: res.gateway,
+        status: res.status,
+        ...(res.refundId ? { refundId: res.refundId } : {}),
+        ...(res.refundedAt ? { refundedAt: res.refundedAt } : {}),
+        ...(res.error ? { refundError: res.error } : {}),
+        refundMessage: res.message,
+      };
+      setState((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === orderId ? { ...o, pagamento: nextPagamento } : o,
+        ),
+      }));
+      void syncUpdateOrderInSupabase(orderId, {
+        cliente: buildSupabaseClientePayload(orderSnapshot.cliente, nextPagamento),
+      });
+    });
+}
+
 export function cancelOrderDelivery(orderId: string, options?: RefundRequestOptions) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || existing.status === "ENTREGUE" || existing.status === "CANCELADO") return;
@@ -2970,7 +3015,7 @@ export function cancelOrderDelivery(orderId: string, options?: RefundRequestOpti
       o.id === orderId ? { ...o, status: "CANCELADO", pagamento } : o,
     ),
   }));
-  syncUpdateOrderInSupabase(
+  const syncPromise = syncUpdateOrderInSupabase(
     orderId,
     {
       status: "CANCELADO",
@@ -2983,27 +3028,50 @@ export function cancelOrderDelivery(orderId: string, options?: RefundRequestOpti
     updatedOrder.metodoPgto !== "WHATSAPP" &&
     updatedOrder.metodoPgto !== "PAGAR_NA_ENTREGA"
   ) {
-    void requestAutomaticRefund(updatedOrder, options).then((res) => {
-      const nextPagamento: PaymentMetadata = {
-        ...updatedOrder.pagamento,
-        gateway: res.gateway,
-        status: res.status,
-        ...(res.refundId ? { refundId: res.refundId } : {}),
-        ...(res.refundedAt ? { refundedAt: res.refundedAt } : {}),
-        ...(res.error ? { refundError: res.error } : {}),
-        refundMessage: res.message,
-      };
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === orderId ? { ...o, pagamento: nextPagamento } : o,
-        ),
-      }));
-      syncUpdateOrderInSupabase(orderId, {
-        cliente: buildSupabaseClientePayload(updatedOrder.cliente, nextPagamento),
-      });
-    });
+    dispatchAutomaticRefundForCancelledOrder(orderId, updatedOrder, syncPromise, options);
   }
+}
+
+export function retryOrderRefund(orderId: string, options?: RefundRequestOptions) {
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  if (
+    !existing ||
+    existing.status !== "CANCELADO" ||
+    !existing.pagamento?.externalPaymentId ||
+    existing.pagamento.status === "ESTORNADO" ||
+    existing.pagamento.status === "NAO_APLICAVEL"
+  ) {
+    return;
+  }
+  const { refundError: _oldErr, ...cleanPrev } = existing.pagamento;
+  const retryingPagamento: PaymentMetadata = {
+    ...cleanPrev,
+    status: "ESTORNO_SOLICITADO",
+    refundRequestedAt: new Date().toISOString(),
+    refundMessage:
+      existing.metodoPgto === "PIX"
+        ? "Reenviando solicitação de devolução automática do PIX..."
+        : "Reenviando solicitação de estorno automático no cartão...",
+  };
+  const updatedOrder: Pedido = {
+    ...existing,
+    pagamento: retryingPagamento,
+  };
+  setState((prev) => ({
+    ...prev,
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, pagamento: retryingPagamento } : o,
+    ),
+  }));
+  const syncPromise = syncUpdateOrderInSupabase(
+    orderId,
+    {
+      status: "CANCELADO",
+      cliente: buildSupabaseClientePayload(updatedOrder.cliente, retryingPagamento),
+    },
+    updatedOrder,
+  );
+  dispatchAutomaticRefundForCancelledOrder(orderId, updatedOrder, syncPromise, options);
 }
 
 export function deleteOrder(orderId: string) {

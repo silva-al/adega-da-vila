@@ -54,6 +54,7 @@ import {
   isAfterMidnightNow,
   rememberMyOrderId,
   removeMyOrderId,
+  retryOrderRefund,
   updateOrderClienteCoords,
   updateOrderPaymentStatus,
   useStore,
@@ -1704,9 +1705,14 @@ function Index() {
     setPixError(null);
     setPixGenerating(true);
     try {
-      const orderId = `ped-${Date.now()}`;
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().slice(0, 6)
+          : Math.random().toString(36).slice(2, 8);
+      const orderId = `ped-${Date.now()}-${rand}`;
       const res = await fetch("/api/mercadopago/create-pix", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderId,
@@ -1721,11 +1727,16 @@ function Index() {
         mpPaymentId?: string;
         qrCode?: string;
         qrCodeBase64?: string;
+        refundToken?: string;
         error?: string;
       };
       if (!res.ok || !data.ok || !data.mpPaymentId || !data.qrCode) {
         setPixError(data.error || "Não foi possível gerar o Pix no Mercado Pago. Tente novamente.");
         return;
+      }
+
+      if (data.refundToken) {
+        saveOrderRefundToken(orderId, data.refundToken);
       }
 
       const createdOrder = handleFinalizeOrder(undefined, {
@@ -1734,6 +1745,10 @@ function Index() {
         paid: Boolean(data.paid),
       });
       if (!createdOrder) return;
+
+      if (data.refundToken && createdOrder.id !== orderId) {
+        saveOrderRefundToken(createdOrder.id, data.refundToken);
+      }
 
       if (data.paid) {
         return;
@@ -1763,6 +1778,7 @@ function Index() {
         `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
           mpPaymentId,
         )}&orderId=${encodeURIComponent(orderId)}`,
+        { credentials: "same-origin" },
       );
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -3574,20 +3590,49 @@ function Index() {
                       (o.metodoPgto === "PIX" ||
                         o.metodoPgto === "CARTAO_CREDITO" ||
                         o.metodoPgto === "CARTAO_DEBITO") && (
-                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
-                          {o.pagamento?.status === "ESTORNADO"
-                            ? o.metodoPgto === "PIX"
-                              ? "✅ PIX devolvido automaticamente para o seu banco."
-                              : o.metodoPgto === "CARTAO_DEBITO"
-                                ? "✅ Estorno no cartão de débito confirmado."
-                                : "✅ Estorno no cartão de crédito confirmado."
-                            : o.pagamento?.status === "FALHA_ESTORNO"
-                              ? `⚠️ Falha ao solicitar estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
-                              : o.metodoPgto === "PIX"
-                                ? "💸 Estorno automático do PIX solicitado para o banco de origem."
+                        <div
+                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${
+                            o.pagamento?.status === "ESTORNADO"
+                              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                              : o.pagamento?.status === "NAO_APLICAVEL"
+                                ? "border-border bg-muted/40 text-muted-foreground"
+                                : o.pagamento?.status === "FALHA_ESTORNO"
+                                  ? "border-destructive/35 bg-destructive/10 text-destructive"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                          }`}
+                        >
+                          <p>
+                            {o.pagamento?.status === "ESTORNADO"
+                              ? o.metodoPgto === "PIX"
+                                ? "✅ PIX devolvido automaticamente para o seu banco."
                                 : o.metodoPgto === "CARTAO_DEBITO"
-                                  ? "💳 Estorno automático no cartão de débito solicitado."
-                                  : "💳 Estorno automático no cartão de crédito solicitado."}
+                                  ? "✅ Estorno no cartão de débito confirmado."
+                                  : "✅ Estorno no cartão de crédito confirmado."
+                              : o.pagamento?.status === "NAO_APLICAVEL"
+                                ? "Pedido cancelado antes da confirmação do pagamento (sem cobrança)."
+                                : o.pagamento?.status === "FALHA_ESTORNO"
+                                  ? `⚠️ Não foi possível concluir o estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
+                                  : o.metodoPgto === "PIX"
+                                    ? "💸 Devolução automática do PIX em andamento para a sua conta..."
+                                    : o.metodoPgto === "CARTAO_DEBITO"
+                                      ? "💳 Estorno automático no cartão de débito em andamento..."
+                                      : "💳 Estorno automático no cartão de crédito em andamento..."}
+                          </p>
+                          {o.pagamento?.status === "FALHA_ESTORNO" &&
+                            o.pagamento?.externalPaymentId && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  retryOrderRefund(o.id, {
+                                    reason: "Nova tentativa de estorno pelo cliente",
+                                    cancelledBy: "CLIENTE",
+                                  })
+                                }
+                                className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-destructive/40 bg-background/80 px-2.5 py-1 text-[11px] font-extrabold text-foreground transition hover:border-primary hover:text-primary"
+                              >
+                                Tentar estornar novamente
+                              </button>
+                            )}
                         </div>
                       )}
                     {(o.status === "CANCELADO" || o.status === "ENTREGUE") && (

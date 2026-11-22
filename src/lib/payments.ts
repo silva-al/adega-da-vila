@@ -295,7 +295,8 @@ export async function requestAutomaticRefund(
     order.pagamento?.status === "NAO_APLICAVEL" ||
     (order.pagamento?.gateway === "MERCADO_PAGO" &&
       order.pagamento?.status !== "PAGO" &&
-      order.pagamento?.status !== "ESTORNO_SOLICITADO")
+      order.pagamento?.status !== "ESTORNO_SOLICITADO" &&
+      order.pagamento?.status !== "FALHA_ESTORNO")
   ) {
     return {
       ok: true,
@@ -386,7 +387,16 @@ export function createMercadoPagoProxyAdapter(
       const data = (await res.json().catch(() => ({}))) as {
         refundId?: string;
         status?: string;
+        notCharged?: boolean;
       };
+      if (data.notCharged) {
+        return {
+          ok: true,
+          gateway: "MERCADO_PAGO",
+          status: "NAO_APLICAVEL",
+          message: "Pedido cancelado antes da confirmação do pagamento (sem cobrança).",
+        };
+      }
       const refundedAt = new Date().toISOString();
       return {
         ok: true,

@@ -1,9 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-19 10:03 (-03:00)  
+**Última atualização:** 2026-11-21 21:27 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção definitiva do estorno automático PIX/Cartão no Mercado Pago + remoção do aviso amarelo de segurança nos painéis (`src/routes/index.tsx`, `src/server/mercadopago.ts`, `src/server/auth.ts`, `src/components/StaffAuthGate.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx`, `src/test/refund-and-auth-gate.test.tsx`)**:
+  - **Causa raiz do estorno PIX falhando (`401` em `#6752` / `ped-1795305320603`, pagamento `190987710586` de R$ 9,69)**: `handleStartPixPayment()` em `src/routes/index.tsx` importava `saveOrderRefundToken`, mas não salvava o `refundToken` retornado por `/api/mercadopago/create-pix`. Ao cancelar o pedido pago, `/api/mercadopago/refund` recebia a requisição sem token e retornava `401 ("Autorização obrigatória para solicitar estorno")`, impedindo o estorno. O pedido `#6752` (`190987710586`) já foi estornado diretamente na API do Mercado Pago (`refundId: 3531814835`, `e2e_id: D105735212026112200212GNZBiGzkG0`, R$ 9,69 devolvidos via Pix) e sincronizado como `ESTORNADO` no Supabase.
+  - **Estorno 100% à prova de falhas (`src/routes/index.tsx`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/lib/store.ts`, `src/lib/payments.ts`)**:
+    - `handleStartPixPayment()` agora salva `saveOrderRefundToken(orderId, data.refundToken)` imediatamente e envia `credentials: "same-origin"`.
+    - `/api/mercadopago/create-pix` e `/api/mercadopago/create-order` também gravam o cookie `HttpOnly` assinado `adega_customer_refunds` (com `Domain=.adegadavila19.com.br` cobrindo `www.` e domínio raiz) como backup automático caso o `localStorage` seja limpo.
+    - `/api/mercadopago/refund` valida titularidade no Mercado Pago (`external_reference`) e no Supabase (`status !== "ENTREGUE"`, `externalPaymentId` correspondente), trata estornos já realizados de forma idempotente e permite cancelamentos verificados pelo motoboy/cliente quando os painéis não exigem PIN (`!isAnyStaffAuthConfigured`), mantendo exigência estrita de sessão/token quando PINs estiverem ativos.
+    - `cancelOrderDelivery()` aguarda a gravação do status `CANCELADO` no Supabase antes de disparar o estorno, `mergePaymentMetadata()` passa a usar hierarquia de status (`PAYMENT_STATUS_RANK`) evitando regressão via Realtime, e `retryOrderRefund()` adiciona botão **"Tentar estornar novamente"** caso haja falha temporária de rede.
+  - **Remoção do aviso amarelo de segurança (`src/components/StaffAuthGate.tsx`)**: removido completamente o banner `"Aviso de segurança: configure PEDIDOS_ACCESS_PIN (ou STAFF_ACCESS_PIN) e AUTH_SESSION_SECRET na Vercel..."` dos painéis `/pedidos`, `/motoboy` e `/admin`, mantendo o login por PIN funcional apenas quando configurado na Vercel.
+  - **Cobertura TDD (`src/test/refund-and-auth-gate.test.tsx`)**: novos testes cobrindo remoção do banner em `StaffAuthGate`, `create-pix` com `refundToken` + cookie `HttpOnly`, estorno via token, estorno via cookie cross-subdomain, estorno pelo motoboy em painel aberto e bloqueios `401`/`409`.
 - **Correção crítica de rotas no Google Maps para ruas recém-renomeadas (ex.: `Rua do Ancis` / `Rua Cinco`) + Geocoder multi-fonte Photon + Nominatim (`src/lib/geocode.ts`, `src/lib/routeOrder.ts`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/test/maps-routing.test.ts`)**:
   - **Causa raiz identificada e eliminada**: o Google Maps ainda chama a *Rua do Ancis* (Jardim Boa Esperança, Hortolândia) pelo nome antigo de loteamento (*Rua Cinco*). Ao enviar apenas texto para o Maps, ele não encontrava a rua e jogava o pino em um terreno vazio no centroide do bairro (`Jardim Boa Esperança, 13183-091`). Além disso, o Nominatim sozinho sofria bloqueio `429` e não casava `"Rua do Bicudo do Norte"` com `"Rua Bicudo do Norte"`, deixando pedidos salvos no fallback da Adega.
   - **Geocodificação multi-fonte (`src/lib/geocode.ts`)**: integrado **Photon (Komoot/OSM)** com viés geográfico em Hortolândia + validação estrita de nome de rua (ignorando preposições `do/da/dos/das/de` e rejeitando ruas não relacionadas) + cálculo da extensão total da rua (`streetSpanMeters`), mantendo Nominatim para busca de número exato da casa.
@@ -189,15 +198,14 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
-- `src/components/LiveDeliveryMap.tsx`
-- `src/components/MercadoPagoCardForm.tsx`
-- `src/lib/error-page.ts`
+- `src/components/StaffAuthGate.tsx`
 - `src/lib/payments.ts`
 - `src/lib/store.ts`
-- `src/routes/__root.tsx`
 - `src/routes/index.tsx`
 - `src/routes/motoboy.tsx`
+- `src/server/auth.ts`
 - `src/server/mercadopago.ts`
+- `src/test/refund-and-auth-gate.test.tsx`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel em `https://adega-da-vila.vercel.app` após push em `origin/main` e teste real em dois celulares (cliente em `/` e entregador em `/motoboy`) para confirmar permissão de notificação, precisão do GPS e rastreio ao vivo.
+- Após o deploy automático na Vercel (`origin/main`), validar no celular em `https://adegadavila19.com.br/pedidos` que o aviso amarelo sumiu e testar um novo pedido Pix com cancelamento para confirmar o estorno instantâneo em *Meus Pedidos* e no Mercado Pago.

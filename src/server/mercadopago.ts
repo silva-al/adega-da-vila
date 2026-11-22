@@ -1,8 +1,11 @@
 import { z } from "zod";
 import {
+  buildCustomerRefundSetCookie,
   createRefundToken,
   getTrustedClientIp,
+  hasCustomerRefundCookie,
   hmacSha256Hex,
+  isAnyStaffAuthConfigured,
   readServerEnv,
   timingSafeEqualStrings,
   validateSameOrigin,
@@ -98,12 +101,17 @@ const refundSchema = z.object({
   refundToken: optionalShortString(128),
 });
 
-function jsonResponse(data: unknown, status = 200): Response {
+function jsonResponse(
+  data: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      ...(extraHeaders ?? {}),
     },
   });
 }
@@ -385,16 +393,21 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   }
 
   const refundToken = await createRefundToken(env, orderId, paymentId);
+  const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, paymentId);
 
-  return jsonResponse({
-    ok: true,
-    approved,
-    mpOrderId: paymentId,
-    mpPaymentId: paymentId,
-    status: paymentStatus || "in_process",
-    statusDetail,
-    refundToken,
-  });
+  return jsonResponse(
+    {
+      ok: true,
+      approved,
+      mpOrderId: paymentId,
+      mpPaymentId: paymentId,
+      status: paymentStatus || "in_process",
+      statusDetail,
+      refundToken,
+    },
+    200,
+    { "set-cookie": refundCookie },
+  );
 }
 
 async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
@@ -432,12 +445,19 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
   }
 
-  // Autorização obrigatória: sessão autenticada da equipe OU refundToken HMAC do titular
+  // Autorização: sessão autenticada da equipe OU refundToken HMAC / cookie HttpOnly do titular
   const staffSession = await verifyStaffSession(request, env);
-  const hasCustomerToken =
+  const hasTokenHeader =
     orderId && refundToken ? await verifyRefundToken(env, orderId, externalId, refundToken) : false;
+  const hasRefundCookie =
+    !hasTokenHeader && orderId
+      ? await hasCustomerRefundCookie(request, env, orderId, externalId)
+      : false;
+  const hasCustomerToken = hasTokenHeader || hasRefundCookie;
+  const staffAuthRequired = isAnyStaffAuthConfigured(env);
 
-  if (!staffSession && !hasCustomerToken) {
+  // Se PIN de equipe estiver ativo e não houver sessão nem token/cookie do titular, bloqueia já aqui
+  if (staffAuthRequired && !staffSession && !hasCustomerToken) {
     return jsonResponse(
       {
         ok: false,
@@ -448,6 +468,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   }
 
   // Verifica vínculo e estado do pedido no Supabase antes de estornar
+  let supabaseVerifiedCancelled = false;
   const sb = getSupabaseServerConfig(env);
   if (sb && orderId) {
     try {
@@ -482,6 +503,9 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
               403,
             );
           }
+          if (row.status === "CANCELADO" && storedExtId === externalId) {
+            supabaseVerifiedCancelled = true;
+          }
         }
       }
     } catch {
@@ -489,8 +513,129 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     }
   }
 
-  // Orders API usa IDs prefixados com ORD... (ou /v1/payments/{id}/refunds se numérico)
+  // Consulta o pagamento real no Mercado Pago para validar titularidade (external_reference) e status atual
   const isLegacyNumericPayment = /^\d+$/.test(externalId);
+  const lookupEndpoint = isLegacyNumericPayment
+    ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}`
+    : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(externalId)}`;
+
+  let mpVerifiedOwnership = false;
+  let existingMpStatus = "";
+  let existingRefundId: string | undefined;
+
+  try {
+    const lookupRes = await fetchWithTimeout(
+      lookupEndpoint,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+      10_000,
+    );
+    if (lookupRes.ok) {
+      const mpInfo = (await lookupRes.json().catch(() => ({}))) as MercadoPagoOrderResponse & {
+        refunds?: Array<{ id?: string | number; status?: string }>;
+      };
+      const mpExtRef = (mpInfo.external_reference ?? "").trim();
+      if (mpExtRef && orderId && mpExtRef !== orderId) {
+        return jsonResponse(
+          { ok: false, error: "Pagamento informado não pertence a este pedido." },
+          403,
+        );
+      }
+      if (mpExtRef && orderId && mpExtRef === orderId) {
+        mpVerifiedOwnership = true;
+      }
+      existingMpStatus = (
+        mpInfo.status ??
+        mpInfo.transactions?.payments?.[0]?.status ??
+        ""
+      ).toLowerCase();
+      if (mpInfo.refunds?.[0]?.id) {
+        existingRefundId = String(mpInfo.refunds[0].id);
+      }
+    }
+  } catch {
+    // Segue para validação abaixo caso a consulta prévia falhe por rede
+  }
+
+  // Sem sessão/token do cliente, só permite em painéis sem PIN quando Supabase + MP confirmam pedido CANCELADO vinculado
+  const verifiedOpenPanelCancel =
+    !staffAuthRequired && supabaseVerifiedCancelled && mpVerifiedOwnership;
+
+  if (!staffSession && !hasCustomerToken && !verifiedOpenPanelCancel) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "Autorização obrigatória para solicitar estorno (sessão da loja ou token do pedido).",
+      },
+      401,
+    );
+  }
+
+  // Se já foi estornado no Mercado Pago, sincroniza Supabase e responde sucesso idempotente
+  if (existingMpStatus === "refunded" || existingMpStatus === "charged_back") {
+    if (orderId) {
+      await syncOrderPaymentToSupabase(
+        env,
+        orderId,
+        externalId,
+        "refunded",
+        undefined,
+        existingRefundId,
+      );
+    }
+    return jsonResponse({
+      ok: true,
+      alreadyRefunded: true,
+      ...(existingRefundId ? { refundId: existingRefundId } : {}),
+      status: "refunded",
+    });
+  }
+
+  // Se o pagamento nunca foi cobrado/aprovado (ex.: Pix expirado ou cancelado antes do pagamento)
+  if (
+    existingMpStatus === "cancelled" ||
+    existingMpStatus === "expired" ||
+    existingMpStatus === "rejected" ||
+    existingMpStatus === "failed"
+  ) {
+    if (orderId) {
+      await syncOrderPaymentToSupabase(env, orderId, externalId, existingMpStatus);
+    }
+    return jsonResponse({
+      ok: true,
+      notCharged: true,
+      status: existingMpStatus,
+    });
+  }
+
+  // Se o Pix ainda está pendente (não pago), cancela a cobrança em vez de chamar /refunds
+  if (isLegacyNumericPayment && existingMpStatus === "pending") {
+    try {
+      await fetchWithTimeout(
+        `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ status: "cancelled" }),
+        },
+        10_000,
+      );
+    } catch {
+      // ignore cancel error on pending Pix
+    }
+    if (orderId) {
+      await syncOrderPaymentToSupabase(env, orderId, externalId, "cancelled");
+    }
+    return jsonResponse({
+      ok: true,
+      notCharged: true,
+      status: "cancelled",
+    });
+  }
+
+  // Orders API usa IDs prefixados com ORD... (ou /v1/payments/{id}/refunds se numérico)
   const endpoint = isLegacyNumericPayment
     ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}/refunds`
     : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(externalId)}/refund`;
@@ -508,23 +653,50 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   const data = (await mpRes.json().catch(() => ({}))) as {
     id?: string | number;
     status?: string;
+    message?: string;
+    cause?: Array<{ code?: string | number; description?: string }>;
   };
 
   if (!mpRes.ok) {
-    console.error("[MP refund] Erro HTTP", mpRes.status);
-    return jsonResponse(
-      { ok: false, error: "Não foi possível processar o estorno no Mercado Pago." },
-      502,
-    );
+    const mpMsg = [
+      data.message ?? "",
+      ...(data.cause ?? []).map((c) => `${c.code ?? ""} ${c.description ?? ""}`),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    console.error("[MP refund] Erro HTTP", mpRes.status, {
+      code: data.cause?.[0]?.code,
+      message: data.message,
+    });
+
+    if (mpMsg.includes("already refunded") || mpMsg.includes("total_amount_refunded")) {
+      if (orderId) {
+        await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded");
+      }
+      return jsonResponse({
+        ok: true,
+        alreadyRefunded: true,
+        status: "refunded",
+      });
+    }
+
+    const userError =
+      mpMsg.includes("insufficient") || mpMsg.includes("balance") || mpMsg.includes("funds")
+        ? "Saldo insuficiente na conta do Mercado Pago para concluir o estorno automático."
+        : "Não foi possível processar o estorno no Mercado Pago.";
+
+    return jsonResponse({ ok: false, error: userError }, 502);
   }
 
+  const refundId = data.id ? String(data.id) : undefined;
   if (orderId) {
-    await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded");
+    await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded", undefined, refundId);
   }
 
   return jsonResponse({
     ok: true,
-    refundId: data.id ? String(data.id) : undefined,
+    ...(refundId ? { refundId } : {}),
     status: data.status ?? "refunded",
   });
 }
@@ -535,6 +707,7 @@ async function syncOrderPaymentToSupabase(
   mpOrderId: string,
   mpStatus: string,
   mpTransactionAmount?: number,
+  refundId?: string,
 ): Promise<{ ok: boolean; reason?: string }> {
   const sb = getSupabaseServerConfig(env);
   if (!sb || !externalReference) return { ok: false, reason: "not_configured" };
@@ -598,16 +771,24 @@ async function syncOrderPaymentToSupabase(
   const existingPagamento = (existingCliente["pagamento"] ?? {}) as Record<string, unknown>;
   const currentStatus = String(existingPagamento["status"] ?? "");
 
-  // Nunca regredir status já confirmado/estornado
+  // Nunca regredir status já confirmado/em estorno/estornado
   if (currentStatus === "ESTORNADO") {
     return { ok: true };
   }
-  if (currentStatus === "PAGO" && paymentStatus !== "ESTORNADO") {
+  if (
+    (currentStatus === "PAGO" ||
+      currentStatus === "ESTORNO_SOLICITADO" ||
+      currentStatus === "FALHA_ESTORNO") &&
+    paymentStatus !== "ESTORNADO"
+  ) {
     return { ok: true };
   }
 
+  const { refundError: _staleRefundError, ...cleanExistingPagamento } = existingPagamento;
   const updatedPagamento = {
-    ...existingPagamento,
+    ...(paymentStatus === "PAGO" || paymentStatus === "ESTORNADO"
+      ? cleanExistingPagamento
+      : existingPagamento),
     gateway: "MERCADO_PAGO",
     externalPaymentId: mpOrderId,
     status: paymentStatus,
@@ -620,6 +801,7 @@ async function syncOrderPaymentToSupabase(
         }
       : paymentStatus === "ESTORNADO"
         ? {
+            ...(refundId ? { refundId } : {}),
             refundedAt:
               (existingPagamento as { refundedAt?: string } | undefined)?.refundedAt ??
               new Date().toISOString(),
@@ -903,19 +1085,24 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   const paid = normalizedStatus === "approved" || normalizedStatus === "processed";
   const mpPaymentId = String(mpData.id);
   const refundToken = await createRefundToken(env, orderId, mpPaymentId);
+  const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, mpPaymentId);
 
-  return jsonResponse({
-    ok: true,
-    paid,
-    mpPaymentId,
-    status: normalizedStatus,
-    statusDetail: mpData.status_detail ?? "",
-    qrCode,
-    qrCodeBase64: txData?.qr_code_base64 ?? "",
-    ticketUrl: txData?.ticket_url ?? "",
-    expiresAt: mpData.date_of_expiration ?? expiresAt,
-    refundToken,
-  });
+  return jsonResponse(
+    {
+      ok: true,
+      paid,
+      mpPaymentId,
+      status: normalizedStatus,
+      statusDetail: mpData.status_detail ?? "",
+      qrCode,
+      qrCodeBase64: txData?.qr_code_base64 ?? "",
+      ticketUrl: txData?.ticket_url ?? "",
+      expiresAt: mpData.date_of_expiration ?? expiresAt,
+      refundToken,
+    },
+    200,
+    { "set-cookie": refundCookie },
+  );
 }
 
 async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Response> {

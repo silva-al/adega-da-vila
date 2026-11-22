@@ -21,6 +21,7 @@ import {
   clearCancelledOrders,
   deleteOrder,
   resetGeofenceCacheForOrder,
+  retryOrderRefund,
   updateActiveDeliveriesDriverLocation,
   updateOrderClienteCoords,
   updateOrderDistance,
@@ -1066,6 +1067,46 @@ function MotoboyContent() {
                       </div>
                     </div>
                   )}
+
+                  {isCancelled &&
+                    order.pagamento?.gateway === "MERCADO_PAGO" &&
+                    order.pagamento.status !== "NAO_APLICAVEL" && (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold ${
+                          order.pagamento.status === "ESTORNADO"
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : order.pagamento.status === "FALHA_ESTORNO"
+                              ? "border-destructive/35 bg-destructive/10 text-destructive"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                        }`}
+                      >
+                        <span>
+                          {order.pagamento.status === "ESTORNADO"
+                            ? order.metodoPgto === "PIX"
+                              ? "✅ PIX devolvido ao cliente"
+                              : "✅ Estorno no cartão confirmado"
+                            : order.pagamento.status === "FALHA_ESTORNO"
+                              ? `⚠️ Falha no estorno${order.pagamento.refundError ? `: ${order.pagamento.refundError}` : ""}`
+                              : "💸 Processando estorno automático..."}
+                        </span>
+                        {order.pagamento.status === "FALHA_ESTORNO" &&
+                          order.pagamento.externalPaymentId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                retryOrderRefund(order.id, {
+                                  cancelledBy: "MOTOBOY",
+                                  reason: "Nova tentativa de estorno pelo motoboy",
+                                });
+                                notify(`Reenviando estorno do pedido ${order.codigo}...`);
+                              }}
+                              className="rounded-lg border border-destructive/40 bg-background/80 px-2.5 py-1 text-[10px] font-extrabold text-foreground transition hover:border-primary hover:text-primary"
+                            >
+                              Tentar estornar novamente
+                            </button>
+                          )}
+                      </div>
+                    )}
                 </div>
               </article>
             );

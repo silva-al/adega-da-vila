@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Loader2, Lock, LogOut, ShieldCheck, Store } from "lucide-react";
+import { Loader2, Lock, LogOut, ShieldCheck, Store } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 export type PanelRole = "admin" | "pedidos" | "motoboy";
@@ -10,12 +10,6 @@ interface StaffAuthGateProps {
   subtitle: string;
   children: ReactNode;
 }
-
-const ENV_VAR_NAME: Record<PanelRole, string> = {
-  admin: "ADMIN_ACCESS_PIN",
-  pedidos: "PEDIDOS_ACCESS_PIN",
-  motoboy: "MOTOBOY_ACCESS_PIN",
-};
 
 export default function StaffAuthGate({
   role,
@@ -191,18 +185,7 @@ export default function StaffAuthGate({
 
   return (
     <>
-      {!authConfigured ? (
-        <div className="border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-[11px] font-semibold text-amber-200">
-          <div className="mx-auto flex max-w-6xl items-center gap-2">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span>
-              Aviso de segurança: configure <code className="font-mono font-bold">{ENV_VAR_NAME[role]}</code>{" "}
-              (ou <code className="font-mono font-bold">STAFF_ACCESS_PIN</code>) e{" "}
-              <code className="font-mono font-bold">AUTH_SESSION_SECRET</code> na Vercel para exigir login neste painel.
-            </span>
-          </div>
-        </div>
-      ) : (
+      {authConfigured && (
         <div className="border-b border-emerald-500/25 bg-emerald-500/10 px-4 py-1.5 text-[11px] font-semibold text-emerald-300">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5">
