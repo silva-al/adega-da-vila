@@ -15,17 +15,29 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="adega-card-premium w-full max-w-md rounded-3xl p-8 text-center">
+        <div className="relative mx-auto mb-4 w-fit">
+          <div className="absolute -inset-1 rounded-full bg-primary/35 blur-md" />
+          <img
+            src="/logo.png"
+            alt="Adega da Vila"
+            className="relative h-14 w-14 rounded-full border border-primary/50 object-cover shadow-md"
+          />
+        </div>
+        <h1 className="tabular-price font-display text-7xl font-extrabold tracking-tight text-primary">
+          404
+        </h1>
+        <h2 className="mt-3 font-display text-xl font-extrabold text-foreground">
+          Página não encontrada
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           A página que você procura não existe ou foi movida.
         </p>
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="adega-btn-primary inline-flex items-center justify-center rounded-2xl px-6 py-3 text-sm font-black"
           >
             Voltar ao início
           </Link>
@@ -43,27 +55,27 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="adega-card-premium w-full max-w-md rounded-3xl p-8 text-center">
+        <h1 className="font-display text-xl font-extrabold tracking-tight text-foreground">
           Não foi possível carregar esta página
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Ocorreu um erro inesperado. Tente atualizar ou voltar para a página inicial.
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2.5">
           <button
             onClick={() => {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="adega-btn-primary inline-flex items-center justify-center rounded-2xl px-5 py-2.5 text-sm font-black"
           >
             Tentar novamente
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="adega-pill inline-flex items-center justify-center rounded-2xl px-5 py-2.5 text-sm font-bold text-foreground"
           >
             Voltar ao início
           </a>
@@ -104,12 +116,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "apple-touch-icon", href: "/logo.png?v=2" },
       { rel: "manifest", href: "/manifest.json" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
       { rel: "dns-prefetch", href: "https://api.mercadopago.com" },
       { rel: "dns-prefetch", href: "https://http2.mlstatic.com" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
     ],
   }),

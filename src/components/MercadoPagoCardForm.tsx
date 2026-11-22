@@ -390,14 +390,14 @@ export function MercadoPagoCardForm({
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border bg-background p-3">
-      <div className="flex items-center justify-between text-xs font-bold text-foreground">
+    <div className="adega-inset space-y-2.5 rounded-2xl p-3.5">
+      <div className="flex items-center justify-between text-xs font-extrabold text-foreground">
         <span>
           {cardType === "debit"
             ? "Cartão de Débito (Online • À vista)"
             : "Cartão de Crédito (Online • até 6x)"}
         </span>
-        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
           <Lock className="h-3 w-3" /> Mercado Pago
         </span>
       </div>

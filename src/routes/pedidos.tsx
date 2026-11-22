@@ -112,27 +112,30 @@ function SepararPedidosContent() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-16 text-foreground">
-      {/* Header limpo: apenas Separar Pedidos */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+    <div className="min-h-screen pb-16 text-foreground">
+      {/* Header premium em vidro fosco */}
+      <header className="adega-glass-header sticky top-0 z-30">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Adega da Vila"
-              className="h-10 w-10 rounded-full border border-primary/40 object-cover"
-            />
+            <div className="relative">
+              <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
+              <img
+                src="/logo.png"
+                alt="Adega da Vila"
+                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+              />
+            </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
-                  Separar Pedidos • Adega
+                  Separar Pedidos
                 </h1>
-                <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-black text-black">
+                <span className="tabular-price inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-black text-primary-foreground shadow-sm">
                   {paraSeparar.length}
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Confira o pedido e o endereço e clique em Enviar para o Motoboy
+                Confira itens e endereço e libere direto para o motoboy
               </p>
             </div>
           </div>
@@ -140,14 +143,14 @@ function SepararPedidosContent() {
           <div className="flex items-center gap-2">
             <Link
               to="/motoboy"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 transition hover:border-emerald-400"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20"
             >
               <Bike className="h-3.5 w-3.5" />
               <span>Motoboy</span>
             </Link>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">Loja</span>
@@ -157,23 +160,25 @@ function SepararPedidosContent() {
       </header>
 
       {toast && (
-        <div role="status" className="mx-auto mt-3 max-w-2xl px-4">
-          <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <div role="status" className="mx-auto mt-3.5 max-w-2xl px-4">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>{toast}</span>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
         {paraSeparar.length === 0 ? (
-          <div className="rounded-3xl border bg-card p-10 text-center">
-            <Package className="mx-auto mb-2.5 h-9 w-9 text-muted-foreground/60" />
-            <p className="text-sm font-bold text-foreground">
-              Nenhum pedido para separar no momento.
+          <div className="adega-card rounded-3xl p-10 text-center">
+            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl border border-primary/25 bg-primary/10 text-primary">
+              <Package className="h-7 w-7" />
+            </div>
+            <p className="font-display text-base font-extrabold text-foreground">
+              Nenhum pedido para separar no momento
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Assim que um cliente finalizar um pedido pago (ou Pagar na Entrega), ele aparece aqui com os itens e o endereço para você separar e enviar ao motoboy.
+            <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
+              Assim que um cliente finalizar um pedido pago (ou Pagar na Entrega), ele aparece aqui em tempo real com os itens e o endereço para você separar e enviar ao motoboy.
             </p>
           </div>
         ) : (
@@ -181,42 +186,47 @@ function SepararPedidosContent() {
             const checkedMap = checkedItemsByOrder[order.id] ?? {};
             const checkedCount = order.itens.filter((_, idx) => Boolean(checkedMap[idx])).length;
             const totalItems = order.itens.length;
+            const progressPct = totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
 
             return (
               <article
                 key={order.id}
-                className="rounded-3xl border border-amber-500/60 bg-card p-4 shadow-md ring-1 ring-amber-500/20"
+                className="adega-card-premium rounded-3xl p-4 sm:p-5"
               >
                 {/* Cabeçalho: Código, Cliente e Valor */}
-                <div className="flex items-start justify-between gap-2 border-b pb-3">
+                <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3.5">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-black text-primary">{order.codigo}</span>
-                      <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                      <span className="font-mono text-lg font-black tracking-tight text-primary">
+                        {order.codigo}
+                      </span>
+                      <span className="rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-[10px] font-extrabold text-primary">
                         {formatPaymentLabel(order)}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm font-extrabold text-foreground">
+                    <p className="mt-1.5 text-sm font-extrabold text-foreground">
                       {order.cliente.nome}
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <span className="block text-base font-black text-primary">
+                    <span className="tabular-price block font-display text-lg font-black text-primary">
                       {brl(order.total)}
                     </span>
-                    <span className="text-[10px] font-bold text-muted-foreground">
+                    <span className="tabular-price text-[10px] font-bold text-muted-foreground">
                       Frete {brl(order.frete)}
                     </span>
                   </div>
                 </div>
 
                 {/* Endereço do Cliente */}
-                <div className="mt-3 rounded-2xl border bg-background/80 p-3 text-xs">
-                  <div className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="adega-inset mt-3.5 rounded-2xl p-3.5 text-xs">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
+                      <MapPin className="h-3.5 w-3.5" />
+                    </span>
                     <div>
-                      <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                      <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
                         Endereço de Entrega
                       </p>
                       <p className="mt-0.5 text-xs font-bold leading-snug text-foreground">
@@ -227,20 +237,26 @@ function SepararPedidosContent() {
                 </div>
 
                 {/* Itens do Pedido para Separar */}
-                <div className="mt-3 rounded-2xl border bg-background/60 p-3 text-xs">
+                <div className="adega-inset mt-3 rounded-2xl p-3.5 text-xs">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                    <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
                       Pedido para separar
                     </p>
                     <span
-                      className={`text-[10px] font-extrabold ${
+                      className={`tabular-price rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                         checkedCount === totalItems && totalItems > 0
-                          ? "text-emerald-400"
-                          : "text-amber-300"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-primary/15 text-primary"
                       }`}
                     >
                       {checkedCount}/{totalItems} conferidos
                     </span>
+                  </div>
+                  <div className="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-primary to-emerald-400 transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
                   </div>
                   <div className="space-y-1.5">
                     {order.itens.map((it, idx) => {
@@ -252,31 +268,31 @@ function SepararPedidosContent() {
                           role="checkbox"
                           aria-checked={isChecked}
                           onClick={() => toggleItemChecked(order.id, idx)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
                             isChecked
                               ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                              : "bg-card text-foreground hover:border-primary/40"
+                              : "border-white/[0.08] bg-card/80 text-foreground hover:border-primary/45"
                           }`}
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
                             <span
-                              className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[11px] font-black ${
+                              className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[11px] font-black transition ${
                                 isChecked
                                   ? "border-emerald-400 bg-emerald-500 text-black"
-                                  : "border-muted-foreground/40 bg-background"
+                                  : "border-white/25 bg-background/80"
                               }`}
                             >
                               {isChecked ? "✓" : ""}
                             </span>
                             <span
                               className={`text-xs font-extrabold ${
-                                isChecked ? "line-through opacity-80" : ""
+                                isChecked ? "line-through opacity-75" : ""
                               }`}
                             >
                               {it.qty}x {it.name}
                             </span>
                           </div>
-                          <span className="shrink-0 font-semibold text-muted-foreground">
+                          <span className="tabular-price shrink-0 font-bold text-muted-foreground">
                             {brl(it.price * it.qty)}
                           </span>
                         </button>
@@ -290,7 +306,7 @@ function SepararPedidosContent() {
                   type="button"
                   disabled={Boolean(releasingIds[order.id])}
                   onClick={() => handleRelease(order)}
-                  className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95 disabled:opacity-50"
+                  className="adega-btn-emerald mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
                   <span>Enviar para o Motoboy</span>

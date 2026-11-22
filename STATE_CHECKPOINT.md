@@ -1,9 +1,24 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 22:38 (-03:00)  
+**Última atualização:** 2026-11-21 23:37 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Redesign Moderno & Premium nos 4 links (`/`, `/pedidos`, `/motoboy`, `/admin`) preservando 100% as cores oficiais da empresa + Recuperação pós-desligamento (`src/styles.css`, `src/routes/__root.tsx`, `src/routes/index.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/components/AgeVerificationModal.tsx`, `src/components/StaffAuthGate.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
+  - **Sistema Visual Premium em `@layer components` (`src/styles.css`)**: inspirado em referências modernas e fora do nicho (*Linear*, *Raycast*, *Apple Liquid Glass*, *Stripe* e *flagships* de destilados de luxo), preservando integralmente a paleta oficial OKLCH da marca (`--background`, `--card`, `--primary`, `--accent`, `--destructive`).
+    - **Bordas Hairline Especulares & Profundidade**: `.adega-card`, `.adega-card-hover`, `.adega-card-premium`, `.adega-card-vip` (fio dourado especular para o Lounge VIP Black & Gold) e `.adega-inset` com iluminação direcional na aresta superior, sombras em camadas e elevação suave (`cubic-bezier(0.22, 1, 0.36, 1)`), declarados em `@layer components` para conviver sem conflito com overrides semânticos do Tailwind v4 (`border-emerald-500/45`, `border-red-500/45`, `border-amber-500/40`).
+    - **Vidro Líquido (`Liquid Glass`)**: `.adega-glass-header`, `.adega-glass-bar` e `.adega-pill` com `backdrop-filter: blur(24px–26px) saturate(155%–160%)` e linha especular sutil.
+    - **Botões & Inputs Táteis**: `.adega-btn-primary`, `.adega-btn-emerald` (chanfro superior iluminado + halo da marca + press `scale(0.982)`) e `.adega-input` com anel de foco suave e `:focus-visible` acessível.
+  - **Tipografia Editorial & Alinhamento Tabular (`src/routes/__root.tsx`, `src/styles.css`)**:
+    - Carregamento otimizado de **Bricolage Grotesque** (eixo óptico `opsz 12..96`, pesos `600/700/800`) para títulos de alto impacto, **Plus Jakarta Sans** (`400–800`, com ligaduras/alternates `cv02–cv11`) para leitura limpa e **JetBrains Mono** (`500/700`) para códigos de pedido, chave Pix e CEP, com `.tabular-price` (`font-variant-numeric: tabular-nums`) em todos os preços, distâncias e contadores.
+    - Páginas globais de **404** e **Erro** em `src/routes/__root.tsx` atualizadas para o mesmo padrão visual premium.
+  - **Cobertura completa nos 4 sites/links**:
+    - **`/` (Loja do Cliente — `src/routes/index.tsx`, `AgeVerificationModal.tsx`, `MercadoPagoCardForm.tsx`)**: header em vidro líquido com halo no logo, busca flutuante, grade de categorias e carrossel de marcas com elevação suave, cartões de produto com pedestal de imagem branco quente (`from-white to-[#f6f3ec]`), Lounge VIP Black & Gold com `.adega-card-vip`, Quick-View com seletor de gelo modernizado, Sacola/Checkout, Meus Pedidos, Modal de Endereço, Confirmação de Pedido, Barra de Rastreamento e Modal +18.
+    - **`/pedidos` (Separar Pedidos — `src/routes/pedidos.tsx`)**: header em vidro líquido, cards `.adega-card-premium`, caixa de endereço e checklist interativo com barra de progresso dourado→esmeralda e botão `.adega-btn-emerald`.
+    - **`/motoboy` (App do Motoboy — `src/routes/motoboy.tsx`)**: header em vidro líquido com badge pulsante `Online`, abas segmentadas com contadores tabulares, resumo da rota *Adega → Entregas A/B* com `.adega-inset` e cards diferenciados por prioridade semântica (amarelo/esmeralda/vermelho).
+    - **`/admin` (Admin Editável — `src/routes/admin.tsx`)**: header em vidro líquido com busca e filtros em pílula, grid de produtos com hover especular e modal de edição `.adega-card-premium` com preview de foto e inputs `.adega-input`.
+    - **`StaffAuthGate.tsx`**: telas de carregamento, erro fail-closed e bloqueio por PIN atualizadas para o mesmo padrão premium nos 3 painéis da equipe.
+  - **Validação & Integridade**: reparado arquivo `node_modules/@tanstack/react-start/dist/plugin/default-entry/client.tsx` ausente após o desligamento; `npx tsc --noEmit` (**0 erros**), `eslint` (**0 erros**), `npx vitest run` (**19/19 testes passando**) e `npm run build` (**client + SSR + Nitro OK**).
 - **Cliente único sempre + Estorno na hora (Pix, Débito e Crédito) + Saída 100% fixa na Adega + Nova tela moderna de rastreamento ao vivo com Cancelar Pedido (`src/lib/store.ts`, `src/lib/payments.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/styles.css`, `src/test/refund-and-auth-gate.test.tsx`)**:
   - **Cada cliente único sempre (`src/lib/store.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/routes/index.tsx`)**:
     - Gerado identificador criptográfico exclusivo `cli-<uuid>` (`getOrCreateCustomerUid()`) por cliente/aparelho + cookie `HttpOnly` assinado `adega_customer_uid` + e-mail único por cliente no Mercado Pago (`cliente.<uid>@adegadavila19.com.br`).
@@ -220,16 +235,15 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
-- `src/components/LiveDeliveryMap.tsx`
-- `src/components/MercadoPagoCardForm.tsx`
-- `src/lib/payments.ts`
-- `src/lib/store.ts`
-- `src/routes/index.tsx`
-- `src/routes/motoboy.tsx`
-- `src/server/auth.ts`
-- `src/server/mercadopago.ts`
 - `src/styles.css`
-- `src/test/refund-and-auth-gate.test.tsx`
+- `src/routes/__root.tsx`
+- `src/routes/index.tsx`
+- `src/routes/pedidos.tsx`
+- `src/routes/motoboy.tsx`
+- `src/routes/admin.tsx`
+- `src/components/AgeVerificationModal.tsx`
+- `src/components/MercadoPagoCardForm.tsx`
+- `src/components/StaffAuthGate.tsx`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel via `origin/main` validado em `https://www.adegadavila19.com.br` (testar no celular a nova tela noturna ampla de rastreamento, a saída fixa na Adega e o botão **Cancelar pedido** com estorno na hora no Pix/Débito/Crédito).
+- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` (`/`, `/pedidos`, `/motoboy`, `/admin`) — conferir no celular e desktop o novo acabamento de bordas especulares, vidro líquido e fontes modernas preservando as cores oficiais da marca.

@@ -226,26 +226,29 @@ function AdminContent() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-16 text-foreground">
-      {/* Header idêntico ao da loja com barra Admin */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="min-h-screen pb-16 text-foreground">
+      {/* Header premium em vidro líquido */}
+      <header className="adega-glass-header sticky top-0 z-30">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Logo Adega da Vila"
-              className="h-10 w-10 rounded-full border border-primary/40 object-cover"
-            />
+            <div className="relative">
+              <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
+              <img
+                src="/logo.png"
+                alt="Logo Adega da Vila"
+                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+              />
+            </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight">Adega da Vila</h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-black text-primary">
+                <h1 className="text-base font-extrabold tracking-tight sm:text-lg">Adega da Vila</h1>
+                <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-primary">
                   <Sparkles className="h-3 w-3" />
                   ADMIN EDITÁVEL
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Clique em qualquer produto para editar foto, título e preço em tempo real
+                Toque em qualquer produto para editar foto, título e preço em tempo real
               </p>
             </div>
           </div>
@@ -253,12 +256,12 @@ function AdminContent() {
           <div className="flex flex-wrap items-center gap-2">
             {editedCount > 0 &&
               (confirmResetAll ? (
-                <div className="flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-xs">
+                <div className="flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/15 px-3 py-1 text-xs">
                   <span className="font-bold text-destructive">Restaurar {editedCount}?</span>
                   <button
                     type="button"
                     onClick={() => setConfirmResetAll(false)}
-                    className="rounded-lg border bg-background px-2 py-0.5 text-[11px] font-bold text-foreground"
+                    className="rounded-full border border-white/15 bg-background px-2.5 py-0.5 text-[11px] font-bold text-foreground"
                   >
                     Não
                   </button>
@@ -269,7 +272,7 @@ function AdminContent() {
                       setConfirmResetAll(false);
                       notify("Todos os produtos restaurados ao catálogo original.");
                     }}
-                    className="rounded-lg bg-destructive px-2 py-0.5 text-[11px] font-extrabold text-destructive-foreground"
+                    className="rounded-full bg-destructive px-2.5 py-0.5 text-[11px] font-extrabold text-destructive-foreground"
                   >
                     Sim
                   </button>
@@ -278,7 +281,7 @@ function AdminContent() {
                 <button
                   type="button"
                   onClick={() => setConfirmResetAll(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive transition hover:bg-destructive/20"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3.5 py-1.5 text-xs font-bold text-destructive transition hover:bg-destructive/20"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Restaurar tudo ({editedCount})</span>
@@ -286,20 +289,20 @@ function AdminContent() {
               ))}
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Ver Loja</span>
             </Link>
             <Link
               to="/pedidos"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-extrabold text-amber-300 transition hover:border-amber-400"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
             >
               <span>Separar Pedidos</span>
             </Link>
             <Link
               to="/motoboy"
-              className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-xs font-bold transition hover:border-primary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-extrabold text-emerald-300 transition hover:bg-emerald-500/25"
             >
               <span>Motoboy</span>
             </Link>
@@ -307,24 +310,24 @@ function AdminContent() {
         </div>
 
         {/* Busca + filtro de editados */}
-        <div className="mx-auto max-w-6xl space-y-2.5 px-4 pb-3">
+        <div className="mx-auto max-w-6xl space-y-2.5 px-4 pb-3.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
                 aria-label="Buscar produto para editar"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar produto para editar (nome, marca ou categoria)..."
-                className="w-full rounded-2xl border bg-card py-2.5 pr-9 pl-10 text-base outline-none focus:border-primary sm:text-sm"
+                className="adega-input w-full rounded-full py-2.5 pr-10 pl-10 text-base outline-none sm:text-sm"
               />
               {search && (
                 <button
                   type="button"
                   aria-label="Limpar busca"
                   onClick={() => setSearch("")}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -333,10 +336,10 @@ function AdminContent() {
             <button
               type="button"
               onClick={() => setOnlyEdited((v) => !v)}
-              className={`shrink-0 rounded-2xl border px-3.5 py-2.5 text-xs font-bold transition ${
+              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-extrabold transition ${
                 onlyEdited
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "bg-card text-muted-foreground hover:text-foreground"
+                  ? "adega-btn-primary border-transparent"
+                  : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
               }`}
             >
               Somente editados ({editedCount})
@@ -344,7 +347,7 @@ function AdminContent() {
           </div>
 
           {/* Categorias iguais às da loja */}
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
               return (
@@ -352,10 +355,10 @@ function AdminContent() {
                   key={c.id}
                   type="button"
                   onClick={() => setCat(c.id)}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "bg-card text-muted-foreground hover:text-foreground"
+                      ? "adega-btn-primary border-transparent"
+                      : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
                   }`}
                 >
                   {c.label}
@@ -367,30 +370,30 @@ function AdminContent() {
       </header>
 
       {toast && (
-        <div role="status" className="mx-auto mt-3 max-w-6xl px-4">
-          <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
-            <Check className="h-4 w-4" />
+        <div role="status" className="mx-auto mt-3.5 max-w-6xl px-4">
+          <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
+            <Check className="h-4 w-4 text-emerald-400" />
             <span>{toast}</span>
           </div>
         </div>
       )}
 
-      {/* Grid de produtos no mesmo estilo da loja, com botão Editar */}
+      {/* Grid de produtos no mesmo estilo premium da loja */}
       <main className="mx-auto max-w-6xl px-4 pt-5">
-        <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="mb-3.5 flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Exibindo <strong className="text-foreground">{filteredProducts.length}</strong> de{" "}
-            {products.length} produtos
+            Exibindo <strong className="tabular-price text-foreground">{filteredProducts.length}</strong> de{" "}
+            <span className="tabular-price">{products.length}</span> produtos
           </span>
-          <span>As alterações são salvas automaticamente na vitrine</span>
+          <span className="hidden sm:inline">Sincronização automática em tempo real na vitrine</span>
         </div>
 
         {filteredProducts.length === 0 ? (
-          <div className="rounded-3xl border bg-card p-10 text-center text-sm text-muted-foreground">
+          <div className="adega-card rounded-3xl p-10 text-center text-sm text-muted-foreground">
             Nenhum produto encontrado para esse filtro.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {filteredProducts.map((p) => {
               const isEdited = Boolean(productOverrides[p.id]);
               return (
@@ -405,17 +408,17 @@ function AdminContent() {
                       openEditor(p);
                     }
                   }}
-                  className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border bg-card p-3 transition hover:border-primary/70 hover:shadow-lg ${
-                    isEdited ? "border-primary/60 ring-1 ring-primary/30" : ""
+                  className={`adega-card adega-card-hover group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${
+                    isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
                   }`}
                 >
                   {isEdited && (
-                    <span className="absolute top-2 left-2 z-10 rounded-full bg-primary px-2 py-0.5 text-[10px] font-black text-primary-foreground">
+                    <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-black text-primary-foreground shadow">
                       Editado
                     </span>
                   )}
 
-                  <div className="relative mb-2.5 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-white p-2">
+                  <div className="relative mb-3 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-white p-2.5 shadow-inner ring-1 ring-black/5">
                     {!brokenImages[p.id] ? (
                       <img
                         src={p.image}
@@ -425,7 +428,7 @@ function AdminContent() {
                         onError={() =>
                           setBrokenImages((prev) => ({ ...prev, [p.id]: true }))
                         }
-                        className="max-h-full max-w-full object-contain transition duration-200 group-hover:scale-105"
+                        className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
                       />
                     ) : (
                       <span className="text-4xl">{p.emoji}</span>
@@ -433,7 +436,7 @@ function AdminContent() {
                   </div>
 
                   <div className="space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
                       {p.cat}
                     </p>
                     <h3 className="line-clamp-2 text-xs font-extrabold leading-snug text-foreground">
@@ -441,15 +444,17 @@ function AdminContent() {
                     </h3>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-                    <span className="text-sm font-black text-primary">{brl(p.price)}</span>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
+                    <span className="tabular-price font-display text-base font-black text-primary">
+                      {brl(p.price)}
+                    </span>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         openEditor(p);
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-[11px] font-black text-primary-foreground transition hover:brightness-110"
+                      className="adega-btn-primary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-black"
                     >
                       <Pencil className="h-3 w-3" />
                       <span>Editar</span>
@@ -468,34 +473,34 @@ function AdminContent() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-edit-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-background/80 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => setEditingProduct(null)}
         >
           <div
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl"
+            className="adega-card-premium max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b pb-3">
+            <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>
                 <h2 id="admin-edit-title" className="text-base font-extrabold">
-                  Editar Produto #{editingProduct.id}
+                  Editar Produto <span className="font-mono text-primary">#{editingProduct.id}</span>
                 </h2>
-                <p className="text-[11px] text-muted-foreground">{editingProduct.cat}</p>
+                <p className="text-[11px] font-semibold text-muted-foreground">{editingProduct.cat}</p>
               </div>
               <button
                 type="button"
                 aria-label="Fechar editor"
                 onClick={() => setEditingProduct(null)}
-                className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+                className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-muted-foreground transition hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-3.5">
+            <form onSubmit={handleSave} className="space-y-4">
               {/* Preview e troca de foto */}
-              <div className="flex items-center gap-3 rounded-2xl border bg-background p-3">
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
+              <div className="adega-inset flex items-center gap-3.5 rounded-2xl p-3">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-inner">
                   <img
                     src={sanitizeImageUrl(editImage) || editingProduct.image}
                     alt={editName || editingProduct.name}
@@ -534,13 +539,13 @@ function AdminContent() {
                     value={editImage}
                     onChange={(e) => setEditImage(e.target.value)}
                     placeholder="Ou cole a URL HTTPS da foto (https://...)"
-                    className="w-full rounded-xl border bg-card px-2.5 py-1.5 text-base outline-none focus:border-primary sm:text-[11px]"
+                    className="adega-input w-full rounded-xl px-2.5 py-1.5 text-base outline-none sm:text-[11px]"
                   />
                 </div>
               </div>
 
               {/* Título */}
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label htmlFor="admin-prod-name" className="text-xs font-bold text-muted-foreground">
                   Título do produto
                 </label>
@@ -550,12 +555,12 @@ function AdminContent() {
                   maxLength={140}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full rounded-xl border bg-background px-3 py-2 text-base font-semibold outline-none focus:border-primary sm:text-sm"
+                  className="adega-input w-full rounded-xl px-3.5 py-2.5 text-base font-semibold outline-none sm:text-sm"
                 />
               </div>
 
               {/* Preço */}
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label htmlFor="admin-prod-price" className="text-xs font-bold text-muted-foreground">
                   Preço (R$)
                 </label>
@@ -567,7 +572,7 @@ function AdminContent() {
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
                   placeholder="Ex: 5,99"
-                  className="w-full rounded-xl border bg-background px-3 py-2 text-base font-extrabold text-primary outline-none focus:border-primary sm:text-sm"
+                  className="adega-input tabular-price w-full rounded-xl px-3.5 py-2.5 text-base font-black text-primary outline-none sm:text-sm"
                 />
               </div>
 
@@ -585,7 +590,7 @@ function AdminContent() {
                   <button
                     type="button"
                     onClick={() => handleResetOne(editingProduct.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs font-bold text-muted-foreground transition hover:text-foreground"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Restaurar</span>
@@ -594,7 +599,7 @@ function AdminContent() {
                 <button
                   type="submit"
                   disabled={isUploading}
-                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-black text-primary-foreground shadow transition hover:brightness-110 disabled:opacity-50"
+                  className="adega-btn-primary flex-1 rounded-xl py-3 text-sm font-black disabled:opacity-50"
                 >
                   Salvar alterações
                 </button>

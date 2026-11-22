@@ -102,8 +102,8 @@ export default function StaffAuthGate({
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
-        <div className="flex items-center gap-2.5 rounded-2xl border bg-card px-5 py-4 text-xs font-bold text-muted-foreground shadow-lg">
+      <div className="flex min-h-screen items-center justify-center px-4 text-foreground">
+        <div className="adega-card flex items-center gap-2.5 rounded-2xl px-5 py-4 text-xs font-bold text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
           <span>Verificando sessão segura...</span>
         </div>
@@ -113,24 +113,24 @@ export default function StaffAuthGate({
 
   if (status === "error") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
-        <div className="w-full max-w-sm rounded-3xl border border-destructive/35 bg-card p-6 text-center shadow-2xl">
+      <div className="flex min-h-screen items-center justify-center px-4 py-10 text-foreground">
+        <div className="adega-card-premium w-full max-w-sm rounded-3xl p-6 text-center">
           <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-destructive/15 text-destructive ring-1 ring-destructive/40">
             <Lock className="h-7 w-7" />
           </div>
           <h1 className="text-lg font-extrabold tracking-tight">{title}</h1>
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
             Não foi possível validar o acesso seguro agora. Verifique sua conexão e tente novamente.
           </p>
           <button
             type="button"
             onClick={() => setSessionRetryCount((c) => c + 1)}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110"
+            className="adega-btn-primary mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black"
           >
             <ShieldCheck className="h-4 w-4" />
             <span>Tentar novamente</span>
           </button>
-          <div className="mt-4 border-t pt-3">
+          <div className="mt-4 border-t border-white/[0.08] pt-3.5">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground transition hover:text-primary"
@@ -146,8 +146,8 @@ export default function StaffAuthGate({
 
   if (status === "locked") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground">
-        <div className="w-full max-w-sm rounded-3xl border border-primary/35 bg-card p-6 shadow-2xl">
+      <div className="flex min-h-screen items-center justify-center px-4 py-10 text-foreground">
+        <div className="adega-card-premium w-full max-w-sm rounded-3xl p-6">
           <div className="mb-5 text-center">
             <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/40">
               <Lock className="h-7 w-7" />
@@ -174,7 +174,7 @@ export default function StaffAuthGate({
                   setError(null);
                 }}
                 placeholder="Digite o PIN da equipe"
-                className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-base font-bold tracking-widest outline-none focus:border-primary sm:text-sm"
+                className="adega-input w-full rounded-xl px-3.5 py-2.5 text-base font-bold tracking-widest outline-none sm:text-sm"
               />
             </div>
 
@@ -190,7 +190,7 @@ export default function StaffAuthGate({
             <button
               type="submit"
               disabled={submitting || !pin.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-50"
+              className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black disabled:opacity-50"
             >
               {submitting ? (
                 <>
@@ -206,7 +206,7 @@ export default function StaffAuthGate({
             </button>
           </form>
 
-          <div className="mt-4 border-t pt-3 text-center">
+          <div className="mt-4 border-t border-white/[0.08] pt-3.5 text-center">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground transition hover:text-primary"

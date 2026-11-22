@@ -312,21 +312,24 @@ function MotoboyContent() {
   }, [hasActiveRoute, gpsRetryCount]);
 
   return (
-    <div className="min-h-screen bg-background pb-12 text-foreground">
-      {/* Header exclusivo do Motoboy */}
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/40">
-              <Bike className="h-5 w-5" />
+    <div className="min-h-screen pb-16 text-foreground">
+      {/* Header premium do Motoboy em vidro líquido */}
+      <header className="adega-glass-header sticky top-0 z-30">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <div className="absolute -inset-0.5 rounded-2xl bg-primary/35 blur-sm" />
+              <div className="relative grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/45 shadow-md">
+                <Bike className="h-5 w-5" />
+              </div>
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
+                <h1 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
                   App do Motoboy
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground">
@@ -337,7 +340,7 @@ function MotoboyContent() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs font-bold text-muted-foreground transition hover:border-primary hover:text-foreground"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
           >
             <Store className="h-3.5 w-3.5 text-primary" />
             <span>Loja</span>
@@ -345,21 +348,21 @@ function MotoboyContent() {
         </div>
 
         {/* Abas de status */}
-        <div role="tablist" aria-label="Status das entregas" className="mx-auto grid max-w-2xl grid-cols-3 gap-2 px-4 pb-3">
+        <div role="tablist" aria-label="Status das entregas" className="mx-auto grid max-w-2xl grid-cols-3 gap-2 px-4 pb-3.5">
           <button
             type="button"
             role="tab"
             aria-selected={tab === "novos"}
             onClick={() => handleTabChange("novos")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
               tab === "novos"
-                ? "border-primary bg-primary text-primary-foreground shadow"
-                : "bg-card text-muted-foreground hover:text-foreground"
+                ? "adega-btn-primary border-transparent"
+                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
             }`}
           >
             <span>Novos</span>
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
                 tab === "novos" ? "bg-black/20" : "bg-primary/15 text-primary"
               }`}
             >
@@ -372,15 +375,15 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "em_rota"}
             onClick={() => handleTabChange("em_rota")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
               tab === "em_rota"
-                ? "border-primary bg-primary text-primary-foreground shadow"
-                : "bg-card text-muted-foreground hover:text-foreground"
+                ? "adega-btn-primary border-transparent"
+                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
             }`}
           >
             <span>Em Rota</span>
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
                 tab === "em_rota" ? "bg-black/20" : "bg-amber-500/15 text-amber-400"
               }`}
             >
@@ -393,15 +396,15 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "entregues"}
             onClick={() => handleTabChange("entregues")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-extrabold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
               tab === "entregues"
-                ? "border-primary bg-primary text-primary-foreground shadow"
-                : "bg-card text-muted-foreground hover:text-foreground"
+                ? "adega-btn-primary border-transparent"
+                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
             }`}
           >
             <span>Entregues</span>
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
                 tab === "entregues" ? "bg-black/20" : "bg-emerald-500/15 text-emerald-400"
               }`}
             >
@@ -412,17 +415,18 @@ function MotoboyContent() {
       </header>
 
       {toast && (
-        <div role="status" className="mx-auto mt-3 max-w-2xl px-4">
-          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-300">
-            {toast}
+        <div role="status" className="mx-auto mt-3.5 max-w-2xl px-4">
+          <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{toast}</span>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-3.5 px-4 pt-4">
+      <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
         {hasActiveRoute && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold ${
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${
               driverGpsStatus === "active"
                 ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
                 : driverGpsStatus === "error"
@@ -445,7 +449,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => setGpsRetryCount((c) => c + 1)}
-                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
+                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground shadow-sm"
               >
                 Ativar GPS
               </button>
@@ -454,9 +458,9 @@ function MotoboyContent() {
         )}
 
         {tab === "novos" && emRota.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="adega-card flex flex-col gap-2.5 rounded-2xl border-amber-500/40 bg-amber-500/10 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="font-extrabold text-amber-300">
+              <p className="font-display font-extrabold text-amber-300">
                 {emRota.length}{" "}
                 {emRota.length === 1 ? "corrida aceita na rota" : "corridas aceitas na rota"}
               </p>
@@ -468,7 +472,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange("em_rota")}
-                className="rounded-xl border border-amber-500/40 bg-background px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary"
+                className="rounded-xl border border-amber-500/40 bg-background/80 px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary"
               >
                 Ver Rota ({emRota.length})
               </button>
@@ -476,7 +480,7 @@ function MotoboyContent() {
                 href={fullRouteMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-extrabold text-black transition hover:brightness-110"
+                className="adega-btn-emerald inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
               >
                 <Navigation className="h-3.5 w-3.5" />
                 <span>Abrir Maps</span>
@@ -486,10 +490,10 @@ function MotoboyContent() {
         )}
 
         {tab === "em_rota" && emRota.length > 0 && (
-          <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs">
+          <div className="adega-card-premium rounded-3xl border-emerald-500/40 p-4 text-xs">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="font-extrabold text-emerald-300">
+                <p className="font-display text-sm font-extrabold text-emerald-300">
                   Rotas da Adega ({emRota.length}{" "}
                   {emRota.length === 1 ? "entrega" : "entregas"} • mais perto → mais longe)
                 </p>
@@ -497,13 +501,13 @@ function MotoboyContent() {
                   Ordenado da entrega mais próxima da adega até a mais longe. Ao concluir uma, a próxima rota já abre.
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+              <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
                 Base: Adega da Vila
               </span>
             </div>
             {/* Visão geral numerada de todas as entregas da rota */}
-            <div className="mt-3 space-y-1.5 rounded-xl border border-emerald-500/25 bg-background/70 p-2.5">
-              <p className="text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+            <div className="adega-inset mt-3 space-y-1.5 rounded-2xl p-3">
+              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
                 Ordem das entregas (saída da Adega)
               </p>
               {emRota.map((stop, stopIdx) => {
@@ -511,7 +515,7 @@ function MotoboyContent() {
                 return (
                   <div
                     key={`overview-${stop.id}`}
-                    className={`flex items-start justify-between gap-2 rounded-lg border px-2 py-1.5 ${
+                    className={`flex items-start justify-between gap-2 rounded-xl border px-2.5 py-2 ${
                       stopIdx === 0
                         ? "border-emerald-500/40 bg-emerald-500/15"
                         : "border-red-500/40 bg-red-500/15"
@@ -529,14 +533,14 @@ function MotoboyContent() {
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-[11px] font-bold text-foreground">
-                          {stop.codigo} • {stop.cliente.nome}
+                          <span className="font-mono text-primary">{stop.codigo}</span> • {stop.cliente.nome}
                         </p>
                         <p className="truncate text-[10px] text-muted-foreground">
                           {stop.cliente.endereco}
                         </p>
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-md bg-background/80 px-1.5 py-0.5 text-[10px] font-extrabold text-foreground">
+                    <span className="tabular-price shrink-0 rounded-md border border-white/10 bg-background/80 px-1.5 py-0.5 text-[10px] font-extrabold text-foreground">
                       {km.toFixed(1)} km
                     </span>
                   </div>
@@ -545,7 +549,7 @@ function MotoboyContent() {
             </div>
 
             {emRota.length > 10 && (
-              <p className="mt-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
+              <p className="mt-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200">
                 Aviso: o Google Maps aceita no máximo 10 paradas por link. O botão abaixo abre as 10 primeiras entregas.
               </p>
             )}
@@ -554,7 +558,7 @@ function MotoboyContent() {
               href={fullRouteMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 text-sm font-black text-black shadow-md transition hover:brightness-110 active:scale-95"
+              className="adega-btn-emerald mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black"
             >
               <Navigation className="h-4 w-4" />
               <span>Entregar todas as rotas</span>
@@ -602,16 +606,18 @@ function MotoboyContent() {
         )}
 
         {activeList.length === 0 ? (
-          <div className="rounded-3xl border bg-card p-8 text-center">
-            <Bike className="mx-auto mb-2 h-8 w-8 text-muted-foreground/60" />
-            <p className="text-sm font-bold text-foreground">
+          <div className="adega-card rounded-3xl p-10 text-center">
+            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl border border-primary/25 bg-primary/10 text-primary">
+              <Bike className="h-7 w-7" />
+            </div>
+            <p className="font-display text-base font-extrabold text-foreground">
               {tab === "novos"
                 ? "Nenhum pedido novo aguardando aceite."
                 : tab === "em_rota"
                   ? "Nenhuma entrega em rota no momento."
                   : "Nenhuma entrega concluída ainda."}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
               {tab === "novos"
                 ? "Assim que a Adega separar um pedido em /pedidos e liberar para entrega, ele aparece aqui automaticamente."
                 : "Os pedidos atualizam aqui em tempo real."}
@@ -632,21 +638,23 @@ function MotoboyContent() {
             return (
               <article
                 key={order.id}
-                className={`rounded-3xl border bg-card p-4 shadow-sm transition ${
+                className={`rounded-3xl p-4 transition sm:p-5 ${
                   isNew
-                    ? "border-primary/60 ring-1 ring-primary/20"
+                    ? "adega-card-premium border-primary/55 ring-1 ring-primary/20"
                     : isActive && index === 0
-                      ? "border-emerald-500/60 ring-1 ring-emerald-500/20"
+                      ? "adega-card-premium border-emerald-500/60 ring-1 ring-emerald-500/20"
                       : isActive
-                        ? "border-red-500/50 ring-1 ring-red-500/15"
-                        : "border-border/60 opacity-90"
+                        ? "adega-card-premium border-red-500/50 ring-1 ring-red-500/15"
+                        : "adega-card opacity-90"
                 }`}
               >
                 {/* Cabeçalho do pedido */}
-                <div className="flex items-start justify-between gap-2 border-b pb-3">
+                <div className="flex items-start justify-between gap-2 border-b border-white/[0.08] pb-3.5">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-black text-primary">{order.codigo}</span>
+                      <span className="font-mono text-lg font-black tracking-tight text-primary">
+                        {order.codigo}
+                      </span>
                       {tab === "em_rota" && (
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
@@ -739,7 +747,7 @@ function MotoboyContent() {
                   </div>
 
                   <div className="text-right">
-                    <span className="block text-base font-black text-foreground">
+                    <span className="tabular-price block font-display text-lg font-black text-foreground">
                       {brl(order.total)}
                     </span>
                     <span className="text-[10px] font-bold text-muted-foreground uppercase">
@@ -755,23 +763,25 @@ function MotoboyContent() {
                 </div>
 
                 {/* Endereço GPS do cliente */}
-                <div className="mt-3 rounded-2xl border bg-background/80 p-3">
-                  <div className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <div className="adega-inset mt-3.5 rounded-2xl p-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
+                      <MapPin className="h-3.5 w-3.5" />
+                    </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold leading-snug text-foreground">
                         {order.cliente.endereco}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      <p className="tabular-price mt-0.5 text-[11px] text-muted-foreground">
                         Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
                       </p>
-                      <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
                         {mapsUsesCoords
                           ? "📍 Pino exato da rua/casa no Maps"
                           : "📍 Rota no Maps usa este endereço digitado"}
                       </p>
                       {order.cliente.localizacaoPrecisa && (
-                        <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                           🎯 Pino GPS de apoio anexado
                           {order.cliente.accuracyMetros ? ` (±${order.cliente.accuracyMetros}m)` : ""}
                         </p>
@@ -781,8 +791,8 @@ function MotoboyContent() {
                 </div>
 
                 {/* Itens do pedido para conferência */}
-                <div className="mt-3 space-y-1 rounded-2xl border bg-background/50 p-3 text-xs">
-                  <p className="mb-1 text-[10px] font-extrabold tracking-wider text-muted-foreground uppercase">
+                <div className="adega-inset mt-3 space-y-1.5 rounded-2xl p-3.5 text-xs">
+                  <p className="mb-1 text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
                     Itens para levar
                   </p>
                   {order.itens.map((it, idx) => (
@@ -790,7 +800,7 @@ function MotoboyContent() {
                       <span className="font-semibold text-foreground">
                         {it.qty}x {it.name}
                       </span>
-                      <span className="shrink-0 text-muted-foreground">
+                      <span className="tabular-price shrink-0 text-muted-foreground">
                         {brl(it.price * it.qty)}
                       </span>
                     </div>
@@ -798,7 +808,7 @@ function MotoboyContent() {
                 </div>
 
                 {/* Ações rápidas do Motoboy */}
-                <div className="mt-3.5 space-y-2">
+                <div className="mt-4 space-y-2.5">
                   {isNew && (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <button
@@ -809,7 +819,7 @@ function MotoboyContent() {
                             `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`,
                           );
                         }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-3 text-xs font-extrabold text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
+                        className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <PackageCheck className="h-4 w-4" />
                         <span>Aceitar Corrida</span>
@@ -823,7 +833,7 @@ function MotoboyContent() {
                           acceptOrderForDelivery(order.id);
                           handleTabChange("em_rota");
                         }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-extrabold text-black shadow transition hover:brightness-110 active:scale-95"
+                        className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <Navigation className="h-4 w-4" />
                         <span>Aceitar e Abrir Maps</span>
@@ -837,7 +847,7 @@ function MotoboyContent() {
                         href={mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 py-3.5 text-sm font-black text-white shadow-md transition hover:brightness-110 active:scale-95"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-sky-400 via-sky-500 to-sky-600 py-3.5 text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_26px_-10px_rgba(14,165,233,0.65)] transition hover:brightness-110 active:scale-[0.985]"
                       >
                         <Navigation className="h-4 w-4" />
                         <span>Abrir Rota no Maps (Moto)</span>
@@ -848,7 +858,7 @@ function MotoboyContent() {
                           href={mapsTextUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-background/60 py-2 text-[11px] font-bold text-muted-foreground transition hover:border-primary hover:text-foreground"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
                         >
                           <MapPin className="h-3.5 w-3.5" />
                           <span>Abrir por endereço escrito (alternativo)</span>
@@ -877,13 +887,13 @@ function MotoboyContent() {
                             href={`https://wa.me/${waPhone}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1.5 rounded-xl border bg-background py-2.5 text-xs font-bold text-foreground transition hover:border-primary"
+                            className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
                           >
                             <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
                             <span>WhatsApp Cliente</span>
                           </a>
                         ) : (
-                          <span className="flex items-center justify-center gap-1.5 rounded-xl border bg-background/50 py-2.5 text-xs font-bold text-muted-foreground opacity-60">
+                          <span className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] py-2.5 text-xs font-bold text-muted-foreground opacity-60">
                             <MessageCircle className="h-3.5 w-3.5" />
                             <span>Sem WhatsApp</span>
                           </span>
@@ -937,7 +947,7 @@ function MotoboyContent() {
                             );
                           }
                         }}
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-black shadow transition hover:brightness-110 active:scale-95"
+                        className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         <span>

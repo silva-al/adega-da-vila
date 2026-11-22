@@ -272,14 +272,14 @@ const ProductCard = memo(function ProductCard({
 
   return (
     <div
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition hover:border-primary/70 ${compact ? "w-[122px] shrink-0 sm:w-[138px]" : ""
+      className={`adega-card adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[126px] shrink-0 sm:w-[144px]" : ""
         }`}
     >
       {/* Image Area (clickable to open quick view) */}
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-white text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
+        className={`relative w-full overflow-hidden bg-gradient-to-b from-white to-[#f6f3ec] text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
           }`}
       >
         {!imgError ? (
@@ -289,7 +289,7 @@ const ProductCard = memo(function ProductCard({
             loading="lazy"
             decoding="async"
             onError={() => setImgError(true)}
-            className="h-full w-full object-contain p-1 transition duration-300 group-hover:scale-105"
+            className="h-full w-full object-contain p-1.5 transition duration-300 ease-out group-hover:scale-105"
           />
         ) : (
           <div className="grid h-full w-full place-items-center text-5xl">{p.emoji}</div>
@@ -298,17 +298,17 @@ const ProductCard = memo(function ProductCard({
         {/* Top Badges */}
         <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-start justify-between gap-1">
           {p.discountPct ? (
-            <span className="rounded bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow">
+            <span className="tabular-price rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
               -{p.discountPct}%
             </span>
           ) : p.badge ? (
-            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-extrabold text-primary-foreground shadow">
+            <span className="rounded-full bg-primary px-1.5 py-0.5 text-[9px] font-extrabold text-primary-foreground shadow-sm">
               {p.badge}
             </span>
           ) : (
             <span />
           )}
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 backdrop-blur-sm">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 ring-1 ring-white/15 backdrop-blur-md">
             <ThermometerSnowflake className="h-2.5 w-2.5" />
             {p.temp}
           </span>
@@ -318,7 +318,7 @@ const ProductCard = memo(function ProductCard({
         {p.returnable && (
           <span
             title="Garrafa retornável (Apenas o líquido)"
-            className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-600/95 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow"
+            className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-600/95 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm ring-1 ring-white/15"
           >
             ♻️ Retornável
           </span>
@@ -326,16 +326,16 @@ const ProductCard = memo(function ProductCard({
       </button>
 
       {/* Content */}
-      <div className={`flex flex-1 flex-col ${compact ? "p-2 sm:p-2.5" : "p-3 sm:p-3.5"}`}>
+      <div className={`flex flex-1 flex-col ${compact ? "p-2.5" : "p-3 sm:p-3.5"}`}>
         {!compact && (
-          <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+          <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
             {p.cat}
           </span>
         )}
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`line-clamp-2 text-left font-bold leading-snug hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+          className={`line-clamp-2 text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
             }`}
         >
           {p.name}
@@ -344,13 +344,13 @@ const ProductCard = memo(function ProductCard({
           <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
         )}
 
-        <div className={`mt-auto ${compact ? "pt-1.5" : "pt-3"}`}>
+        <div className={`mt-auto ${compact ? "pt-2" : "pt-3"}`}>
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <span className={`font-extrabold text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
+            <span className={`tabular-price font-display font-extrabold tracking-tight text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
             {p.originalPrice && p.originalPrice > p.price && (
-              <span className="text-[10px] text-muted-foreground line-through">
+              <span className="tabular-price text-[10px] text-muted-foreground line-through">
                 {brl(p.originalPrice)}
               </span>
             )}
@@ -359,7 +359,7 @@ const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onSelect?.(p)}
-              className="mb-1.5 inline-flex w-full items-center justify-between rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-extrabold text-primary transition hover:bg-primary/20"
+              className="tabular-price mb-1.5 inline-flex w-full items-center justify-between rounded-lg border border-primary/35 bg-primary/10 px-2 py-0.5 text-[10px] font-extrabold text-primary transition hover:border-primary/60 hover:bg-primary/20"
             >
               <span>{p.comboLabel ?? "Combo"}</span>
               <span>{brl(p.comboPrice)}</span>
@@ -367,21 +367,21 @@ const ProductCard = memo(function ProductCard({
           )}
 
           {qty > 0 ? (
-            <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 p-0.5">
+            <div className="flex items-center justify-between rounded-xl border border-primary/45 bg-primary/10 p-0.5 shadow-inner">
               <button
                 type="button"
                 aria-label={`Remover uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, -1)}
-                className="grid h-7 w-7 place-items-center rounded-md bg-secondary text-xs font-bold text-foreground transition active:scale-95"
+                className="grid h-7 w-7 place-items-center rounded-lg bg-secondary/90 text-xs font-bold text-foreground transition hover:bg-secondary active:scale-95"
               >
                 −
               </button>
-              <span className="text-xs font-extrabold text-primary">{qty}</span>
+              <span className="tabular-price text-xs font-black text-primary">{qty}</span>
               <button
                 type="button"
                 aria-label={`Adicionar uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, 1)}
-                className="grid h-7 w-7 place-items-center rounded-md bg-primary text-xs font-bold text-primary-foreground transition active:scale-95"
+                className="adega-btn-primary grid h-7 w-7 place-items-center rounded-lg text-xs font-black"
               >
                 +
               </button>
@@ -390,7 +390,7 @@ const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onChange(p.id, 1)}
-              className={`w-full rounded-lg bg-primary font-extrabold text-primary-foreground transition hover:brightness-110 active:scale-95 ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
+              className={`adega-btn-primary w-full rounded-xl font-extrabold ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
                 }`}
             >
               + Adicionar
@@ -427,16 +427,19 @@ function HorizontalShelf({
 
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase sm:text-sm">
-          {title}
-        </h2>
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="h-3.5 w-1 rounded-full bg-primary/85 shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_60%,transparent)]" />
+          <h2 className="text-xs font-extrabold tracking-widest text-foreground/90 uppercase sm:text-sm">
+            {title}
+          </h2>
+        </div>
         <div className="flex items-center gap-1.5">
           {onViewAll && (
             <button
               type="button"
               onClick={onViewAll}
-              className="mr-1 text-xs font-bold text-primary hover:underline"
+              className="mr-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary transition hover:border-primary/50 hover:bg-primary/20"
             >
               Ver todas →
             </button>
@@ -445,7 +448,7 @@ function HorizontalShelf({
             type="button"
             aria-label="Rolar para esquerda"
             onClick={() => scrollBy(-1)}
-            className="hidden h-7 w-7 place-items-center rounded-full border bg-card text-muted-foreground transition hover:border-primary hover:text-foreground sm:grid"
+            className="hidden h-7 w-7 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-muted-foreground transition hover:border-primary/60 hover:bg-white/[0.08] hover:text-foreground sm:grid"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -453,13 +456,13 @@ function HorizontalShelf({
             type="button"
             aria-label="Rolar para direita"
             onClick={() => scrollBy(1)}
-            className="hidden h-7 w-7 place-items-center rounded-full border bg-card text-muted-foreground transition hover:border-primary hover:text-foreground sm:grid"
+            className="hidden h-7 w-7 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-muted-foreground transition hover:border-primary/60 hover:bg-white/[0.08] hover:text-foreground sm:grid"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
-      <div ref={scrollerRef} className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+      <div ref={scrollerRef} className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none">
         {products.map((p) => (
           <ProductCard
             key={`${title}-${p.id}`}
@@ -2195,25 +2198,25 @@ function Index() {
       {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
 
       {proximityAlertOrder && (
-        <div className="fixed top-3 right-3 left-3 z-50 mx-auto max-w-xl animate-bounce rounded-2xl border-2 border-amber-400 bg-card/95 p-3.5 shadow-2xl backdrop-blur-md">
+        <div className="adega-card-premium fixed top-3 right-3 left-3 z-50 mx-auto max-w-xl animate-bounce rounded-2xl border-amber-400/70 p-3.5 shadow-2xl backdrop-blur-xl">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500 text-black">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500 text-black shadow-md">
                 <Bell className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-black text-amber-400 uppercase">
+                <p className="text-xs font-black tracking-wide text-amber-400 uppercase">
                   Motoboy chegando (&lt;500m)!
                 </p>
                 <p className="text-xs font-bold text-foreground">
-                  Pedido {proximityAlertOrder.codigo} está quase na sua porta. Prepare-se para receber!
+                  Pedido <span className="font-mono text-primary">{proximityAlertOrder.codigo}</span> está quase na sua porta. Prepare-se para receber!
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setProximityAlertOrder(null)}
-              className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="rounded-lg p-1 text-muted-foreground transition hover:bg-white/10 hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
@@ -2221,25 +2224,28 @@ function Index() {
         </div>
       )}
 
-      {/* App-style Sticky Header */}
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-md">
+      {/* App-style Sticky Header em vidro líquido */}
+      <header className="adega-glass-header sticky top-0 z-30">
         <div className="mx-auto max-w-6xl px-4 py-3 sm:px-5">
           <div className="flex items-center justify-between gap-3">
             {/* Brand + Address */}
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex shrink-0 items-center gap-2">
-                <img
-                  src="/logo.png"
-                  alt="Logo Adega da Vila"
-                  className="h-9 w-9 rounded-full border border-primary/50 object-cover shadow-sm sm:h-10 sm:w-10"
-                />
+              <div className="flex shrink-0 items-center gap-2.5">
+                <div className="relative">
+                  <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
+                  <img
+                    src="/logo.png"
+                    alt="Logo Adega da Vila"
+                    className="relative h-9 w-9 rounded-full border border-primary/55 object-cover shadow-md sm:h-10 sm:w-10"
+                  />
+                </div>
                 <span className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
                   Adega<span className="text-primary">DaVila</span>
                 </span>
                 <button
                   onClick={handleReopenAgeModal}
                   title="Verificação +18"
-                  className="rounded-full bg-[#E74C3C]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/30 transition hover:bg-[#E74C3C]/25"
+                  className="rounded-full bg-[#E74C3C]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/35 transition hover:bg-[#E74C3C]/25"
                 >
                   +18
                 </button>
@@ -2250,7 +2256,7 @@ function Index() {
                 href={ADEGA_MAPS_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full border bg-card px-3.5 py-1.5 text-left transition hover:border-primary md:flex md:max-w-sm"
+                className="hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-left transition hover:border-primary/60 hover:bg-white/[0.07] md:flex md:max-w-sm"
                 title="Abrir rota no Google Maps até a Adega da Vila"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -2259,7 +2265,9 @@ function Index() {
                     {ADEGA_ADDRESS_LABEL}
                   </span>
                 </span>
-                <span className="shrink-0 text-[10px] font-bold text-primary">Maps</span>
+                <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary">
+                  Maps
+                </span>
               </a>
             </div>
 
@@ -2268,12 +2276,12 @@ function Index() {
               {latestOrder && (
                 <button
                   onClick={() => setOrdersOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-full border bg-card px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary sm:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08] sm:inline-flex"
                 >
                   <ReceiptText className="h-3.5 w-3.5 text-primary" />
                   <span>Meus Pedidos</span>
                   {activeOrders.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-black text-emerald-400">
+                    <span className="tabular-price inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-black text-emerald-400">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                       {activeOrders.length}
                     </span>
@@ -2283,7 +2291,7 @@ function Index() {
 
               <button
                 onClick={() => setCartOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-sm transition hover:brightness-110 active:scale-95 sm:px-5 sm:text-sm"
+                className="adega-btn-primary tabular-price inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold sm:px-5 sm:text-sm"
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{count > 0 ? `${count} · ${brl(subtotal)}` : "Sacola"}</span>
@@ -2297,7 +2305,7 @@ function Index() {
               href={ADEGA_MAPS_URL}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-1.5 text-left text-xs transition hover:border-primary md:hidden"
+              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-left text-xs transition hover:border-primary/60 md:hidden"
               title="Abrir rota no Google Maps até a Adega da Vila"
             >
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -2306,25 +2314,25 @@ function Index() {
                   {ADEGA_ADDRESS_LABEL}
                 </span>
               </span>
-              <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
+              <span className="shrink-0 rounded-full border border-accent/25 bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                 ⚡ {selectedZone.tempoMin}
               </span>
             </a>
 
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 ref={searchInputRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="O que vamos beber hoje? Ex: cerveja, whisky, gelo..."
-                className="w-full rounded-full border bg-card py-2.5 pr-9 pl-10 text-sm outline-none transition focus:border-primary"
+                className="adega-input w-full rounded-full py-2.5 pr-9 pl-10 text-sm outline-none"
               />
               {search && (
                 <button
                   onClick={() => setSearch("")}
                   aria-label="Limpar busca"
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -2336,15 +2344,15 @@ function Index() {
 
       {/* Order Confirmation Toast */}
       {orderSuccessToast && (
-        <div className="mx-auto mt-3 max-w-6xl px-4 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/50 bg-accent/15 px-4 py-3 text-xs font-bold text-accent sm:text-sm">
+        <div className="mx-auto mt-3.5 max-w-6xl px-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/45 bg-accent/15 px-4 py-3 text-xs font-bold text-accent shadow-lg backdrop-blur-md sm:text-sm">
             <span className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 shrink-0" />
               {orderSuccessToast}
             </span>
             <button
               onClick={() => setOrdersOpen(true)}
-              className="rounded-xl bg-accent px-3 py-1.5 text-xs font-extrabold text-accent-foreground"
+              className="rounded-xl bg-accent px-3 py-1.5 text-xs font-extrabold text-accent-foreground shadow-sm transition hover:brightness-110"
             >
               Ver status →
             </button>
@@ -2354,8 +2362,8 @@ function Index() {
 
       <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
         {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
-        <section className="mb-3.5">
-          <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[128px] sm:gap-2.5">
+        <section className="mb-4">
+          <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[128px] sm:gap-3">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
               const isComboTile = c.id === "Combos";
@@ -2372,13 +2380,13 @@ function Index() {
                     className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                   >
                     <div
-                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 bg-[#120f0a] p-1 transition sm:h-20 sm:p-1.5 ${active
-                          ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
-                          : "border-amber-500/50 group-hover:border-amber-400"
+                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-20 sm:p-1.5 ${active
+                          ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
+                          : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                         }`}
                     >
                       <div className="flex items-center justify-between px-0.5">
-                        <span className="rounded-full border border-orange-400/70 px-1 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
+                        <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1.5 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
                           Especial
                         </span>
                         <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
@@ -2387,7 +2395,7 @@ function Index() {
                         {c.images.map((img, idx) => (
                           <div
                             key={idx}
-                            className="flex h-9 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 sm:h-11"
+                            className="flex h-9 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-11"
                           >
                             <img
                               src={img}
@@ -2419,13 +2427,13 @@ function Index() {
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition sm:h-20 ${active
+                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] p-1.5 shadow-md transition duration-200 sm:h-20 ${active
                         ? "border-primary ring-2 ring-primary/40 shadow-glow"
-                        : "border-border/40 group-hover:border-primary/60"
+                        : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
                       }`}
                   >
                     {c.badge && (
-                      <span className="absolute top-1 left-1 rounded bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white">
+                      <span className="absolute top-1 left-1 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
                         {c.badge}
                       </span>
                     )}
@@ -2435,7 +2443,7 @@ function Index() {
                           key={idx}
                           src={img}
                           alt={c.label}
-                          className="h-12 w-10 rounded object-contain sm:h-14 sm:w-12"
+                          className="h-12 w-10 rounded object-contain transition duration-300 group-hover:scale-105 sm:h-14 sm:w-12"
                         />
                       ))}
                     </div>
@@ -2453,25 +2461,27 @@ function Index() {
         </section>
 
         {/* Grandes Marcas (Logo acima para o cliente escolher) */}
-        <section className="mb-4">
-          <div className="mb-2 flex items-baseline justify-between">
+        <section className="mb-5">
+          <div className="mb-2.5 flex items-baseline justify-between">
             <div>
-              <h2 className="text-lg font-extrabold sm:text-xl">Cerveja Gelada</h2>
-              <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              <h2 className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
+                Cerveja Gelada
+              </h2>
+              <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
                 Grandes Marcas
               </p>
             </div>
             {selectedBrand && (
               <button
                 onClick={() => setSelectedBrand(null)}
-                className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition hover:bg-primary/25"
+                className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition hover:bg-primary/25"
               >
                 Marca: {selectedBrand} ✕
               </button>
             )}
           </div>
 
-          <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+          <div className="flex gap-3 overflow-x-auto pb-1.5 scrollbar-none">
             {/* First card in Grandes Marcas: VIP Combos */}
             <button
               type="button"
@@ -2484,16 +2494,17 @@ function Index() {
               className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
             >
               <div
-                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border-2 bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center transition sm:h-24 sm:w-24 ${cat === "Combos"
+                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center shadow-lg transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
                     ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
-                    : "border-amber-500/50 group-hover:border-amber-400"
+                    : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                   }`}
               >
-                <Crown className="h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
-                <span className="mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
+                <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/20 blur-lg" />
+                <Crown className="relative h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
+                <span className="relative mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
                   COMBO
                 </span>
-                <span className="text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
+                <span className="relative text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
                   Whisky &amp; Gin
                 </span>
               </div>
@@ -2516,12 +2527,16 @@ function Index() {
                     }`}
                 >
                   <div
-                    className={`h-20 w-20 overflow-hidden rounded-2xl border-2 transition sm:h-24 sm:w-24 ${active
-                        ? "border-primary ring-2 ring-primary/40 shadow-glow"
-                        : "border-transparent group-hover:border-primary/50"
+                    className={`h-20 w-20 overflow-hidden rounded-2xl border shadow-md transition duration-200 sm:h-24 sm:w-24 ${active
+                        ? "border-primary ring-2 ring-primary/45 shadow-glow"
+                        : "border-white/12 group-hover:-translate-y-0.5 group-hover:border-primary/60"
                       }`}
                   >
-                    <img src={b.image} alt={b.name} className="h-full w-full object-cover" />
+                    <img
+                      src={b.image}
+                      alt={b.name}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
                   </div>
                   <span
                     className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
@@ -2554,7 +2569,7 @@ function Index() {
                     <span>›</span>
                     <span className="font-semibold text-foreground">{activeBrandObj.name}</span>
                   </div>
-                  <h2 className="mb-3 text-2xl font-extrabold sm:text-3xl">
+                  <h2 className="mb-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
                     {activeBrandObj.name}
                   </h2>
                 </div>
@@ -2563,24 +2578,24 @@ function Index() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   {!activeBrandObj && (
-                    <h2 className="text-base font-extrabold sm:text-lg">
+                    <h2 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
                       {search.trim() ? `Busca: "${search}"` : cat}
                     </h2>
                   )}
-                  <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                  <span className="tabular-price rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
                     {list.length} {list.length === 1 ? "produto" : "produtos"}
                   </span>
                 </div>
                 <button
                   onClick={resetToHome}
-                  className="rounded-full border bg-card px-3 py-1 text-xs font-bold text-primary transition hover:border-primary"
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-bold text-primary transition hover:border-primary/60 hover:bg-white/[0.08]"
                 >
                   Limpar filtro ✕
                 </button>
               </div>
 
               {list.length === 0 ? (
-                <div className="rounded-2xl border bg-card p-8 text-center">
+                <div className="adega-card rounded-3xl p-8 text-center">
                   <p className="text-sm font-semibold text-muted-foreground">
                     Nenhuma bebida encontrada com esses filtros.
                   </p>
@@ -2588,14 +2603,14 @@ function Index() {
               ) : cat === "Combos" && !search.trim() ? (
                 <div className="space-y-4">
                   {/* VIP Black & Gold Lounge Header */}
-                  <div className="relative overflow-hidden rounded-3xl border border-amber-500/40 bg-gradient-to-br from-[#1f1708] via-[#0e0b06] to-[#1a1307] p-4 shadow-xl sm:p-6">
-                    <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-amber-500/15 blur-2xl" />
+                  <div className="adega-card-vip relative overflow-hidden rounded-3xl p-4 sm:p-6">
+                    <div className="pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full bg-amber-500/20 blur-3xl" />
                     <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
                           <Crown className="h-3 w-3" /> Adega da Vila • Noite VIP
                         </span>
-                        <h3 className="mt-2 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 bg-clip-text text-xl font-black text-transparent sm:text-2xl">
+                        <h3 className="mt-2 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 bg-clip-text font-display text-xl font-black text-transparent sm:text-2xl">
                           Brindar com os Amigos
                         </h3>
                         <p className="mt-1 text-xs text-amber-100/80 sm:text-sm">
@@ -2613,7 +2628,7 @@ function Index() {
                             type="button"
                             onClick={() => setComboTab(tab.id)}
                             className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${comboTab === tab.id
-                                ? "bg-gradient-to-r from-amber-400 to-yellow-500 text-black shadow"
+                                ? "adega-btn-primary"
                                 : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
                               }`}
                           >
@@ -2638,12 +2653,12 @@ function Index() {
                         return (
                           <div
                             key={`vip-${p.id}`}
-                            className="group flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-md transition hover:border-amber-400/70"
+                            className="adega-card-hover group flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-lg"
                           >
                             <button
                               type="button"
                               onClick={() => setSelectedProduct(p)}
-                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-white p-1.5 ring-1 ring-amber-400/40"
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/40"
                             >
                               <img
                                 src={p.image}
@@ -2653,13 +2668,13 @@ function Index() {
                             </button>
 
                             <div className="min-w-0 flex-1">
-                              <span className="text-[10px] font-black tracking-wider text-amber-400 uppercase">
+                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase">
                                 {isWhisky ? "Whisky" : "Gin / Vodka"}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setSelectedProduct(p)}
-                                className="mt-0.5 block w-full truncate text-left text-sm font-extrabold text-amber-50 hover:text-amber-300"
+                                className="mt-0.5 block w-full truncate text-left font-display text-sm font-extrabold text-amber-50 transition hover:text-amber-300"
                               >
                                 {p.name}
                               </button>
@@ -2675,7 +2690,7 @@ function Index() {
                                     >
                                       −
                                     </button>
-                                    <span className="text-xs font-black text-amber-300">{qty}</span>
+                                    <span className="tabular-price text-xs font-black text-amber-300">{qty}</span>
                                     <button
                                       type="button"
                                       onClick={() => change(p.id, 1)}
@@ -2693,7 +2708,7 @@ function Index() {
                                     <span className="block text-[9px] font-bold text-amber-200/70 uppercase">
                                       Só Garrafa
                                     </span>
-                                    <span className="text-xs font-black text-amber-100">
+                                    <span className="tabular-price text-xs font-black text-amber-100">
                                       {brl(p.price)}
                                     </span>
                                   </button>
@@ -2703,12 +2718,12 @@ function Index() {
                                   <button
                                     type="button"
                                     onClick={() => setSelectedProduct(p)}
-                                    className="flex-1 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 px-3 py-1.5 text-left text-black shadow transition hover:brightness-110 active:scale-95"
+                                    className="adega-btn-primary flex-1 rounded-xl px-3 py-1.5 text-left"
                                   >
                                     <span className="block text-[9px] font-black uppercase">
                                       {p.comboLabel ?? "Combo"} • 4 Red Bull + 4 Gelos
                                     </span>
-                                    <span className="text-xs font-black">
+                                    <span className="tabular-price text-xs font-black">
                                       {brl(p.comboPrice)} →
                                     </span>
                                   </button>
@@ -2758,12 +2773,14 @@ function Index() {
               return (
                 <section
                   key={sec.id}
-                  className="rounded-3xl border border-amber-500/35 bg-gradient-to-br from-[#1b1408] via-[#0e0b06] to-[#171107] p-3.5 shadow-lg sm:p-4"
+                  className="adega-card-vip rounded-3xl p-4 sm:p-5"
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <div className="mb-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Crown className="h-4 w-4 text-amber-400" />
-                      <h2 className="bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text text-xs font-black tracking-wider text-transparent uppercase sm:text-sm">
+                      <span className="grid h-6 w-6 place-items-center rounded-lg bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/30">
+                        <Crown className="h-3.5 w-3.5" />
+                      </span>
+                      <h2 className="bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-widest text-transparent uppercase sm:text-sm">
                         {sec.title}
                       </h2>
                     </div>
@@ -2774,7 +2791,7 @@ function Index() {
                         setCat("Combos");
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }}
-                      className="text-xs font-extrabold text-amber-300 hover:underline"
+                      className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-500/20"
                     >
                       Ver Cardápio VIP →
                     </button>
@@ -2783,12 +2800,12 @@ function Index() {
                     {secItems.map((p) => (
                       <div
                         key={`home-vip-${p.id}`}
-                        className="flex w-[156px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2 transition hover:border-amber-400/70 sm:w-[172px]"
+                        className="adega-card-hover flex w-[158px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2.5 sm:w-[174px]"
                       >
                         <button
                           type="button"
                           onClick={() => setSelectedProduct(p)}
-                          className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-white p-1.5"
+                          className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
                         >
                           <img
                             src={p.image}
@@ -2796,17 +2813,17 @@ function Index() {
                             className="h-full w-full object-contain"
                           />
                         </button>
-                        <p className="line-clamp-2 min-h-[2rem] text-xs font-bold text-amber-50">
+                        <p className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-snug text-amber-50">
                           {p.name}
                         </p>
-                        <p className="mt-1 text-[11px] font-semibold text-amber-200/80">
+                        <p className="tabular-price mt-1 text-[11px] font-semibold text-amber-200/80">
                           Garrafa {brl(p.price)}
                         </p>
                         {p.comboPrice != null ? (
                           <button
                             type="button"
                             onClick={() => setSelectedProduct(p)}
-                            className="mt-1.5 w-full rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                            className="adega-btn-primary tabular-price mt-1.5 w-full rounded-xl py-1.5 text-[11px] font-black"
                           >
                             Combo {brl(p.comboPrice)}
                           </button>
@@ -2814,7 +2831,7 @@ function Index() {
                           <button
                             type="button"
                             onClick={() => change(p.id, 1)}
-                            className="mt-1.5 w-full rounded-lg border border-amber-500/40 bg-black/50 py-1.5 text-[11px] font-extrabold text-amber-200 hover:border-amber-400"
+                            className="tabular-price mt-1.5 w-full rounded-xl border border-amber-500/40 bg-black/50 py-1.5 text-[11px] font-extrabold text-amber-200 transition hover:border-amber-400"
                           >
                             + Garrafa {brl(p.price)}
                           </button>
@@ -2847,25 +2864,25 @@ function Index() {
       {/* Product Detail Quick-View Modal with Horizontal Related Carousel */}
       {selectedProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => closeOverlay(() => setSelectedProduct(null))}
         >
           <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border bg-card px-5 pb-5 shadow-2xl sm:rounded-3xl sm:px-6 sm:pb-6"
+            className="adega-card-premium max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl px-5 pb-5 sm:rounded-3xl sm:px-6 sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 border-b bg-card/95 pt-4 pb-3 backdrop-blur-sm sm:pt-5">
+            <div className="sticky top-0 z-10 mb-4 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-card/90 pt-4 pb-3 backdrop-blur-xl sm:pt-5">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => closeOverlay(() => setSelectedProduct(null))}
                   aria-label="Voltar"
-                  className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-xs font-bold text-foreground transition hover:border-primary"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.09]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                   <span>Voltar</span>
                 </button>
-                <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                <span className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
                   {selectedProduct.cat}
                 </span>
               </div>
@@ -2873,7 +2890,7 @@ function Index() {
                 type="button"
                 onClick={() => closeOverlay(() => setSelectedProduct(null))}
                 aria-label="Fechar"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border bg-secondary text-foreground shadow-sm transition hover:bg-secondary/80"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-foreground shadow-sm transition hover:border-white/20 hover:bg-white/[0.12]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2881,7 +2898,7 @@ function Index() {
 
             <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-2xl border bg-white sm:w-44"
+                className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-white to-[#f6f3ec] shadow-md sm:w-44"
               >
                 <img
                   src={selectedProduct.image}
@@ -2889,20 +2906,22 @@ function Index() {
                   className="h-full w-full object-contain p-1.5 sm:p-2"
                 />
                 {selectedProduct.discountPct && (
-                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
+                  <span className="tabular-price absolute top-1.5 left-1.5 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
                     -{selectedProduct.discountPct}%
                   </span>
                 )}
               </div>
 
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-extrabold leading-tight sm:text-xl">{selectedProduct.name}</h3>
+                <h3 className="font-display text-base font-extrabold leading-tight tracking-tight sm:text-xl">
+                  {selectedProduct.name}
+                </h3>
                 <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground sm:text-sm">
                   {selectedProduct.desc} · {selectedProduct.temp}
                 </p>
 
                 <div className="mt-2 flex items-baseline gap-2 sm:mt-3">
-                  <span className="text-xl font-extrabold text-foreground sm:text-2xl">
+                  <span className="tabular-price font-display text-xl font-extrabold text-foreground sm:text-2xl">
                     {brl(
                       selectedProduct.comboPrice != null && purchaseMode === "combo"
                         ? selectedProduct.comboPrice
@@ -2910,7 +2929,7 @@ function Index() {
                     )}
                   </span>
                   {selectedProduct.originalPrice && purchaseMode === "bottle" && (
-                    <span className="text-xs text-muted-foreground line-through sm:text-sm">
+                    <span className="tabular-price text-xs text-muted-foreground line-through sm:text-sm">
                       {brl(selectedProduct.originalPrice)}
                     </span>
                   )}
@@ -2922,23 +2941,23 @@ function Index() {
                       type="button"
                       onClick={() => setPurchaseMode("bottle")}
                       className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "bottle"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground hover:text-foreground"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span className="block">Só a Garrafa</span>
-                      <span className="text-xs font-extrabold">{brl(selectedProduct.price)}</span>
+                      <span className="tabular-price text-xs font-extrabold">{brl(selectedProduct.price)}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setPurchaseMode("combo")}
                       className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "combo"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground hover:text-foreground"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span className="block">{selectedProduct.comboLabel ?? "Combo"}</span>
-                      <span className="text-xs font-extrabold">
+                      <span className="tabular-price text-xs font-extrabold">
                         {brl(selectedProduct.comboPrice)}
                       </span>
                     </button>
@@ -2961,25 +2980,25 @@ function Index() {
                       .map((f) => `${iceFlavors[f]}x ${f}`)
                       .join(", ");
                     return (
-                      <div className="mt-2.5 space-y-2 rounded-xl border border-primary/30 bg-background/70 p-2.5">
+                      <div className="adega-inset mt-2.5 space-y-2 rounded-2xl border-primary/30 p-3">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-extrabold text-primary">
                             4x Red Bull + 4x Gelos Saborizados
                           </span>
                           <span
-                            className={`font-bold ${totalIce === 4 ? "text-emerald-400" : "text-amber-400"
+                            className={`tabular-price font-bold ${totalIce === 4 ? "text-emerald-400" : "text-amber-400"
                               }`}
                           >
                             {totalIce}/4 gelos
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
                             onClick={() =>
                               applyPreset({ "Gelo de Coco": 4, Melancia: 0, Tropical: 0, Morango: 0 })
                             }
-                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                            className="adega-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-foreground"
                           >
                             4x Coco
                           </button>
@@ -2988,7 +3007,7 @@ function Index() {
                             onClick={() =>
                               applyPreset({ "Gelo de Coco": 0, Melancia: 4, Tropical: 0, Morango: 0 })
                             }
-                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                            className="adega-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-foreground"
                           >
                             4x Melancia
                           </button>
@@ -2997,7 +3016,7 @@ function Index() {
                             onClick={() =>
                               applyPreset({ "Gelo de Coco": 1, Melancia: 1, Tropical: 1, Morango: 1 })
                             }
-                            className="rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold hover:border-primary"
+                            className="adega-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-foreground"
                           >
                             1 de cada
                           </button>
@@ -3008,7 +3027,7 @@ function Index() {
                             return (
                               <div
                                 key={flavor}
-                                className="flex items-center justify-between rounded-lg border bg-card px-2 py-1 text-[11px]"
+                                className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px]"
                               >
                                 <span className="truncate font-semibold">{flavor}</span>
                                 <div className="flex items-center gap-1">
@@ -3016,16 +3035,16 @@ function Index() {
                                     type="button"
                                     onClick={() => updateIce(flavor, -1)}
                                     disabled={q === 0}
-                                    className="grid h-5 w-5 place-items-center rounded bg-secondary font-bold disabled:opacity-30"
+                                    className="grid h-5 w-5 place-items-center rounded-md bg-secondary font-bold transition active:scale-95 disabled:opacity-30"
                                   >
                                     −
                                   </button>
-                                  <span className="w-3 text-center font-bold">{q}</span>
+                                  <span className="tabular-price w-3 text-center font-bold">{q}</span>
                                   <button
                                     type="button"
                                     onClick={() => updateIce(flavor, 1)}
                                     disabled={totalIce >= 4}
-                                    className="grid h-5 w-5 place-items-center rounded bg-primary font-bold text-primary-foreground disabled:opacity-30"
+                                    className="adega-btn-primary grid h-5 w-5 place-items-center rounded-md font-bold disabled:opacity-30"
                                   >
                                     +
                                   </button>
@@ -3041,7 +3060,7 @@ function Index() {
                             addComboToCart(selectedProduct, `4x Red Bull + Gelos: ${iceSummary}`);
                             closeOverlay(() => setSelectedProduct(null));
                           }}
-                          className="w-full rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 disabled:opacity-40"
+                          className="adega-btn-primary tabular-price w-full rounded-xl px-4 py-2.5 text-xs font-extrabold disabled:opacity-40"
                         >
                           {totalIce === 4
                             ? `+ Adicionar Combo (${brl(selectedProduct.comboPrice)})`
@@ -3053,19 +3072,19 @@ function Index() {
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
                     {(cart[selectedProduct.id] ?? 0) > 0 ? (
-                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-1">
+                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
                         <button
                           onClick={() => change(selectedProduct.id, -1)}
-                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground"
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
                         >
                           −
                         </button>
-                        <span className="min-w-5 text-center text-sm font-extrabold text-primary">
+                        <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
                           {cart[selectedProduct.id]}
                         </span>
                         <button
                           onClick={() => change(selectedProduct.id, 1)}
-                          className="grid h-8 w-8 place-items-center rounded-lg bg-primary font-bold text-primary-foreground"
+                          className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
                         >
                           +
                         </button>
@@ -3073,7 +3092,7 @@ function Index() {
                     ) : (
                       <button
                         onClick={() => change(selectedProduct.id, 1)}
-                        className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-extrabold text-primary-foreground transition hover:brightness-110 sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
+                        className="adega-btn-primary w-full rounded-xl px-4 py-2.5 text-xs font-extrabold sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
                       >
                         + Adicionar à Sacola
                       </button>
@@ -3084,7 +3103,7 @@ function Index() {
             </div>
 
             {/* Horizontal Related Products inside modal */}
-            <div className="mt-4 border-t pt-3.5 sm:mt-5 sm:pt-4">
+            <div className="mt-4 border-t border-white/[0.08] pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
                 title="Outras bebidas para você"
                 products={catalogProducts.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
@@ -3098,16 +3117,19 @@ function Index() {
       )}
 
       {/* Store Footer */}
-      <footer className="mx-auto mt-10 max-w-6xl border-t px-4 py-6 text-xs text-muted-foreground sm:px-5">
+      <footer className="mx-auto mt-10 max-w-6xl border-t border-white/[0.08] px-4 py-7 text-xs text-muted-foreground sm:px-5">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Adega da Vila"
-              className="h-10 w-10 rounded-full border border-primary/40 object-cover"
-            />
+            <div className="relative">
+              <div className="absolute -inset-0.5 rounded-full bg-primary/30 blur-sm" />
+              <img
+                src="/logo.png"
+                alt="Adega da Vila"
+                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+              />
+            </div>
             <div>
-              <p className="font-bold text-foreground">
+              <p className="font-display font-bold text-foreground">
                 Adega da Vila • Comércio Varejista de Bebidas
               </p>
               <a
@@ -3124,7 +3146,7 @@ function Index() {
             href="https://instagram.com/adegadavila19"
             target="_blank"
             rel="noreferrer"
-            className="rounded-full border bg-card px-3.5 py-1.5 font-semibold text-primary transition hover:border-primary"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-1.5 font-bold text-primary transition hover:border-primary/60 hover:bg-white/[0.08]"
           >
             @adegadavila19
           </a>
@@ -3135,7 +3157,7 @@ function Index() {
       {count > 0 && !cartOpen && (
         <button
           onClick={() => setCartOpen(true)}
-          className="fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center justify-between rounded-full bg-primary px-5 py-3.5 text-sm font-extrabold text-primary-foreground shadow-glow transition hover:brightness-110 active:scale-95 md:bottom-6"
+          className="adega-btn-primary tabular-price fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-md items-center justify-between rounded-full px-5 py-3.5 text-sm font-extrabold md:bottom-6"
         >
           <span>
             Ver sacola ({count} {count === 1 ? "item" : "itens"})
@@ -3145,7 +3167,7 @@ function Index() {
       )}
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-md md:hidden">
+      <nav className="adega-glass-bar fixed inset-x-0 bottom-0 z-30 md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-4">
           <button
             onClick={() => {
@@ -3163,7 +3185,7 @@ function Index() {
               window.scrollTo({ top: 0, behavior: "smooth" });
               setTimeout(() => searchInputRef.current?.focus(), 200);
             }}
-            className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground"
+            className="flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground transition hover:text-foreground"
           >
             <Search className="h-5 w-5" />
             <span>Buscar</span>
@@ -3171,12 +3193,12 @@ function Index() {
 
           <button
             onClick={() => setOrdersOpen(true)}
-            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-foreground"
+            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground transition hover:text-foreground"
           >
             <div className="relative">
               <ReceiptText className="h-5 w-5" />
               {activeOrders.length > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-extrabold text-black">
+                <span className="tabular-price absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-extrabold text-black shadow-sm">
                   {activeOrders.length}
                 </span>
               )}
@@ -3186,12 +3208,12 @@ function Index() {
 
           <button
             onClick={() => setCartOpen(true)}
-            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground hover:text-primary"
+            className="relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold text-muted-foreground transition hover:text-primary"
           >
             <div className="relative">
               <ShoppingBag className="h-5 w-5" />
               {count > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground">
+                <span className="tabular-price absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground shadow-sm">
                   {count}
                 </span>
               )}
@@ -3210,7 +3232,7 @@ function Index() {
             setConfirmTrackingCancel(false);
             setTrackingSheetOpen(true);
           }}
-          className={`fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-card/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-md transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${count > 0 ? "bottom-[136px]" : "bottom-[70px]"
+          className={`adega-card-premium fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border-emerald-500/45 px-3.5 py-2.5 text-left backdrop-blur-xl transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${count > 0 ? "bottom-[136px]" : "bottom-[70px]"
             }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -3239,11 +3261,11 @@ function Index() {
                         ? "✅ Pedido separado e liberado!"
                         : "🍺 Separando seu pedido"}
                 </span>
-                <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
                   {trackingOrder.codigo || `#${trackingOrder.id.slice(-4).toUpperCase()}`}
                 </span>
               </div>
-              <p className="truncate text-[11px] font-semibold text-emerald-300">
+              <p className="tabular-price truncate text-[11px] font-semibold text-emerald-300">
                 {trackingStopIdx >= 0
                   ? `Entrega ${trackingStopIdx + 1} de ${activeRouteOrders.length}${trackingDriverLive
                     ? ` • ~${trackingDriverLive.etaMin} min (${trackingDriverLive.distMeters < 1000
@@ -3257,7 +3279,7 @@ function Index() {
             </div>
           </div>
 
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-black shadow">
+          <span className="adega-btn-emerald inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black">
             <Navigation className="h-3 w-3" />
             <span>Ver mapa</span>
           </span>
@@ -3277,7 +3299,7 @@ function Index() {
           {cancelledTrackingOrder && !trackingOrder ? (
             /* Tela moderna de confirmação de cancelamento + estorno na hora (PIX / Débito / Crédito) */
             <div
-              className="flex h-[100dvh] w-full flex-col justify-between overflow-y-auto bg-[#12100d] p-6 text-foreground shadow-2xl sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-white/10"
+              className="adega-card-premium flex h-[100dvh] w-full flex-col justify-between overflow-y-auto p-6 text-foreground sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
@@ -3389,7 +3411,7 @@ function Index() {
                     setCancelledTrackingOrderId(null);
                     setOrdersOpen(true);
                   }}
-                  className="w-full rounded-2xl bg-primary py-3.5 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110"
+                  className="adega-btn-primary w-full rounded-2xl py-3.5 text-sm font-black"
                 >
                   Ver em Meus Pedidos
                 </button>
@@ -3504,10 +3526,10 @@ function Index() {
                           Previsão de chegada
                         </p>
                         <div className="flex items-baseline gap-2">
-                          <span className="font-display text-2xl font-black tracking-tight text-white sm:text-3xl">
+                          <span className="tabular-price font-display text-2xl font-black tracking-tight text-white sm:text-3xl">
                             ~{trackingDriverLive.etaMin} min
                           </span>
-                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
+                          <span className="tabular-price rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
                             {trackingDriverLive.distMeters < 1000
                               ? `${Math.round(trackingDriverLive.distMeters)} m`
                               : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km`}
@@ -3750,19 +3772,24 @@ function Index() {
       {/* Customer Orders Modal (Simple tracking without Driver App) */}
       {ordersOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-center"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-center md:p-4"
           onClick={() => closeOverlay(() => setOrdersOpen(false))}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border bg-card p-5 md:rounded-3xl"
+            className="adega-card-premium w-full max-w-md rounded-t-3xl p-5 md:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-muted md:hidden" />
-            <div className="mb-4 flex items-center justify-between border-b pb-3">
-              <h2 className="text-lg font-extrabold">Meus Pedidos</h2>
+            <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/15 md:hidden" />
+            <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3.5">
+              <div>
+                <h2 className="font-display text-lg font-extrabold tracking-tight">Meus Pedidos</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Acompanhe separação, rota e estornos em tempo real
+                </p>
+              </div>
               <button
                 onClick={() => closeOverlay(() => setOrdersOpen(false))}
-                className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+                className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-muted-foreground transition hover:border-white/20 hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3780,7 +3807,7 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => void requestBrowserNotifications()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                      className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
                     >
                       <Bell className="h-3.5 w-3.5" />
                       <span>Ligar avisos</span>
@@ -3791,15 +3818,17 @@ function Index() {
             )}
 
             {myOrders.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
+              <p className="py-10 text-center text-sm text-muted-foreground">
                 Você ainda não fez nenhum pedido hoje.
               </p>
             ) : (
               <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
                 {myOrders.map((o) => (
-                  <div key={o.id} className="rounded-2xl border bg-background p-3.5 space-y-2">
+                  <div key={o.id} className="adega-inset rounded-2xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-sm font-extrabold text-primary">Pedido {o.codigo}</span>
+                      <span className="font-mono text-sm font-black tracking-tight text-primary">
+                        Pedido {o.codigo}
+                      </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${o.status === "CANCELADO"
                             ? "bg-destructive/15 text-destructive"
@@ -3887,14 +3916,14 @@ function Index() {
                                 setTrackingSheetOpen(true);
                                 setOrdersOpen(false);
                               }}
-                              className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-black text-black hover:brightness-110"
+                              className="adega-btn-emerald rounded-xl px-3 py-1.5 text-[10px] font-black"
                             >
                               Acompanhar no mapa
                             </button>
                           </div>
                         );
                       })()}
-                    <div className="border-t pt-2 text-xs space-y-1">
+                    <div className="border-t border-white/[0.08] pt-2 text-xs space-y-1">
                       {o.itens.map((it, idx) => (
                         <div
                           key={`${o.id}-${it.productId}-${idx}`}
@@ -3903,11 +3932,11 @@ function Index() {
                           <span>
                             {it.qty}x {it.name}
                           </span>
-                          <span>{brl(it.price * it.qty)}</span>
+                          <span className="tabular-price">{brl(it.price * it.qty)}</span>
                         </div>
                       ))}
                     </div>
-                    <div className="flex justify-between border-t pt-2 text-sm font-extrabold">
+                    <div className="flex justify-between border-t border-white/[0.08] pt-2 text-sm font-extrabold">
                       <span>
                         Total (
                         {o.metodoPgto === "PIX"
@@ -3919,7 +3948,7 @@ function Index() {
                               : "Cartão de Crédito"}
                         )
                       </span>
-                      <span className="text-primary">{brl(o.total)}</span>
+                      <span className="tabular-price font-display text-primary">{brl(o.total)}</span>
                     </div>
                     {isAwaitingOnlinePayment(o) && (
                       <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
@@ -4045,18 +4074,20 @@ function Index() {
       {/* Checkout Drawer / Bottom Sheet */}
       {cartOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-background/75 backdrop-blur-sm md:items-stretch md:justify-end"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-stretch md:justify-end"
           onClick={() => closeOverlay(() => setCartOpen(false))}
         >
           <aside
-            className="flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-3xl border-t bg-card p-5 md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-t-0 md:border-l md:p-6"
+            className="adega-card-premium flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-3xl p-5 md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-y-0 md:border-r-0 md:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1.5 w-12 shrink-0 rounded-full bg-muted md:hidden" />
+            <div className="mx-auto mb-3 h-1.5 w-12 shrink-0 rounded-full bg-white/15 md:hidden" />
 
-            <div className="mb-4 flex items-center justify-between gap-2 border-b pb-3.5">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
               <div>
-                <h2 className="text-xl font-extrabold sm:text-2xl">Sua Sacola</h2>
+                <h2 className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
+                  Sua Sacola
+                </h2>
                 <p className="text-[11px] text-muted-foreground sm:text-xs">
                   Entrega expressa • {selectedZone.tempoMin}
                 </p>
@@ -4075,7 +4106,7 @@ function Index() {
                 <button
                   onClick={() => closeOverlay(() => setCartOpen(false))}
                   aria-label="Fechar sacola"
-                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:border-white/20 hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                   <span className="hidden sm:inline">Fechar</span>
@@ -4094,32 +4125,32 @@ function Index() {
                   {comboCart.map((c) => (
                     <li
                       key={c.uid}
-                      className="flex items-center gap-3 rounded-xl border border-primary/35 bg-background p-2.5"
+                      className="adega-inset flex items-center gap-3 rounded-2xl border-primary/35 p-2.5"
                     >
                       <img
                         src={c.image}
                         alt={c.name}
-                        className="h-12 w-12 shrink-0 rounded-lg bg-white object-contain p-0.5"
+                        className="h-12 w-12 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-sm"
                       />
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="truncate font-semibold leading-tight text-primary">
                           {c.name}
                         </p>
                         <p className="truncate text-[11px] text-muted-foreground">{c.details}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="tabular-price text-xs text-muted-foreground">
                           {brl(c.price)} • Subtotal {brl(c.price * c.qty)}
                         </p>
                       </div>
                       <button
                         onClick={() => changeComboQty(c.uid, -1)}
-                        className="h-7 w-7 rounded-full bg-secondary font-bold"
+                        className="h-7 w-7 rounded-full bg-secondary font-bold transition active:scale-95"
                       >
                         −
                       </button>
-                      <span className="w-4 text-center text-sm font-bold">{c.qty}</span>
+                      <span className="tabular-price w-4 text-center text-sm font-bold">{c.qty}</span>
                       <button
                         onClick={() => changeComboQty(c.uid, 1)}
-                        className="h-7 w-7 rounded-full bg-primary font-bold text-primary-foreground"
+                        className="adega-btn-primary h-7 w-7 rounded-full font-bold"
                       >
                         +
                       </button>
@@ -4137,29 +4168,29 @@ function Index() {
                   {items.map((i) => (
                     <li
                       key={i.id}
-                      className="flex items-center gap-3 rounded-xl border bg-background p-2.5"
+                      className="adega-inset flex items-center gap-3 rounded-2xl p-2.5"
                     >
                       <img
                         src={i.image}
                         alt={i.name}
-                        className="h-12 w-12 shrink-0 rounded-lg object-cover bg-muted"
+                        className="h-12 w-12 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-sm"
                       />
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="truncate font-semibold leading-tight">{i.name}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="tabular-price text-xs text-muted-foreground">
                           {brl(i.price)} • Subtotal {brl(i.price * i.qty)}
                         </p>
                       </div>
                       <button
                         onClick={() => change(i.id, -1)}
-                        className="h-7 w-7 rounded-full bg-secondary font-bold"
+                        className="h-7 w-7 rounded-full bg-secondary font-bold transition active:scale-95"
                       >
                         −
                       </button>
-                      <span className="w-4 text-center text-sm font-bold">{i.qty}</span>
+                      <span className="tabular-price w-4 text-center text-sm font-bold">{i.qty}</span>
                       <button
                         onClick={() => change(i.id, 1)}
-                        className="h-7 w-7 rounded-full bg-primary font-bold text-primary-foreground"
+                        className="adega-btn-primary h-7 w-7 rounded-full font-bold"
                       >
                         +
                       </button>
@@ -4178,17 +4209,17 @@ function Index() {
 
                 {/* Checkout Recommendations (Mais pedidas & mesmo nicho) */}
                 {checkoutRecommendations.length > 0 && (
-                  <div className="border-t pt-3.5">
-                    <p className="mb-2 text-[11px] font-extrabold tracking-wider text-primary uppercase">
+                  <div className="border-t border-white/[0.08] pt-3.5">
+                    <p className="mb-2 text-[11px] font-extrabold tracking-widest text-primary uppercase">
                       Suas mais pedidas & mesmo nicho
                     </p>
                     <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none">
                       {checkoutRecommendations.map((rec) => (
                         <div
                           key={`chk-${rec.id}`}
-                          className="flex w-[118px] shrink-0 flex-col overflow-hidden rounded-xl border bg-background p-2"
+                          className="adega-inset flex w-[120px] shrink-0 flex-col overflow-hidden rounded-2xl p-2"
                         >
-                          <div className="mb-1.5 h-16 w-full overflow-hidden rounded-lg bg-white p-1">
+                          <div className="mb-1.5 h-16 w-full overflow-hidden rounded-xl bg-white p-1">
                             <img
                               src={rec.image}
                               alt={rec.name}
@@ -4199,14 +4230,14 @@ function Index() {
                             {rec.name}
                           </p>
                           <div className="mt-1.5 flex items-center justify-between gap-1">
-                            <span className="text-xs font-extrabold text-foreground">
+                            <span className="tabular-price text-xs font-extrabold text-foreground">
                               {brl(rec.price)}
                             </span>
                             <button
                               type="button"
                               onClick={() => change(rec.id, 1)}
                               aria-label={`Adicionar ${rec.name}`}
-                              className="grid h-6 w-6 place-items-center rounded-md bg-primary text-xs font-black text-primary-foreground transition hover:brightness-110 active:scale-95"
+                              className="adega-btn-primary grid h-6 w-6 place-items-center rounded-lg text-xs font-black"
                             >
                               +
                             </button>
@@ -4218,8 +4249,8 @@ function Index() {
                 )}
 
                 {/* Customer & Delivery Data */}
-                <div className="space-y-3 border-t pt-4 text-xs">
-                  <p className="font-bold tracking-wider text-muted-foreground uppercase">
+                <div className="space-y-3 border-t border-white/[0.08] pt-4 text-xs">
+                  <p className="font-extrabold tracking-widest text-muted-foreground uppercase">
                     1. Dados para Entrega
                   </p>
                   <div className="grid grid-cols-2 gap-2">
@@ -4232,7 +4263,7 @@ function Index() {
                       }}
                       autoComplete="name"
                       placeholder="Seu nome completo"
-                      className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
                     />
                     <input
                       ref={phoneInputRef}
@@ -4245,12 +4276,12 @@ function Index() {
                       }}
                       autoComplete="tel"
                       placeholder="WhatsApp com DDD"
-                      className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
                     />
                   </div>
 
                   {/* CEP-first exact location */}
-                  <div className="space-y-2 rounded-xl border bg-background/60 p-3">
+                  <div className="adega-inset space-y-2 rounded-2xl p-3">
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
                         <input
@@ -4259,7 +4290,7 @@ function Index() {
                           placeholder="CEP (ex: 01310-100)"
                           inputMode="numeric"
                           maxLength={9}
-                          className="w-full rounded-xl border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-primary"
+                          className="adega-input w-full rounded-xl px-3 py-2 font-mono text-xs outline-none"
                         />
                         {cepLoading && (
                           <Loader2 className="absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
@@ -4269,7 +4300,7 @@ function Index() {
                         type="button"
                         onClick={() => void lookupCep(cep)}
                         disabled={cepLoading}
-                        className="shrink-0 rounded-xl bg-primary/15 px-3 py-2 text-xs font-bold text-primary transition hover:bg-primary/25 disabled:opacity-50"
+                        className="shrink-0 rounded-xl border border-primary/35 bg-primary/15 px-3 py-2 text-xs font-bold text-primary transition hover:bg-primary/25 disabled:opacity-50"
                       >
                         Buscar CEP
                       </button>
@@ -4294,7 +4325,7 @@ function Index() {
                           );
                         }}
                         placeholder="Rua / Avenida"
-                        className="col-span-2 rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                        className="adega-input col-span-2 rounded-xl px-3 py-2 outline-none"
                       />
                       <input
                         ref={numberInputRef}
@@ -4312,7 +4343,7 @@ function Index() {
                           );
                         }}
                         placeholder="Número"
-                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                        className="adega-input rounded-xl px-3 py-2 outline-none"
                       />
                     </div>
 
@@ -4331,7 +4362,7 @@ function Index() {
                           );
                         }}
                         placeholder="Bairro"
-                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                        className="adega-input rounded-xl px-3 py-2 outline-none"
                       />
                       <input
                         value={complement}
@@ -4347,7 +4378,7 @@ function Index() {
                           );
                         }}
                         placeholder="Complemento / Apto"
-                        className="rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                        className="adega-input rounded-xl px-3 py-2 outline-none"
                       />
                     </div>
 
@@ -4365,14 +4396,14 @@ function Index() {
                         );
                       }}
                       placeholder="Cidade / UF"
-                      className="w-full rounded-xl border bg-background px-3 py-2 outline-none focus:border-primary"
+                      className="adega-input w-full rounded-xl px-3 py-2 outline-none"
                     />
                   </div>
                 </div>
 
                 {/* Payment Method Selector */}
-                <div className="space-y-3 border-t pt-4 text-xs">
-                  <p className="font-bold tracking-wider text-muted-foreground uppercase">
+                <div className="space-y-3 border-t border-white/[0.08] pt-4 text-xs">
+                  <p className="font-extrabold tracking-widest text-muted-foreground uppercase">
                     2. Forma de Pagamento
                   </p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -4392,9 +4423,9 @@ function Index() {
                           void handleStartPixPayment();
                         }
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "PIX"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "PIX"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
                         }`}
                     >
                       <QrCode className="h-4 w-4" />
@@ -4408,9 +4439,9 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_CREDITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_CREDITO"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_CREDITO"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
                         }`}
                     >
                       <CreditCard className="h-4 w-4" />
@@ -4424,9 +4455,9 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_DEBITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_DEBITO"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_DEBITO"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
                         }`}
                     >
                       <CreditCard className="h-4 w-4" />
@@ -4435,9 +4466,9 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PAGAR_NA_ENTREGA")}
-                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 font-bold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "bg-background text-muted-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
+                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
+                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
                         }`}
                     >
                       <Bike className="h-4 w-4" />
@@ -4446,12 +4477,12 @@ function Index() {
                   </div>
 
                   {paymentMethod === "PIX" && (
-                    <div className="space-y-3 rounded-2xl border border-primary/35 bg-background p-3.5">
+                    <div className="adega-inset space-y-3 rounded-2xl border-primary/35 p-3.5">
                       {isMercadoPagoConfigured ? (
                         pendingPixPayment ? (
                           <div className="flex flex-col items-center gap-3">
                             <div className="text-center space-y-0.5">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
+                              <span className="tabular-price inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
                                 <QrCode className="h-3 w-3" />
                                 QR CODE PIX OFICIAL • {brl(pendingPixPayment.amount)}
                               </span>
@@ -4464,10 +4495,10 @@ function Index() {
                               <img
                                 src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
                                 alt="QR Code Pix"
-                                className="h-44 w-44 rounded-2xl bg-white p-2 shadow-md"
+                                className="h-44 w-44 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/20"
                               />
                             ) : (
-                              <div className="grid h-36 w-36 place-items-center rounded-2xl bg-white p-2 text-black">
+                              <div className="grid h-36 w-36 place-items-center rounded-2xl bg-white p-2 text-black shadow-lg">
                                 <QrCode className="h-28 w-28" />
                               </div>
                             )}
@@ -4477,7 +4508,7 @@ function Index() {
                               <button
                                 type="button"
                                 onClick={() => handleCopyPixCode(pendingPixPayment.qrCode)}
-                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-xs font-black text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
+                                className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-black"
                               >
                                 {pixCopied ? (
                                   <>
@@ -4639,7 +4670,7 @@ function Index() {
 
                   {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
                     !isMercadoPagoConfigured && (
-                      <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                      <div className="adega-inset space-y-1.5 rounded-2xl p-3.5">
                         <div className="flex items-center justify-between text-xs font-bold text-foreground">
                           <span className="flex items-center gap-1.5">
                             <CreditCard className="h-4 w-4 text-primary" />
@@ -4661,7 +4692,7 @@ function Index() {
                     )}
 
                   {paymentMethod === "PAGAR_NA_ENTREGA" && (
-                    <div className="space-y-1.5 rounded-2xl border bg-background p-3.5">
+                    <div className="adega-inset space-y-1.5 rounded-2xl p-3.5">
                       <div className="flex items-center justify-between text-xs font-bold text-foreground">
                         <span className="flex items-center gap-1.5">
                           <Bike className="h-4 w-4 text-primary" />
@@ -4687,8 +4718,8 @@ function Index() {
                     >
                       <Suspense
                         fallback={
-                          <div className="flex items-center justify-center gap-2 rounded-2xl border bg-background py-6 text-xs text-muted-foreground">
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          <div className="adega-inset flex items-center justify-center gap-2 rounded-2xl py-6 text-xs text-muted-foreground">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
                             <span>Carregando formulário de cartão...</span>
                           </div>
                         }
@@ -4715,10 +4746,10 @@ function Index() {
                 </div>
 
                 {/* Totals & Submit */}
-                <div className="space-y-2 border-t pt-4">
+                <div className="space-y-2 border-t border-white/[0.08] pt-4">
                   <div className="flex justify-between text-sm text-muted-foreground">
                     <span>Subtotal ({count} itens)</span>
-                    <span>{brl(subtotal)}</span>
+                    <span className="tabular-price">{brl(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-sm text-muted-foreground">
                     <span>
@@ -4736,11 +4767,11 @@ function Index() {
                         return `Taxa de entrega (${kmText} km${gpsSuffix}${surchargeLabel})`;
                       })()}
                     </span>
-                    <span>{brl(fee)}</span>
+                    <span className="tabular-price">{brl(fee)}</span>
                   </div>
-                  <div className="flex justify-between text-lg font-extrabold">
+                  <div className="flex justify-between pt-1 font-display text-lg font-extrabold">
                     <span>Total</span>
-                    <span className="text-primary">{brl(total)}</span>
+                    <span className="tabular-price text-primary">{brl(total)}</span>
                   </div>
 
                   {notifSupported && notifPermission !== "granted" && (
@@ -4755,7 +4786,7 @@ function Index() {
                           <button
                             type="button"
                             onClick={() => void requestBrowserNotifications()}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                            className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
                           >
                             <Bell className="h-3.5 w-3.5" />
                             <span>Ligar avisos</span>
@@ -4792,7 +4823,7 @@ function Index() {
                             handleFinalizeOrder();
                           }
                         }}
-                        className="mt-2 w-full rounded-full bg-primary py-3.5 text-sm font-extrabold text-primary-foreground shadow-lg transition hover:brightness-110 disabled:opacity-40"
+                        className="adega-btn-primary tabular-price mt-2 w-full rounded-full py-3.5 text-sm font-extrabold disabled:opacity-40"
                       >
                         {paymentMethod === "PIX"
                           ? pixGenerating
@@ -4818,16 +4849,18 @@ function Index() {
       {/* ==================== CEP / ADDRESS MODAL ==================== */}
       {addressModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => closeOverlay(() => setAddressModalOpen(false))}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6"
+            className="adega-card-premium w-full max-w-md rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b pb-3">
+            <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>
-                <h2 className="text-lg font-extrabold">Onde você quer receber?</h2>
+                <h2 className="font-display text-lg font-extrabold tracking-tight">
+                  Onde você quer receber?
+                </h2>
                 <p className="text-xs text-muted-foreground">
                   Comece digitando seu CEP para localizar o endereço exato.
                 </p>
@@ -4836,7 +4869,7 @@ function Index() {
                 type="button"
                 onClick={() => closeOverlay(() => setAddressModalOpen(false))}
                 aria-label="Fechar endereço"
-                className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+                className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-muted-foreground transition hover:border-white/20 hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -4852,7 +4885,7 @@ function Index() {
                     inputMode="numeric"
                     maxLength={9}
                     autoFocus
-                    className="w-full rounded-xl border bg-background px-3 py-2.5 font-mono text-sm outline-none focus:border-primary"
+                    className="adega-input w-full rounded-xl px-3 py-2.5 font-mono text-sm outline-none"
                   />
                   {cepLoading && (
                     <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
@@ -4862,7 +4895,7 @@ function Index() {
                   type="button"
                   onClick={() => void lookupCep(cep)}
                   disabled={cepLoading}
-                  className="shrink-0 rounded-xl bg-primary px-3.5 py-2.5 text-xs font-bold text-primary-foreground transition hover:brightness-110 disabled:opacity-50"
+                  className="adega-btn-primary shrink-0 rounded-xl px-3.5 py-2.5 text-xs font-extrabold disabled:opacity-50"
                 >
                   Buscar CEP
                 </button>
@@ -4887,7 +4920,7 @@ function Index() {
                     );
                   }}
                   placeholder="Rua / Avenida"
-                  className="col-span-2 rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                  className="adega-input col-span-2 rounded-xl px-3 py-2.5 outline-none"
                 />
                 <input
                   value={addressNumber}
@@ -4903,7 +4936,7 @@ function Index() {
                     );
                   }}
                   placeholder="Número"
-                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
                 />
               </div>
 
@@ -4922,7 +4955,7 @@ function Index() {
                     );
                   }}
                   placeholder="Bairro"
-                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
                 />
                 <input
                   value={complement}
@@ -4938,7 +4971,7 @@ function Index() {
                     );
                   }}
                   placeholder="Complemento"
-                  className="rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
                 />
               </div>
 
@@ -4956,13 +4989,13 @@ function Index() {
                   );
                 }}
                 placeholder="Cidade / UF"
-                className="w-full rounded-xl border bg-background px-3 py-2.5 outline-none focus:border-primary"
+                className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
               />
 
               <button
                 type="button"
                 onClick={() => closeOverlay(() => setAddressModalOpen(false))}
-                className="mt-2 w-full rounded-full bg-primary py-3 text-sm font-extrabold text-primary-foreground shadow-md transition hover:brightness-110"
+                className="adega-btn-primary mt-2 w-full rounded-full py-3 text-sm font-extrabold"
               >
                 Confirmar Localização
               </button>
@@ -4998,17 +5031,17 @@ function Index() {
           onClick={() => setConfirmedOrder(null)}
         >
           <div
-            className={`w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl border bg-card p-6 shadow-2xl ${isAwaitingOnlinePayment(confirmedOrder)
-                ? "border-amber-500/40"
-                : "border-emerald-500/40"
+            className={`adega-card-premium w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl p-6 ${isAwaitingOnlinePayment(confirmedOrder)
+                ? "border-amber-500/45"
+                : "border-emerald-500/45"
               }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-2">
               <div
-                className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${isAwaitingOnlinePayment(confirmedOrder)
-                    ? "bg-amber-500/20 text-amber-400"
-                    : "bg-emerald-500/20 text-emerald-400"
+                className={`mx-auto grid h-16 w-16 place-items-center rounded-2xl ring-1 ${isAwaitingOnlinePayment(confirmedOrder)
+                    ? "bg-amber-500/20 text-amber-400 ring-amber-400/35"
+                    : "bg-emerald-500/20 text-emerald-400 ring-emerald-400/35"
                   }`}
               >
                 {isAwaitingOnlinePayment(confirmedOrder) ? (
@@ -5018,7 +5051,7 @@ function Index() {
                 )}
               </div>
               <span
-                className={`inline-block rounded-full px-3 py-1 text-xs font-black ${isAwaitingOnlinePayment(confirmedOrder)
+                className={`inline-block rounded-full px-3 py-1 text-xs font-black tracking-wide ${isAwaitingOnlinePayment(confirmedOrder)
                     ? "bg-amber-500/15 text-amber-300"
                     : "bg-emerald-500/15 text-emerald-400"
                   }`}
@@ -5027,13 +5060,13 @@ function Index() {
                   ? "AGUARDANDO CONFIRMAÇÃO"
                   : "PEDIDO CONFIRMADO"}
               </span>
-              <h2 className="text-xl font-black text-foreground">
+              <h2 className="font-display text-xl font-black text-foreground">
                 {isAwaitingOnlinePayment(confirmedOrder)
                   ? "Pagamento em análise pelo banco"
                   : "Seu pedido foi recebido!"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Código: <strong className="text-primary font-mono text-sm">{confirmedOrder.codigo}</strong>
+                Código: <strong className="font-mono text-sm text-primary">{confirmedOrder.codigo}</strong>
               </p>
               {isAwaitingOnlinePayment(confirmedOrder) && (
                 <p className="text-[11px] font-semibold text-amber-200">
@@ -5054,7 +5087,7 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => void requestBrowserNotifications()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                      className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
                     >
                       <Bell className="h-3.5 w-3.5" />
                       <span>Ligar avisos</span>
@@ -5064,26 +5097,28 @@ function Index() {
               </div>
             )}
 
-            <div className="mt-4 space-y-3 rounded-2xl border bg-background/70 p-3.5 text-xs">
+            <div className="adega-inset mt-4 space-y-3 rounded-2xl p-3.5 text-xs">
               <div className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <div className="min-w-0">
                   <p className="font-bold text-foreground">Endereço de Entrega:</p>
                   <p className="text-muted-foreground">{confirmedOrder.cliente.endereco}</p>
                 </div>
               </div>
 
-              <div className="border-t pt-2 space-y-1">
-                <p className="font-bold text-muted-foreground uppercase text-[10px]">Itens solicitados:</p>
+              <div className="border-t border-white/[0.08] pt-2 space-y-1">
+                <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+                  Itens solicitados:
+                </p>
                 {confirmedOrder.itens.map((it, idx) => (
                   <div key={`${confirmedOrder.id}-${it.productId}-${idx}`} className="flex justify-between text-muted-foreground">
                     <span>{it.qty}x {it.name}</span>
-                    <span className="font-semibold text-foreground">{brl(it.price * it.qty)}</span>
+                    <span className="tabular-price font-semibold text-foreground">{brl(it.price * it.qty)}</span>
                   </div>
                 ))}
               </div>
 
-              <div className="border-t pt-2 flex justify-between font-black text-sm">
+              <div className="flex justify-between border-t border-white/[0.08] pt-2 text-sm font-black">
                 <span>
                   Total (
                   {confirmedOrder.metodoPgto === "PIX"
@@ -5099,7 +5134,7 @@ function Index() {
                           : "Crédito na Entrega"}
                   ):
                 </span>
-                <span className="text-primary">{brl(confirmedOrder.total)}</span>
+                <span className="tabular-price font-display text-primary">{brl(confirmedOrder.total)}</span>
               </div>
             </div>
 
@@ -5111,7 +5146,7 @@ function Index() {
                   setConfirmedOrder(null);
                   setOrdersOpen(true);
                 }}
-                className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-black text-black shadow-lg transition hover:brightness-110 active:scale-95"
+                className="adega-btn-emerald w-full rounded-2xl py-3.5 text-sm font-black"
               >
                 Ver em Meus Pedidos
               </button>
@@ -5119,7 +5154,7 @@ function Index() {
               <button
                 type="button"
                 onClick={() => setConfirmedOrder(null)}
-                className="w-full rounded-2xl border bg-card py-2.5 text-xs font-bold text-muted-foreground hover:text-foreground"
+                className="w-full rounded-2xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-muted-foreground transition hover:border-white/20 hover:text-foreground"
               >
                 Voltar às Compras
               </button>
