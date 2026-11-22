@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
@@ -14,5 +17,24 @@ describe("App routing", () => {
       const matches = router.matchRoutes(path);
       expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
     }
+  });
+
+  it("configures PWA manifest with minimal-ui to suppress Chrome Android URL copy popup", () => {
+    const raw = readFileSync(resolve(process.cwd(), "public/manifest.json"), "utf8");
+    const manifest = JSON.parse(raw) as {
+      id?: string;
+      start_url?: string;
+      scope?: string;
+      display?: string;
+      theme_color?: string;
+      background_color?: string;
+    };
+
+    expect(manifest.id).toBe("/");
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.scope).toBe("/");
+    expect(manifest.display).toBe("minimal-ui");
+    expect(manifest.theme_color).toBe("#0e0b06");
+    expect(manifest.background_color).toBe("#0e0b06");
   });
 });

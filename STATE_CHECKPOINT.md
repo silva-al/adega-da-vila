@@ -1,9 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 23:42 (-03:00)  
+**Última atualização:** 2026-11-21 23:58 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Remoção do aviso flutuante `"Toque para copiar o URL desse app"` no app instalado (PWA Android/Xiaomi) (`public/manifest.json`, `src/test/app-routing.test.tsx`)**:
+  - **Causa raiz confirmada no código do Chromium (`WebappActionsNotificationManager.java`)**: o modo `"display": "standalone"` dispara automaticamente a notificação persistente `WEBAPP_ACTIONS` (`"Toque para copiar o URL desse app"` / `Compartilhar` / `Abrir no navegador Chrome`) a cada retomada do app — e em celulares Xiaomi (HyperOS/MIUI) ela abre como banner flutuante no topo da tela toda hora.
+  - **Correção definitiva**: alterado `"display": "minimal-ui"` em `public/manifest.json` (condição nativa em que o Chromium pula `WebappActionsNotificationManager` mantendo 100% da instalação como app PWA e das notificações de entrega), adicionados `"id": "/"` e `"scope": "/"` e alinhado `"theme_color": "#0e0b06"` ao fundo escuro da loja para a barra superior se integrar ao tema sem destacar.
+  - **Recuperação pós-desligamento**: reparados os ponteiros locais `.git/refs/heads/main` e `.git/refs/remotes/origin/main` zerados pelo desligamento abrupto (`git fsck --full` limpo) e adicionado teste de regressão em `src/test/app-routing.test.tsx`.
 - **Remoção do bloco "Entregador Adega da Vila / Moto Entrega Expressa / Rota no Maps (Moto)" da tela de rastreamento do cliente (`src/routes/index.tsx`)**:
   - Removida a seção inferior com nome do entregador, resumo de pagamento/total e botão `"Rota no Maps (Moto)"` do cartão de trajeto na tela de rastreamento ao vivo do cliente (`/`), deixando a visualização mais limpa apenas com **Saída • Adega da Vila** e **Destino • Seu Endereço**, além de remover o import não utilizado `buildMapsDirectionsUrl`.
 - **Redesign Moderno & Premium nos 4 links (`/`, `/pedidos`, `/motoboy`, `/admin`) preservando 100% as cores oficiais da empresa + Recuperação pós-desligamento (`src/styles.css`, `src/routes/__root.tsx`, `src/routes/index.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/components/AgeVerificationModal.tsx`, `src/components/StaffAuthGate.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
@@ -237,8 +241,8 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
-- `src/routes/index.tsx`
-- `src/start.ts`
+- `public/manifest.json`
+- `src/test/app-routing.test.tsx`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com o bloco do entregador e o botão `Rota no Maps (Moto)` removidos da tela de rastreamento do cliente.
+- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com `display: "minimal-ui"` no PWA (para testar imediatamente em celulares que já instalaram a versão antiga, basta desinstalar o atalho/app e instalar de novo após o deploy).

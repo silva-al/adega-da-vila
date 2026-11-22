@@ -1,11 +1,13 @@
 {
+  "id": "/",
   "name": "Adega da Vila • Delivery de Bebidas",
   "short_name": "Adega da Vila",
   "description": "Delivery de Bebidas Geladas (+18) em Hortolândia/SP com entrega rápida e rastreio ao vivo.",
   "start_url": "/",
-  "display": "standalone",
+  "scope": "/",
+  "display": "minimal-ui",
   "background_color": "#0e0b06",
-  "theme_color": "#f59e0b",
+  "theme_color": "#0e0b06",
   "orientation": "portrait-primary",
   "lang": "pt-BR",
   "icons": [
