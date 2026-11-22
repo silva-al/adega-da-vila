@@ -4,8 +4,10 @@ export type StaffRole = "admin" | "pedidos" | "motoboy";
 
 export const SESSION_COOKIE_NAME = "adega_staff_session";
 export const CUSTOMER_REFUND_COOKIE_NAME = "adega_customer_refunds";
+export const CUSTOMER_UID_COOKIE_NAME = "adega_customer_uid";
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 horas
 const CUSTOMER_REFUND_COOKIE_TTL_SECONDS = 24 * 60 * 60; // 24 horas
+const CUSTOMER_UID_COOKIE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 dias
 const CUSTOMER_REFUND_MAX_ENTRIES = 8;
 const LOGIN_WINDOW_MS = 15 * 60_000; // 15 minutos
 const LOGIN_MAX_ATTEMPTS = 5;
@@ -276,6 +278,63 @@ export async function hasCustomerRefundCookie(
     }
   }
   return false;
+}
+
+/**
+ * Grava cookie HttpOnly assinado com o identificador único do cliente (cli-<uuid>),
+ * garantindo isolamento individual e prova criptográfica adicional de titularidade no estorno.
+ */
+export async function buildCustomerUidSetCookie(
+  request: Request,
+  env: EnvLike,
+  customerUid: string,
+): Promise<string | null> {
+  const cleanUid = customerUid
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64);
+  if (!cleanUid || cleanUid.length < 6) return null;
+
+  const sig = await hmacSha256Hex(getSigningSecret(env), `cuid:${cleanUid}`);
+  let isHttps = false;
+  let domainAttr: string | null = null;
+  try {
+    const parsedUrl = new URL(request.url);
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    isHttps = parsedUrl.protocol === "https:" || forwardedProto === "https";
+    const host = parsedUrl.hostname.toLowerCase();
+    if (host === "adegadavila19.com.br" || host.endsWith(".adegadavila19.com.br")) {
+      domainAttr = "Domain=.adegadavila19.com.br";
+    }
+  } catch {
+    // ignore
+  }
+
+  return [
+    `${CUSTOMER_UID_COOKIE_NAME}=${encodeURIComponent(`${cleanUid}.${sig}`)}`,
+    "Path=/",
+    ...(domainAttr ? [domainAttr] : []),
+    "HttpOnly",
+    "SameSite=Lax",
+    ...(isHttps ? ["Secure"] : []),
+    `Max-Age=${CUSTOMER_UID_COOKIE_TTL_SECONDS}`,
+  ].join("; ");
+}
+
+export async function verifyCustomerUidCookie(
+  request: Request,
+  env: EnvLike,
+): Promise<string | null> {
+  const cookies = parseCookies(request);
+  const raw = cookies[CUSTOMER_UID_COOKIE_NAME] ?? "";
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length !== 2) return null;
+  const [uid, sig] = parts;
+  if (!uid || !sig) return null;
+  const expected = await hmacSha256Hex(getSigningSecret(env), `cuid:${uid}`);
+  if (!timingSafeEqualStrings(sig, expected)) return null;
+  return uid;
 }
 
 export function validateSameOrigin(request: Request, env: EnvLike): boolean {

@@ -1,9 +1,24 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 22:14 (-03:00)  
+**Última atualização:** 2026-11-21 22:38 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Cliente único sempre + Estorno na hora (Pix, Débito e Crédito) + Saída 100% fixa na Adega + Nova tela moderna de rastreamento ao vivo com Cancelar Pedido (`src/lib/store.ts`, `src/lib/payments.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/styles.css`, `src/test/refund-and-auth-gate.test.tsx`)**:
+  - **Cada cliente único sempre (`src/lib/store.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/MercadoPagoCardForm.tsx`, `src/routes/index.tsx`)**:
+    - Gerado identificador criptográfico exclusivo `cli-<uuid>` (`getOrCreateCustomerUid()`) por cliente/aparelho + cookie `HttpOnly` assinado `adega_customer_uid` + e-mail único por cliente no Mercado Pago (`cliente.<uid>@adegadavila19.com.br`).
+    - Na loja pública (`useStore("customer")`), o navegador consulta e persiste exclusivamente os pedidos do próprio cliente (zero nomes/endereços/itens de outros clientes no `localStorage` ou memória), mantendo fila anônima (`routeQueueStops`) apenas com `id/status/lat/lng` para `Entrega X de Y`. Os painéis da equipe (`/pedidos`, `/motoboy`, `/admin`) seguem no escopo `staff` vendo todos os pedidos.
+  - **Estorno na hora no PIX, Cartão de Débito e Cartão de Crédito (`src/server/mercadopago.ts`, `src/lib/payments.ts`, `src/routes/index.tsx`)**:
+    - `/api/mercadopago/refund` agora trata `approved`/`processed` com estorno imediato e retry automático (até 3 tentativas em falhas transitórias `409/423/429/5xx` com idempotência), e cancela imediatamente pagamentos em `pending`, `in_process` e `authorized` (`PUT { status: "cancelled" }`), caindo direto em `/refunds` se virar `approved` no instante do cancelamento.
+    - Autorização tripla do cliente (`refundToken`, cookie `adega_customer_refunds`, cookie `adega_customer_uid`) e requisição `keepalive: true` garantindo que o estorno complete mesmo se o cliente fechar a aba na hora.
+    - Exibição imediata do status e protocolo de estorno (`#refundId`) para Pix, Débito e Crédito.
+  - **Saída SEMPRE fixada na Adega da Vila no mapa e modo Moto (`src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/components/LiveDeliveryMap.tsx`)**:
+    - Removido o botão manual `"Transmitir GPS agora"` e a restauração antiga de `sessionStorage` em `/motoboy`; raio de saída da loja reduzido de `450m` para `100m` com exigência de GPS móvel preciso (`<= 65m`), impedindo que aceitar um pedido de casa sobrescreva o pino da moto com o endereço da casa.
+    - No rastreamento e em *Meus Pedidos*, a moto só sai da **Adega da Vila** (`-22.87269, -47.21411` — R. Agnaldo Roberto Zanre, 550) quando o pedido está `EM_ROTA`/`PROXIMO_500M` com GPS recente e preciso (`<= 100m`), mantendo sempre o trajeto **Adega da Vila → Endereço do Cliente** e botão de rota no Google Maps em modo Moto (`travelmode=two-wheeler`).
+  - **Nova tela moderna e ampla de Rastreamento ao Vivo + Botão Cancelar Pedido (`src/routes/index.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/styles.css`)**:
+    - Tela cheia no celular (`100dvh`) e ampla no desktop (`max-w-4xl`), mapa noturno estilo Uber/iFood (filtro dark somente nos tiles via `.adega-uber-map .leaflet-tile-pane`), controles flutuantes de Zoom `+`/`−` e **Centralizar rota**, pino da **Adega da Vila** (`🏪`), moto pulsante (`🛵`) e casa (`🏠`).
+    - Barra flutuante em vidro escuro, ETA em destaque, stepper moderno de 4 etapas com brilho esmeralda, cartão de trajeto **Saída: Adega da Vila → Destino: Seu Endereço** e botão **Cancelar pedido** direto na tela com confirmação inline e exibição em tempo real do estorno na hora.
+  - **Cobertura TDD (`src/test/refund-and-auth-gate.test.tsx`)**: **19 testes passando** em 3 arquivos (`tsc --noEmit` 0 erros, ESLint lógica 0 erros).
 - **Recuperação pós-desligamento + Varredura completa (segurança `007`, privacidade LGPD, CSP produção, race condition Pix e deploy Vercel) (`src/server.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/StaffAuthGate.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `.gitignore`, `src/test/refund-and-auth-gate.test.tsx`)**:
   - **CSP em produção corrigida (`src/server.ts`)**: adicionado `https://photon.komoot.io` em `connect-src` na `CONTENT_SECURITY_POLICY` — antes a política bloqueava silenciosamente todas as requisições do geocoder Photon em produção na Vercel (quebrando ruas renomeadas como *Rua do Ancis* e *Rua do Bicudo do Norte*).
   - **Isolamento LGPD rigoroso em *Meus Pedidos* e notificações (`src/routes/index.tsx`)**: corrigido vazamento onde o modal *Meus Pedidos*, o contador no header/barra inferior (`latestOrder` / `activeOrders`) e `isMyOrder()` exibiam ou notificavam pedidos de outros clientes quando `myOrders` já estava calculado. Agora o cliente só vê, recebe avisos e gerencia os próprios pedidos do aparelho, e excluir pedido também limpa `removeMyOrderId(o.id)` no `localStorage`.
@@ -204,17 +219,17 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
-- `.gitignore`
 - `STATE_CHECKPOINT.md`
-- `src/components/StaffAuthGate.tsx`
+- `src/components/LiveDeliveryMap.tsx`
+- `src/components/MercadoPagoCardForm.tsx`
 - `src/lib/payments.ts`
 - `src/lib/store.ts`
 - `src/routes/index.tsx`
 - `src/routes/motoboy.tsx`
-- `src/server.ts`
 - `src/server/auth.ts`
 - `src/server/mercadopago.ts`
+- `src/styles.css`
 - `src/test/refund-and-auth-gate.test.tsx`
 
 ## Próximos passos / pendências
-- Monitorar a propagação final do deploy automático na Vercel (`origin/main`) em `https://www.adegadavila19.com.br` e validar ao vivo `cspHasPhoton=true`, rotas `/`, `/pedidos`, `/motoboy`, `/admin` e `/api/mercadopago/health`.
+- Deploy automático na Vercel via `origin/main` validado em `https://www.adegadavila19.com.br` (testar no celular a nova tela noturna ampla de rastreamento, a saída fixa na Adega e o botão **Cancelar pedido** com estorno na hora no Pix/Débito/Crédito).

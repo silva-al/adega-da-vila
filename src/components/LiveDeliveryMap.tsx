@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type * as LeafletTypes from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { haversineMeters } from "@/lib/routeOrder";
+import { Crosshair, Minus, Plus } from "lucide-react";
+import { ADEGA_ORIGIN, haversineMeters } from "@/lib/routeOrder";
 
 interface LiveDeliveryMapProps {
   driverLat: number;
@@ -11,6 +12,8 @@ interface LiveDeliveryMapProps {
   driverName?: string;
   destAddress?: string;
   heightClassName?: string;
+  isDriverAtStore?: boolean;
+  borderless?: boolean;
 }
 
 /**
@@ -34,15 +37,19 @@ export default function LiveDeliveryMap({
   destLng,
   driverName = "Motoboy",
   destAddress = "Seu Endereço",
-  heightClassName = "h-56",
+  heightClassName = "h-full min-h-[320px]",
+  isDriverAtStore = false,
+  borderless = false,
 }: LiveDeliveryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const leafletRef = useRef<typeof LeafletTypes | null>(null);
   const mapRef = useRef<LeafletTypes.Map | null>(null);
   const driverMarkerRef = useRef<LeafletTypes.Marker | null>(null);
+  const storeMarkerRef = useRef<LeafletTypes.Marker | null>(null);
   const destMarkerRef = useRef<LeafletTypes.Marker | null>(null);
   const routeHaloRef = useRef<LeafletTypes.Polyline | null>(null);
   const routeLineRef = useRef<LeafletTypes.Polyline | null>(null);
+  const lastCoordsRef = useRef<[number, number][] | null>(null);
   const lastRoutedRef = useRef<{
     dLat: number;
     dLng: number;
@@ -50,8 +57,51 @@ export default function LiveDeliveryMap({
     tLng: number;
   } | null>(null);
   const hasFittedRef = useRef(false);
-  const latestPropsRef = useRef({ driverLat, driverLng, destLat, destLng, driverName, destAddress });
-  latestPropsRef.current = { driverLat, driverLng, destLat, destLng, driverName, destAddress };
+  const latestPropsRef = useRef({
+    driverLat,
+    driverLng,
+    destLat,
+    destLng,
+    driverName,
+    destAddress,
+    isDriverAtStore,
+  });
+  latestPropsRef.current = {
+    driverLat,
+    driverLng,
+    destLat,
+    destLng,
+    driverName,
+    destAddress,
+    isDriverAtStore,
+  };
+
+  const fitRouteView = useCallback(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+    const cur = latestPropsRef.current;
+    const points: [number, number][] = lastCoordsRef.current?.length
+      ? [...lastCoordsRef.current]
+      : [
+          [
+            Number.isFinite(cur.driverLat) ? cur.driverLat : ADEGA_ORIGIN.lat,
+            Number.isFinite(cur.driverLng) ? cur.driverLng : ADEGA_ORIGIN.lng,
+          ],
+          [
+            Number.isFinite(cur.destLat) ? cur.destLat : ADEGA_ORIGIN.lat,
+            Number.isFinite(cur.destLng) ? cur.destLng : ADEGA_ORIGIN.lng,
+          ],
+        ];
+    if (points.length > 0) {
+      map.fitBounds(L.latLngBounds(points), {
+        paddingTopLeft: [44, 72],
+        paddingBottomRight: [56, 48],
+        maxZoom: 16,
+        animate: true,
+      });
+    }
+  }, []);
 
   const drawRoute = async (
     L: typeof LeafletTypes,
@@ -81,13 +131,14 @@ export default function LiveDeliveryMap({
 
     const applyPolyline = (coords: [number, number][], dashed = false) => {
       if (signal.aborted || !mapRef.current) return;
+      lastCoordsRef.current = coords;
       if (routeHaloRef.current) {
         routeHaloRef.current.setLatLngs(coords);
       } else {
         routeHaloRef.current = L.polyline(coords, {
-          color: "#064e3b",
-          weight: dashed ? 6 : 9,
-          opacity: 0.55,
+          color: "#10b981",
+          weight: dashed ? 8 : 11,
+          opacity: 0.35,
           lineCap: "round",
           lineJoin: "round",
         }).addTo(map);
@@ -95,13 +146,13 @@ export default function LiveDeliveryMap({
 
       if (routeLineRef.current) {
         routeLineRef.current.setLatLngs(coords);
-        routeLineRef.current.setStyle({ dashArray: dashed ? "6, 8" : undefined });
+        routeLineRef.current.setStyle({ dashArray: dashed ? "7, 9" : undefined });
       } else {
         routeLineRef.current = L.polyline(coords, {
           color: "#34d399",
-          weight: 4.5,
+          weight: 5,
           opacity: 1,
-          dashArray: dashed ? "6, 8" : undefined,
+          dashArray: dashed ? "7, 9" : undefined,
           lineCap: "round",
           lineJoin: "round",
         }).addTo(map);
@@ -109,7 +160,11 @@ export default function LiveDeliveryMap({
 
       if (!hasFittedRef.current) {
         hasFittedRef.current = true;
-        map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 17 });
+        map.fitBounds(L.latLngBounds(coords), {
+          paddingTopLeft: [44, 72],
+          paddingBottomRight: [56, 48],
+          maxZoom: 16,
+        });
       }
     };
 
@@ -154,6 +209,7 @@ export default function LiveDeliveryMap({
     if (typeof window === "undefined" || !containerRef.current) return;
     const initController = new AbortController();
     let invalidateTimer: number | null = null;
+    let secondaryInvalidateTimer: number | null = null;
 
     void import("leaflet").then((mod) => {
       if (initController.signal.aborted || !containerRef.current || mapRef.current) return;
@@ -161,8 +217,8 @@ export default function LiveDeliveryMap({
       leafletRef.current = L;
 
       const cur = latestPropsRef.current;
-      const safeDriverLat = Number.isFinite(cur.driverLat) ? cur.driverLat : -22.87269;
-      const safeDriverLng = Number.isFinite(cur.driverLng) ? cur.driverLng : -47.21411;
+      const safeDriverLat = Number.isFinite(cur.driverLat) ? cur.driverLat : ADEGA_ORIGIN.lat;
+      const safeDriverLng = Number.isFinite(cur.driverLng) ? cur.driverLng : ADEGA_ORIGIN.lng;
       const safeDestLat = Number.isFinite(cur.destLat) ? cur.destLat : safeDriverLat;
       const safeDestLng = Number.isFinite(cur.destLng) ? cur.destLng : safeDriverLng;
 
@@ -188,19 +244,33 @@ export default function LiveDeliveryMap({
 
       osmLayer.addTo(map);
 
-      // Ícone estilo Uber da Moto (HTML 100% estático)
+      // Pino permanente da Adega da Vila (aparece quando o motoboy já se distanciou da loja)
+      const storeIcon = L.divIcon({
+        className: "custom-store-pin",
+        html: `
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:30px;height:30px;background:linear-gradient(135deg,#f59e0b,#d97706);border:2px solid #ffffff;box-shadow:0 6px 16px rgba(245,158,11,0.45);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;">
+              🏪
+            </div>
+          </div>
+        `,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      });
+
+      // Ícone estilo Uber da Moto com halo pulsante (HTML 100% estático)
       const motoIcon = L.divIcon({
         className: "custom-driver-pin",
         html: `
           <div style="position:relative;display:flex;align-items:center;justify-content:center;">
-            <div style="position:absolute;width:42px;height:42px;background:rgba(16,185,129,0.32);border-radius:50%;animation:ping 2s cubic-bezier(0,0,0.2,1) infinite;"></div>
-            <div style="width:36px;height:36px;background:linear-gradient(135deg,#10b981,#059669);border:2.5px solid #ffffff;box-shadow:0 6px 16px rgba(0,0,0,0.45);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;">
+            <div style="position:absolute;width:50px;height:50px;background:rgba(16,185,129,0.34);border-radius:50%;animation:ping 2s cubic-bezier(0,0,0.2,1) infinite;"></div>
+            <div style="width:40px;height:40px;background:linear-gradient(135deg,#10b981,#059669);border:2.5px solid #ffffff;box-shadow:0 8px 22px rgba(16,185,129,0.55);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:19px;">
               🛵
             </div>
           </div>
         `,
-        iconSize: [42, 42],
-        iconAnchor: [21, 21],
+        iconSize: [50, 50],
+        iconAnchor: [25, 25],
       });
 
       // Ícone da Casa/Destino do Cliente (HTML 100% estático)
@@ -208,35 +278,55 @@ export default function LiveDeliveryMap({
         className: "custom-dest-pin",
         html: `
           <div style="display:flex;flex-direction:column;align-items:center;">
-            <div style="width:32px;height:32px;background:#ef4444;border:2.5px solid #ffffff;box-shadow:0 6px 14px rgba(0,0,0,0.45);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#ffffff;font-size:15px;">
+            <div style="width:36px;height:36px;background:linear-gradient(135deg,#f59e0b,#ea580c);border:2.5px solid #ffffff;box-shadow:0 8px 20px rgba(234,88,12,0.5);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#ffffff;font-size:16px;">
               🏠
             </div>
-            <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #ef4444;margin-top:-1px;"></div>
+            <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #ea580c;margin-top:-1px;"></div>
           </div>
         `,
-        iconSize: [32, 38],
-        iconAnchor: [16, 38],
+        iconSize: [36, 43],
+        iconAnchor: [18, 43],
       });
+
+      const storeMarker = L.marker([ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng], {
+        icon: storeIcon,
+        zIndexOffset: 500,
+        opacity: haversineMeters(safeDriverLat, safeDriverLng, ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng) > 45 ? 1 : 0,
+      }).addTo(map);
+      storeMarker.bindPopup(buildSafePopupNode("Adega da Vila (Saída)", ADEGA_ORIGIN.address));
 
       const driverMarker = L.marker([safeDriverLat, safeDriverLng], {
         icon: motoIcon,
         zIndexOffset: 1000,
       }).addTo(map);
-      driverMarker.bindPopup(buildSafePopupNode(cur.driverName, "A caminho da sua entrega!"));
+      driverMarker.bindPopup(
+        buildSafePopupNode(
+          cur.isDriverAtStore ? "Adega da Vila • Motoboy" : cur.driverName,
+          cur.isDriverAtStore
+            ? "Saída da Adega da Vila (R. Agnaldo Roberto Zanre, 550)"
+            : "A caminho da sua entrega!",
+        ),
+      );
 
       const destMarker = L.marker([safeDestLat, safeDestLng], {
         icon: destIcon,
+        zIndexOffset: 900,
       }).addTo(map);
-      destMarker.bindPopup(buildSafePopupNode("Destino", cur.destAddress));
+      destMarker.bindPopup(buildSafePopupNode("Seu Endereço", cur.destAddress));
 
       mapRef.current = map;
+      storeMarkerRef.current = storeMarker;
       driverMarkerRef.current = driverMarker;
       destMarkerRef.current = destMarker;
       hasFittedRef.current = false;
       lastRoutedRef.current = null;
+
       invalidateTimer = window.setTimeout(() => {
         if (mapRef.current) mapRef.current.invalidateSize();
       }, 150);
+      secondaryInvalidateTimer = window.setTimeout(() => {
+        if (mapRef.current) mapRef.current.invalidateSize();
+      }, 450);
 
       void drawRoute(
         L,
@@ -251,17 +341,18 @@ export default function LiveDeliveryMap({
 
     return () => {
       initController.abort();
-      if (invalidateTimer !== null) {
-        window.clearTimeout(invalidateTimer);
-      }
+      if (invalidateTimer !== null) window.clearTimeout(invalidateTimer);
+      if (secondaryInvalidateTimer !== null) window.clearTimeout(secondaryInvalidateTimer);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
+      storeMarkerRef.current = null;
       driverMarkerRef.current = null;
       destMarkerRef.current = null;
       routeHaloRef.current = null;
       routeLineRef.current = null;
+      lastCoordsRef.current = null;
     };
   }, []);
 
@@ -282,6 +373,10 @@ export default function LiveDeliveryMap({
 
     driverMarker.setLatLng([driverLat, driverLng]);
     destMarker.setLatLng([destLat, destLng]);
+    if (storeMarkerRef.current) {
+      const distFromStore = haversineMeters(driverLat, driverLng, ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng);
+      storeMarkerRef.current.setOpacity(distFromStore > 45 ? 1 : 0);
+    }
 
     const controller = new AbortController();
     void drawRoute(L, map, driverLat, driverLng, destLat, destLng, controller.signal);
@@ -294,23 +389,65 @@ export default function LiveDeliveryMap({
   useEffect(() => {
     if (driverMarkerRef.current) {
       driverMarkerRef.current.setPopupContent(
-        buildSafePopupNode(driverName, "A caminho da sua entrega!"),
+        buildSafePopupNode(
+          isDriverAtStore ? "Adega da Vila • Motoboy" : driverName,
+          isDriverAtStore
+            ? "Saída da Adega da Vila (R. Agnaldo Roberto Zanre, 550)"
+            : "A caminho da sua entrega!",
+        ),
       );
     }
     if (destMarkerRef.current) {
-      destMarkerRef.current.setPopupContent(buildSafePopupNode("Destino", destAddress));
+      destMarkerRef.current.setPopupContent(buildSafePopupNode("Seu Endereço", destAddress));
     }
-  }, [driverName, destAddress]);
+  }, [driverName, destAddress, isDriverAtStore]);
 
   return (
-    <div className="adega-uber-map relative overflow-hidden rounded-2xl border border-emerald-500/35 bg-[#0f172a] shadow-inner">
+    <div
+      className={`adega-uber-map relative overflow-hidden bg-[#0b0f17] ${
+        borderless ? "h-full w-full" : "rounded-2xl border border-emerald-500/35 shadow-inner"
+      }`}
+    >
       <div ref={containerRef} className={`${heightClassName} w-full z-0`} />
-      <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex items-center justify-between rounded-xl border border-white/10 bg-black/75 px-2.5 py-1 text-[10px] font-bold text-foreground shadow-sm backdrop-blur-md">
+
+      {/* Controles flutuantes estilo Uber (Zoom + Centralizar rota) */}
+      <div className="absolute right-3 bottom-12 z-[400] flex flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={() => mapRef.current?.zoomIn()}
+          aria-label="Aproximar mapa"
+          className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => mapRef.current?.zoomOut()}
+          aria-label="Afastar mapa"
+          className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={fitRouteView}
+          aria-label="Centralizar rota no mapa"
+          title="Centralizar rota (Adega → Destino)"
+          className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-400/40 bg-black/80 text-emerald-300 shadow-lg backdrop-blur-md transition hover:bg-emerald-500 hover:text-black active:scale-95"
+        >
+          <Crosshair className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Selo discreto no rodapé do mapa */}
+      <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-[400] flex items-center justify-between rounded-xl border border-white/10 bg-black/75 px-3 py-1.5 text-[10px] font-bold text-foreground shadow-lg backdrop-blur-md">
         <span className="flex items-center gap-1.5 text-emerald-400">
           <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-          Rota pelas ruas ao vivo
+          {isDriverAtStore
+            ? "Saída: Adega da Vila → Seu endereço"
+            : "Motoboy ao vivo pelas ruas"}
         </span>
-        <span className="text-[9px] text-muted-foreground">© OpenStreetMap</span>
+        <span className="text-[9px] text-white/55">© OpenStreetMap</span>
       </div>
     </div>
   );

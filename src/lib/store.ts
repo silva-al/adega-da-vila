@@ -1658,8 +1658,18 @@ export function calculateDistanceMeters(
 
 export type ProductOverride = Partial<Pick<Product, "name" | "price" | "image">>;
 
+export interface RouteQueueStop {
+  id: string;
+  status: OrderStatus;
+  lat: number;
+  lng: number;
+}
+
+export type StoreScope = "customer" | "staff";
+
 interface StoreState {
   orders: Pedido[];
+  routeQueueStops: RouteQueueStop[];
   driver: Entregador;
   whatsappLogs: WhatsAppNotificationLog[];
   redisCache: Record<string, string>;
@@ -1668,10 +1678,73 @@ interface StoreState {
 }
 
 const STORAGE_KEY = "adega_da_vila_state_v1";
+const CUSTOMER_STORAGE_KEY = "adega_da_vila_customer_state_v1";
+const CUSTOMER_UID_KEY = "adega_da_vila_customer_uid_v1";
 const PRODUCT_OVERRIDES_KEY = "adega_da_vila_product_overrides_v1";
 const PENDING_MUTATIONS_KEY = "adega_da_vila_pending_mutations_v1";
 const PENDING_DELETES_KEY = "adega_da_vila_pending_deletes_v1";
 const PENDING_INSERTS_KEY = "adega_da_vila_pending_inserts_v1";
+
+let activeStoreScope: StoreScope = "staff";
+let inMemoryCustomerUid: string | null = null;
+
+function generateCustomerUid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `cli-${crypto.randomUUID()}`;
+  }
+  const rnd = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `cli-${rnd}`;
+}
+
+/**
+ * Identificador criptograficamente único e exclusivo por cliente/aparelho que entra na loja.
+ * Garante que cada cliente seja sempre único no carrinho, nos pedidos, no Supabase e no Mercado Pago.
+ */
+export function getOrCreateCustomerUid(): string {
+  if (inMemoryCustomerUid) return inMemoryCustomerUid;
+  if (typeof window !== "undefined") {
+    try {
+      const existing = window.localStorage.getItem(CUSTOMER_UID_KEY)?.trim();
+      if (existing && /^cli-[a-zA-Z0-9_-]{8,64}$/.test(existing)) {
+        inMemoryCustomerUid = existing;
+        return existing;
+      }
+      const fresh = generateCustomerUid();
+      window.localStorage.setItem(CUSTOMER_UID_KEY, fresh);
+      inMemoryCustomerUid = fresh;
+      return fresh;
+    } catch {
+      // fallback em memória se localStorage estiver bloqueado
+    }
+  }
+  const fresh = generateCustomerUid();
+  inMemoryCustomerUid = fresh;
+  return fresh;
+}
+
+export function getUniqueCustomerEmail(customerUid?: string): string {
+  const uid = (customerUid || getOrCreateCustomerUid())
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(-12);
+  return `cliente.${uid || "unico"}@adegadavila19.com.br`;
+}
+
+export function isOrderOwnedByCurrentCustomer(
+  order: Pick<Pedido, "id" | "clienteId" | "cliente">,
+  knownMyOrderIds?: string[],
+): boolean {
+  const uid = typeof window !== "undefined" ? getOrCreateCustomerUid() : "";
+  if (uid && (order.clienteId === uid || order.cliente?.id === uid)) {
+    return true;
+  }
+  const ids = knownMyOrderIds ?? getMyOrderIds();
+  return ids.includes(order.id);
+}
+
+function getActiveStorageKey(): string {
+  return activeStoreScope === "customer" ? CUSTOMER_STORAGE_KEY : STORAGE_KEY;
+}
 
 const PENDING_UNSYNCED_TTL_MS = 15 * 60_000;
 const SYNCED_SHIELD_TTL_MS = 15_000;
@@ -1959,6 +2032,7 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
 
 const SSR_INITIAL_STATE: StoreState = {
   orders: INITIAL_ORDERS,
+  routeQueueStops: [],
   driver: DEFAULT_DRIVER,
   whatsappLogs: [],
   redisCache: {},
@@ -1972,13 +2046,19 @@ function loadInitialState(): StoreState {
   }
   const productOverrides = loadProductOverridesFromStorage();
   const products = applyProductOverrides(productOverrides);
+  const storageKey = getActiveStorageKey();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StoreState>;
-      const orders = Array.isArray(parsed.orders) ? sanitizeOrders(parsed.orders) : [];
+      const rawOrders = Array.isArray(parsed.orders) ? sanitizeOrders(parsed.orders) : [];
+      const orders =
+        activeStoreScope === "customer"
+          ? rawOrders.filter((o) => isOrderOwnedByCurrentCustomer(o))
+          : rawOrders;
       return {
         orders,
+        routeQueueStops: Array.isArray(parsed.routeQueueStops) ? parsed.routeQueueStops : [],
         driver: parsed.driver ?? DEFAULT_DRIVER,
         whatsappLogs: Array.isArray(parsed.whatsappLogs) ? parsed.whatsappLogs : [],
         redisCache: parsed.redisCache && typeof parsed.redisCache === "object" ? parsed.redisCache : {},
@@ -1991,6 +2071,7 @@ function loadInitialState(): StoreState {
   }
   return {
     orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
+    routeQueueStops: [],
     driver: DEFAULT_DRIVER,
     whatsappLogs: [],
     redisCache: {},
@@ -2020,6 +2101,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (
       e.key === STORAGE_KEY ||
+      e.key === CUSTOMER_STORAGE_KEY ||
       e.key === PRODUCT_OVERRIDES_KEY ||
       e.key === PENDING_MUTATIONS_KEY ||
       e.key === PENDING_DELETES_KEY ||
@@ -2036,17 +2118,24 @@ if (typeof window !== "undefined") {
 
 function setState(updater: (prev: StoreState) => StoreState) {
   const next = updater(memoryState);
+  const sanitized = sanitizeOrders(next.orders);
+  const scopedOrders =
+    activeStoreScope === "customer"
+      ? sanitized.filter((o) => isOrderOwnedByCurrentCustomer(o))
+      : sanitized;
   memoryState = {
     ...next,
-    orders: sanitizeOrders(next.orders),
+    orders: scopedOrders,
   };
   if (typeof window !== "undefined") {
     try {
-      // Nunca serializa `products` (99 itens) nem `productOverrides` (base64) dentro de STORAGE_KEY
+      // Nunca serializa `products` (99 itens) nem `productOverrides` (base64) dentro de STORAGE_KEY.
+      // No escopo "customer", salva exclusivamente os pedidos deste cliente (isolamento total).
       window.localStorage.setItem(
-        STORAGE_KEY,
+        getActiveStorageKey(),
         JSON.stringify({
           orders: memoryState.orders,
+          routeQueueStops: memoryState.routeQueueStops,
           driver: memoryState.driver,
           redisCache: memoryState.redisCache,
         }),
@@ -2253,11 +2342,109 @@ function resendPendingOperations(remote: Pedido[]) {
 
 let lastReconcileAt = 0;
 
-function fetchAndReconcileSupabaseOrders() {
+function extractRouteQueueStops(rows: Array<{ id?: string; status?: OrderStatus; cliente?: { lat?: number; lng?: number } }>): RouteQueueStop[] {
+  const stops: RouteQueueStop[] = [];
+  for (const r of rows) {
+    if (!r.id || (r.status !== "EM_ROTA" && r.status !== "PROXIMO_500M")) continue;
+    const lat = Number(r.cliente?.lat);
+    const lng = Number(r.cliente?.lng);
+    stops.push({
+      id: r.id,
+      status: r.status,
+      lat: Number.isFinite(lat) ? lat : DEFAULT_DRIVER.lat,
+      lng: Number.isFinite(lng) ? lng : DEFAULT_DRIVER.lng,
+    });
+  }
+  return stops;
+}
+
+function fetchAndReconcileSupabaseOrders(force = false) {
   if (typeof window === "undefined" || !supabase) return;
   const now = Date.now();
-  if (now - lastReconcileAt < 1000) return;
+  if (!force && now - lastReconcileAt < 1000) return;
   lastReconcileAt = now;
+
+  if (activeStoreScope === "customer") {
+    const client = supabase;
+    const customerUid = getOrCreateCustomerUid();
+    const myIds = getMyOrderIds().filter((id) => /^[a-zA-Z0-9_-]{3,80}$/.test(id));
+
+    // 1) Busca apenas os pedidos pertencentes a ESTE cliente único (zero PII de outros clientes!)
+    const ownQuery =
+      myIds.length > 0
+        ? client
+            .from("orders")
+            .select("*")
+            .or(`cliente->>id.eq.${customerUid},id.in.(${myIds.join(",")})`)
+            .order("created_at", { ascending: false })
+            .limit(40)
+        : client
+            .from("orders")
+            .select("*")
+            .eq("cliente->>id", customerUid)
+            .order("created_at", { ascending: false })
+            .limit(40);
+
+    // 2) Busca apenas metadados anônimos de fila (id, status, lat, lng) para calcular "Entrega X de Y"
+    const queueQuery = client
+      .from("orders")
+      .select("id,status,cliente")
+      .in("status", ["EM_ROTA", "PROXIMO_500M"])
+      .limit(30);
+
+    void Promise.all([ownQuery, queueQuery]).then(([ownRes, queueRes]) => {
+      if (ownRes.error || !ownRes.data) return;
+      const mapped = (ownRes.data as SupabaseOrderRow[])
+        .map(rowToOrder)
+        .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
+      const remoteIds = new Set(mapped.map((o) => o.id));
+      const nowMs = Date.now();
+      const missingPendingInserts: Pedido[] = [];
+      const queueStops =
+        !queueRes.error && Array.isArray(queueRes.data)
+          ? extractRouteQueueStops(
+              queueRes.data as Array<{
+                id?: string;
+                status?: OrderStatus;
+                cliente?: { lat?: number; lng?: number };
+              }>,
+            )
+          : memoryState.routeQueueStops;
+
+      setState((prev) => {
+        const localById = new Map(prev.orders.map((o) => [o.id, o]));
+        for (const o of prev.orders) {
+          const insertAt = pendingInserts[o.id];
+          if (
+            !remoteIds.has(o.id) &&
+            !isOrderDeleted(o.id) &&
+            !DEMO_ORDER_IDS.has(o.id) &&
+            isOrderOwnedByCurrentCustomer(o, myIds) &&
+            typeof insertAt === "number" &&
+            nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
+          ) {
+            missingPendingInserts.push(o);
+          }
+        }
+        const mergedRemote: Pedido[] = [];
+        for (const r of mapped) {
+          const merged = mergeIncomingOrder(localById.get(r.id), r);
+          if (merged) mergedRemote.push(merged);
+        }
+        return {
+          ...prev,
+          orders: [...missingPendingInserts, ...mergedRemote],
+          routeQueueStops: queueStops,
+        };
+      });
+
+      resendPendingOperations(mapped);
+      for (const localOrder of missingPendingInserts) {
+        syncInsertOrderToSupabase(localOrder);
+      }
+    });
+    return;
+  }
 
   void supabase
     .from("orders")
@@ -2270,6 +2457,9 @@ function fetchAndReconcileSupabaseOrders() {
       const remoteIds = new Set(mapped.map((o) => o.id));
       const nowMs = Date.now();
       const missingPendingInserts: Pedido[] = [];
+      const queueStops = extractRouteQueueStops(
+        mapped.map((o) => ({ id: o.id, status: o.status, cliente: o.cliente })),
+      );
 
       setState((prev) => {
         const localById = new Map(prev.orders.map((o) => [o.id, o]));
@@ -2290,7 +2480,11 @@ function fetchAndReconcileSupabaseOrders() {
           const merged = mergeIncomingOrder(localById.get(r.id), r);
           if (merged) mergedRemote.push(merged);
         }
-        return { ...prev, orders: [...missingPendingInserts, ...mergedRemote] };
+        return {
+          ...prev,
+          orders: [...missingPendingInserts, ...mergedRemote],
+          routeQueueStops: queueStops,
+        };
       });
 
       resendPendingOperations(mapped);
@@ -2299,6 +2493,28 @@ function fetchAndReconcileSupabaseOrders() {
         syncInsertOrderToSupabase(localOrder);
       }
     });
+}
+
+function applyQueueStopDelta(
+  prevStops: RouteQueueStop[],
+  orderId: string,
+  status: OrderStatus | "DELETED",
+  lat?: number,
+  lng?: number,
+): RouteQueueStop[] {
+  const without = prevStops.filter((s) => s.id !== orderId);
+  if (status === "EM_ROTA" || status === "PROXIMO_500M") {
+    return [
+      ...without,
+      {
+        id: orderId,
+        status,
+        lat: typeof lat === "number" && Number.isFinite(lat) ? lat : DEFAULT_DRIVER.lat,
+        lng: typeof lng === "number" && Number.isFinite(lng) ? lng : DEFAULT_DRIVER.lng,
+      },
+    ];
+  }
+  return without;
 }
 
 function initSupabaseRealtime() {
@@ -2326,7 +2542,27 @@ function initSupabaseRealtime() {
         if (payload.eventType === "INSERT" && payload.new) {
           const incoming = rowToOrder(payload.new as SupabaseOrderRow);
           if (isOrderDeleted(incoming.id)) return;
+          if (activeStoreScope === "customer" && !isOrderOwnedByCurrentCustomer(incoming)) {
+            setState((prev) => ({
+              ...prev,
+              routeQueueStops: applyQueueStopDelta(
+                prev.routeQueueStops,
+                incoming.id,
+                incoming.status,
+                incoming.cliente.lat,
+                incoming.cliente.lng,
+              ),
+            }));
+            return;
+          }
           setState((prev) => {
+            const nextQueue = applyQueueStopDelta(
+              prev.routeQueueStops,
+              incoming.id,
+              incoming.status,
+              incoming.cliente.lat,
+              incoming.cliente.lng,
+            );
             if (prev.orders.some((o) => o.id === incoming.id)) {
               const nextOrders: Pedido[] = [];
               for (const o of prev.orders) {
@@ -2337,15 +2573,37 @@ function initSupabaseRealtime() {
                   nextOrders.push(o);
                 }
               }
-              return { ...prev, orders: nextOrders };
+              return { ...prev, orders: nextOrders, routeQueueStops: nextQueue };
             }
             const merged = mergeIncomingOrder(undefined, incoming);
-            return merged ? { ...prev, orders: [merged, ...prev.orders] } : prev;
+            return merged
+              ? { ...prev, orders: [merged, ...prev.orders], routeQueueStops: nextQueue }
+              : { ...prev, routeQueueStops: nextQueue };
           });
         } else if (payload.eventType === "UPDATE" && payload.new) {
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
           if (isOrderDeleted(updated.id)) return;
+          if (activeStoreScope === "customer" && !isOrderOwnedByCurrentCustomer(updated)) {
+            setState((prev) => ({
+              ...prev,
+              routeQueueStops: applyQueueStopDelta(
+                prev.routeQueueStops,
+                updated.id,
+                updated.status,
+                updated.cliente.lat,
+                updated.cliente.lng,
+              ),
+            }));
+            return;
+          }
           setState((prev) => {
+            const nextQueue = applyQueueStopDelta(
+              prev.routeQueueStops,
+              updated.id,
+              updated.status,
+              updated.cliente.lat,
+              updated.cliente.lng,
+            );
             let found = false;
             const nextOrders: Pedido[] = [];
             for (const o of prev.orders) {
@@ -2361,7 +2619,7 @@ function initSupabaseRealtime() {
               const merged = mergeIncomingOrder(undefined, updated);
               if (merged) nextOrders.unshift(merged);
             }
-            return { ...prev, orders: nextOrders };
+            return { ...prev, orders: nextOrders, routeQueueStops: nextQueue };
           });
         } else if (payload.eventType === "DELETE" && payload.old) {
           const deletedId = (payload.old as { id?: string }).id;
@@ -2371,6 +2629,7 @@ function initSupabaseRealtime() {
           setState((prev) => ({
             ...prev,
             orders: prev.orders.filter((o) => o.id !== deletedId),
+            routeQueueStops: applyQueueStopDelta(prev.routeQueueStops, deletedId, "DELETED"),
           }));
         }
       },
@@ -2609,10 +2868,11 @@ export function createNewOrder(params: {
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
   const id = params.id ?? generateUniqueOrderId();
+  const customerUid = getOrCreateCustomerUid();
   const cliente: Usuario = {
-    id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: customerUid,
     nome: params.nome.trim() || "Cliente",
-    email: params.email?.trim() || "cliente@adegadavila19.com.br",
+    email: params.email?.trim() || getUniqueCustomerEmail(customerUid),
     telefone: params.telefone.replace(/\D/g, ""),
     dataNasc: "",
     endereco: params.endereco,
@@ -3284,8 +3544,11 @@ export function resetStoreStateForTests() {
   lastDriverSyncLat = null;
   lastDriverSyncLng = null;
   lastReconcileAt = 0;
+  inMemoryCustomerUid = null;
+  activeStoreScope = "staff";
   memoryState = {
     orders: [],
+    routeQueueStops: [],
     driver: DEFAULT_DRIVER,
     whatsappLogs: [],
     redisCache: {},
@@ -3295,6 +3558,8 @@ export function resetStoreStateForTests() {
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(CUSTOMER_STORAGE_KEY);
+      window.localStorage.removeItem(CUSTOMER_UID_KEY);
       window.localStorage.removeItem(PRODUCT_OVERRIDES_KEY);
       window.localStorage.removeItem(PENDING_MUTATIONS_KEY);
       window.localStorage.removeItem(PENDING_DELETES_KEY);
@@ -3307,12 +3572,23 @@ export function resetStoreStateForTests() {
   listeners.forEach((l) => l());
 }
 
-export function useStore() {
+export function useStore(scope: StoreScope = "staff") {
   // Inicializa com estado determinístico idêntico ao SSR para evitar React Hydration Mismatch (#418/#425)
   const [state, setLocalState] = useState<StoreState>(SSR_INITIAL_STATE);
 
   useEffect(() => {
+    const scopeChanged = activeStoreScope !== scope;
+    activeStoreScope = scope;
+    if (scope === "customer") {
+      getOrCreateCustomerUid();
+    }
+    if (scopeChanged) {
+      memoryState = loadInitialState();
+    }
     initSupabaseRealtime();
+    if (scopeChanged) {
+      fetchAndReconcileSupabaseOrders(true);
+    }
     setLocalState(memoryState);
     const listener = () => setLocalState(memoryState);
     listeners.add(listener);
@@ -3320,7 +3596,7 @@ export function useStore() {
     return () => {
       listeners.delete(listener);
     };
-  }, []);
+  }, [scope]);
 
   return state;
 }

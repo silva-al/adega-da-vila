@@ -2,7 +2,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StaffAuthGate from "@/components/StaffAuthGate";
 import { prepareCancellationPaymentState } from "@/lib/payments";
-import type { Pedido } from "@/lib/store";
+import {
+  getOrCreateCustomerUid,
+  getUniqueCustomerEmail,
+  isOrderOwnedByCurrentCustomer,
+  resetStoreStateForTests,
+  type Pedido,
+} from "@/lib/store";
 import { applySecurityHeaders } from "@/server";
 import { handleMercadoPagoApi, resetRateLimitForTests } from "@/server/mercadopago";
 
@@ -243,6 +249,178 @@ describe("Segurança CSP e integridade de cancelamento/estorno", () => {
     expect(body.ok).toBe(true);
     expect(body.notCharged).toBeUndefined();
     expect(body.refundId).toBe("888444");
+  });
+
+  it("gera cliente único (cli-<uuid>) e isola estritamente pedidos entre clientes diferentes", () => {
+    resetStoreStateForTests();
+    const uidA = getOrCreateCustomerUid();
+    expect(uidA).toMatch(/^cli-[a-zA-Z0-9_-]{8,}$/);
+    expect(getOrCreateCustomerUid()).toBe(uidA);
+    const emailA = getUniqueCustomerEmail(uidA);
+    expect(emailA).toMatch(/^cliente\.[a-z0-9]+@adegadavila19\.com\.br$/);
+
+    const ownOrder = { id: "ped-a1", clienteId: uidA, cliente: { id: uidA } } as Pedido;
+    const otherOrder = { id: "ped-b1", clienteId: "cli-outro-cliente-999", cliente: { id: "cli-outro-cliente-999" } } as Pedido;
+
+    expect(isOrderOwnedByCurrentCustomer(ownOrder, [])).toBe(true);
+    expect(isOrderOwnedByCurrentCustomer(otherOrder, [])).toBe(false);
+
+    // Simula segundo cliente entrando no link em outro aparelho
+    resetStoreStateForTests();
+    const uidB = getOrCreateCustomerUid();
+    expect(uidB).not.toBe(uidA);
+    expect(getUniqueCustomerEmail(uidB)).not.toBe(emailA);
+    expect(isOrderOwnedByCurrentCustomer(ownOrder, [])).toBe(false);
+  });
+
+  it("estorna na hora Cartão de Crédito/Débito em in_process (cancela autorização) e faz retry em 503 no /refunds", async () => {
+    const debitOrderId = "ped-debito-inprocess-1";
+    const debitPaymentId = "190987800111";
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && !init?.method) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: debitOrderId,
+              total: 35.0,
+              status: "CANCELADO",
+              cliente: {
+                id: "cli-cliente-debito-1",
+                pagamento: {
+                  gateway: "MERCADO_PAGO",
+                  status: "ESTORNO_SOLICITADO",
+                  externalPaymentId: debitPaymentId,
+                },
+              },
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `https://api.mercadopago.com/v1/payments/${debitPaymentId}` && !init?.method) {
+        return new Response(
+          JSON.stringify({
+            id: Number(debitPaymentId),
+            status: "in_process",
+            external_reference: debitOrderId,
+            transaction_amount: 35.0,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `https://api.mercadopago.com/v1/payments/${debitPaymentId}` && init?.method === "PUT") {
+        return new Response(JSON.stringify({ id: Number(debitPaymentId), status: "cancelled" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    }) as typeof fetch;
+
+    const debitCancelRes = await handleMercadoPagoApi(
+      new Request("https://www.adegadavila19.com.br/api/mercadopago/refund", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://www.adegadavila19.com.br",
+        },
+        body: JSON.stringify({ orderId: debitOrderId, paymentId: debitPaymentId }),
+      }),
+      BASE_ENV,
+    );
+    expect(debitCancelRes.status).toBe(200);
+    const debitCancelJson = (await debitCancelRes.json()) as {
+      ok: boolean;
+      notCharged?: boolean;
+      cancelledBeforeCapture?: boolean;
+      status?: string;
+    };
+    expect(debitCancelJson.ok).toBe(true);
+    expect(debitCancelJson.notCharged).toBe(true);
+    expect(debitCancelJson.cancelledBeforeCapture).toBe(true);
+    expect(debitCancelJson.status).toBe("cancelled");
+
+    // Agora testa Cartão de Crédito approved com 1 falha transitória 503 -> retry automático com sucesso!
+    const creditOrderId = "ped-credito-retry-1";
+    const creditPaymentId = "190987800222";
+    let refundPostAttempts = 0;
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && !init?.method) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: creditOrderId,
+              total: 89.9,
+              status: "CANCELADO",
+              cliente: {
+                id: "cli-cliente-credito-1",
+                pagamento: {
+                  gateway: "MERCADO_PAGO",
+                  status: "ESTORNO_SOLICITADO",
+                  externalPaymentId: creditPaymentId,
+                },
+              },
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `https://api.mercadopago.com/v1/payments/${creditPaymentId}` && !init?.method) {
+        return new Response(
+          JSON.stringify({
+            id: Number(creditPaymentId),
+            status: "approved",
+            external_reference: creditOrderId,
+            transaction_amount: 89.9,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (
+        url === `https://api.mercadopago.com/v1/payments/${creditPaymentId}/refunds` &&
+        init?.method === "POST"
+      ) {
+        refundPostAttempts += 1;
+        if (refundPostAttempts === 1) {
+          return new Response(JSON.stringify({ message: "temporary lock" }), {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({ id: 991122, status: "approved", amount: 89.9 }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    }) as typeof fetch;
+
+    const creditRefundRes = await handleMercadoPagoApi(
+      new Request("https://www.adegadavila19.com.br/api/mercadopago/refund", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://www.adegadavila19.com.br",
+        },
+        body: JSON.stringify({ orderId: creditOrderId, paymentId: creditPaymentId }),
+      }),
+      BASE_ENV,
+    );
+    expect(creditRefundRes.status).toBe(200);
+    const creditJson = (await creditRefundRes.json()) as { ok: boolean; refundId?: string };
+    expect(creditJson.ok).toBe(true);
+    expect(creditJson.refundId).toBe("991122");
+    expect(refundPostAttempts).toBe(2);
   });
 });
 

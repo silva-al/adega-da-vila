@@ -25,6 +25,8 @@ import {
   Bell,
   Bike,
   Navigation,
+  ShieldCheck,
+  Store,
   XCircle,
 } from "lucide-react";
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +53,9 @@ import {
   deleteOrder,
   fetchIsRainingHortolandia,
   getMyOrderIds,
+  getOrCreateCustomerUid,
   isAfterMidnightNow,
+  isOrderOwnedByCurrentCustomer,
   rememberMyOrderId,
   removeMyOrderId,
   retryOrderRefund,
@@ -65,7 +69,9 @@ import {
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
+  buildMapsDirectionsUrl,
   haversineMeters,
+  isAdegaFallbackCoords,
   sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
 import {
@@ -470,7 +476,10 @@ function HorizontalShelf({
 }
 
 function Index() {
-  const { orders, products: catalogProducts } = useStore();
+  const { orders, routeQueueStops, products: catalogProducts } = useStore("customer");
+  const [customerUid, setCustomerUid] = useState<string>("");
+  const [confirmTrackingCancel, setConfirmTrackingCancel] = useState(false);
+  const [cancelledTrackingOrderId, setCancelledTrackingOrderId] = useState<string | null>(null);
   const [isAdultConfirmed, setIsAdultConfirmed] = useState<boolean>(true);
   const [ageLoaded, setAgeLoaded] = useState(false);
 
@@ -714,6 +723,7 @@ function Index() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     setNowTickMs(Date.now());
+    setCustomerUid(getOrCreateCustomerUid());
     const supported = "Notification" in window;
     setNotifSupported(supported);
     if (supported) {
@@ -1064,10 +1074,16 @@ function Index() {
 
   const selectedZone = DELIVERY_ZONES[0] ?? DEFAULT_DELIVERY_ZONE;
 
-  // Isolamento LGPD: o cliente só visualiza e gerencia os próprios pedidos criados neste aparelho
+  // Isolamento LGPD e unicidade por cliente: o cliente só visualiza e gerencia os próprios pedidos deste aparelho
   const myOrders = useMemo(
-    () => orders.filter((o) => myOrderIds.includes(o.id) || o.id === pinnedOrderId),
-    [orders, myOrderIds, pinnedOrderId],
+    () =>
+      orders.filter(
+        (o) =>
+          isOrderOwnedByCurrentCustomer(o, myOrderIds) ||
+          (customerUid && (o.clienteId === customerUid || o.cliente?.id === customerUid)) ||
+          o.id === pinnedOrderId,
+      ),
+    [orders, myOrderIds, customerUid, pinnedOrderId],
   );
 
   const sectionMap = useMemo(() => {
@@ -1735,6 +1751,7 @@ function Index() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderId,
+          customerUid: customerUid || getOrCreateCustomerUid(),
           amount: total,
           payerName: customerName,
           description: `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`,
@@ -1986,29 +2003,47 @@ function Index() {
     () => myOrders.filter((o) => o.status !== "ENTREGUE" && o.status !== "CANCELADO"),
     [myOrders],
   );
-  const activeRouteOrders = useMemo(
-    () =>
-      sortOrdersNearestToFarthest(
-        orders.filter((o) => o.status === "EM_ROTA" || o.status === "PROXIMO_500M"),
-        ADEGA_ORIGIN,
-      ),
-    [orders],
-  );
+  // Fila anônima de entregas em rota (somente id/status/lat/lng — zero dados pessoais de outros clientes)
+  const activeRouteOrders = useMemo(() => {
+    const myRouteOrders = myOrders.filter(
+      (o) => o.status === "EM_ROTA" || o.status === "PROXIMO_500M",
+    );
+    const byId = new Map<string, { id: string; status: Pedido["status"]; lat: number; lng: number; codigo?: string }>();
+    for (const stop of routeQueueStops) {
+      if (stop.status === "EM_ROTA" || stop.status === "PROXIMO_500M") {
+        byId.set(stop.id, { id: stop.id, status: stop.status, lat: stop.lat, lng: stop.lng });
+      }
+    }
+    for (const o of myRouteOrders) {
+      byId.set(o.id, {
+        id: o.id,
+        status: o.status,
+        lat: o.cliente.lat,
+        lng: o.cliente.lng,
+        codigo: o.codigo,
+      });
+    }
+    return [...byId.values()].sort((a, b) => {
+      const distA = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, a.lat, a.lng);
+      const distB = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, b.lat, b.lng);
+      return distA - distB;
+    });
+  }, [myOrders, routeQueueStops]);
   const didInitRouteNotifRef = useRef(false);
   const lastNotifiedRouteStateRef = useRef<
     Map<string, { status: Pedido["status"]; pos: number; total: number }>
   >(new Map());
 
   useEffect(() => {
-    const isMyOrder = (o: Pedido) =>
-      myOrderIds.includes(o.id) || o.id === pinnedOrderId;
+    const myById = new Map(myOrders.map((o) => [o.id, o]));
 
     if (!didInitRouteNotifRef.current) {
       didInitRouteNotifRef.current = true;
-      activeRouteOrders.forEach((o, idx) => {
-        if (isMyOrder(o)) {
-          lastNotifiedRouteStateRef.current.set(o.id, {
-            status: o.status,
+      activeRouteOrders.forEach((ro, idx) => {
+        const mine = myById.get(ro.id);
+        if (mine) {
+          lastNotifiedRouteStateRef.current.set(ro.id, {
+            status: ro.status,
             pos: idx + 1,
             total: activeRouteOrders.length,
           });
@@ -2018,8 +2053,9 @@ function Index() {
     }
 
     const total = activeRouteOrders.length;
-    activeRouteOrders.forEach((o, idx) => {
-      if (!isMyOrder(o)) return;
+    activeRouteOrders.forEach((ro, idx) => {
+      const o = myById.get(ro.id);
+      if (!o) return;
       const pos = idx + 1;
       const prev = lastNotifiedRouteStateRef.current.get(o.id);
 
@@ -2057,28 +2093,67 @@ function Index() {
 
       lastNotifiedRouteStateRef.current.set(o.id, { status: o.status, pos, total });
     });
-  }, [activeRouteOrders, myOrderIds, pinnedOrderId]);
+  }, [activeRouteOrders, myOrders]);
+
   const trackingOrder = useMemo(() => {
     const trackable = activeOrders.filter((o) => !isAwaitingOnlinePayment(o));
     if (pinnedOrderId) {
       const pinned = trackable.find((o) => o.id === pinnedOrderId);
       if (pinned) return pinned;
     }
-    if (myOrderIds.length > 0) {
-      const mine = trackable.find((o) => myOrderIds.includes(o.id));
-      if (mine) return mine;
+    return trackable[0] ?? null;
+  }, [activeOrders, pinnedOrderId]);
+
+  const cancelledTrackingOrder = useMemo(
+    () =>
+      cancelledTrackingOrderId
+        ? (myOrders.find((o) => o.id === cancelledTrackingOrderId) ?? null)
+        : null,
+    [cancelledTrackingOrderId, myOrders],
+  );
+
+  // Auto-cura das coordenadas do destino no rastreamento caso ainda estejam no fallback da Adega
+  const healedTrackingOrderIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!trackingOrder) return;
+    if (healedTrackingOrderIdRef.current === trackingOrder.id) return;
+    if (
+      !isAdegaFallbackCoords(
+        trackingOrder.cliente.lat,
+        trackingOrder.cliente.lng,
+        trackingOrder.cliente.endereco,
+      )
+    ) {
+      return;
     }
-    return null;
-  }, [activeOrders, pinnedOrderId, myOrderIds]);
+    const addr = trackingOrder.cliente.endereco?.trim();
+    if (!addr) return;
+    healedTrackingOrderIdRef.current = trackingOrder.id;
+    let cancelled = false;
+    void geocodeAppAddress(addr).then((geo) => {
+      if (cancelled || !geo) return;
+      updateOrderClienteCoords(trackingOrder.id, geo.lat, geo.lng, false, undefined, true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [trackingOrder]);
 
   const trackingStopIdx = trackingOrder
     ? activeRouteOrders.findIndex((o) => o.id === trackingOrder.id)
     : -1;
   const trackingDriverLive = useMemo(() => {
-    // Posição base do motoboy: se o motoboy já transmitiu GPS nos últimos 5 min, usa o GPS dele.
-    // Caso contrário (está na loja preparando/esperando sair), a moto começa na própria Adega da Vila!
+    // A moto SEMPRE inicia exatamente na fachada da Adega da Vila (R. Agnaldo Roberto Zanre, 550).
+    // Só muda para posição ao vivo quando o pedido já está EM_ROTA/PROXIMO_500M E o motoboy
+    // transmitiu GPS recente (<= 5 min) com precisão móvel confiável (<= 100m).
+    const isOrderInRoute =
+      trackingOrder?.status === "EM_ROTA" || trackingOrder?.status === "PROXIMO_500M";
+    const gpsAcc = trackingOrder?.entregador?.gpsAccuracyMetros;
+    const hasReliableGps = gpsAcc === undefined || gpsAcc <= 100;
     const isLive =
+      Boolean(isOrderInRoute) &&
       Boolean(trackingOrder?.entregador?.gpsAtualizadoEm) &&
+      hasReliableGps &&
       nowTickMs - Date.parse(trackingOrder!.entregador!.gpsAtualizadoEm!) <= 5 * 60_000;
 
     const driverLat = isLive ? trackingOrder!.entregador!.lat : ADEGA_ORIGIN.lat;
@@ -3130,7 +3205,11 @@ function Index() {
       {!cartOpen && !ordersOpen && !addressModalOpen && !confirmedOrder && !trackingSheetOpen && trackingOrder && (
         <button
           type="button"
-          onClick={() => setTrackingSheetOpen(true)}
+          onClick={() => {
+            setCancelledTrackingOrderId(null);
+            setConfirmTrackingCancel(false);
+            setTrackingSheetOpen(true);
+          }}
           className={`fixed right-3 left-3 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-card/95 px-3.5 py-2.5 text-left shadow-2xl backdrop-blur-md transition hover:border-emerald-400 active:scale-[0.99] md:right-auto md:bottom-6 md:left-6 md:w-[390px] ${count > 0 ? "bottom-[136px]" : "bottom-[70px]"
             }`}
         >
@@ -3185,69 +3264,159 @@ function Index() {
         </button>
       )}
 
-      {/* Full Uber-Style Live Delivery Sheet */}
-      {trackingSheetOpen && trackingOrder && (
+      {/* Full-Screen Modern Uber/iFood Live Delivery Screen */}
+      {trackingSheetOpen && (trackingOrder || cancelledTrackingOrder) && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
-          onClick={() => setTrackingSheetOpen(false)}
+          className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/85 backdrop-blur-md sm:items-center sm:p-5"
+          onClick={() => {
+            setTrackingSheetOpen(false);
+            setConfirmTrackingCancel(false);
+            setCancelledTrackingOrderId(null);
+          }}
         >
-          <div
-            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-emerald-500/35 bg-card shadow-2xl sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Drag Handle + Header */}
-            <div className="px-4 pt-3 pb-2.5">
-              <div className="mx-auto mb-2.5 h-1 w-12 rounded-full bg-muted sm:hidden" />
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black tracking-tight text-foreground">
-                      {isTrackingArrivingClose
-                        ? "Motoboy chegando perto!"
-                        : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
-                          ? "Seu pedido está a caminho"
-                          : trackingOrder.status === "PREPARANDO"
-                            ? "Pedido separado • Aguardando motoboy"
-                            : "Separando suas geladas na Adega"}
-                    </span>
-                    <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                      {trackingOrder.codigo || `#${trackingOrder.id.slice(-5).toUpperCase()}`}
-                    </span>
+          {cancelledTrackingOrder && !trackingOrder ? (
+            /* Tela moderna de confirmação de cancelamento + estorno na hora (PIX / Débito / Crédito) */
+            <div
+              className="flex h-[100dvh] w-full flex-col justify-between overflow-y-auto bg-[#12100d] p-6 text-foreground shadow-2xl sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl sm:border sm:border-white/10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-10 w-10 place-items-center rounded-2xl bg-destructive/15 text-destructive ring-1 ring-destructive/30">
+                    <XCircle className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-black tracking-tight">Pedido cancelado</h2>
+                    <p className="font-mono text-xs font-bold text-primary">
+                      {cancelledTrackingOrder.codigo}
+                    </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {activeOrders.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTrackingSheetOpen(false);
-                        setOrdersOpen(true);
-                      }}
-                      className="rounded-xl border bg-background px-2.5 py-1 text-[10px] font-bold text-muted-foreground hover:text-foreground"
-                    >
-                      {activeOrders.length} pedidos
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setTrackingSheetOpen(false)}
-                    aria-label="Fechar acompanhamento"
-                    className="grid h-8 w-8 place-items-center rounded-full border bg-background text-muted-foreground hover:text-foreground"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingSheetOpen(false);
+                    setConfirmTrackingCancel(false);
+                    setCancelledTrackingOrderId(null);
+                  }}
+                  aria-label="Fechar"
+                  className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-white/5 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="my-6 space-y-4">
+                {cancelledTrackingOrder.metodoPgto === "PIX" ||
+                cancelledTrackingOrder.metodoPgto === "CARTAO_CREDITO" ||
+                cancelledTrackingOrder.metodoPgto === "CARTAO_DEBITO" ? (
+                  <div
+                    className={`rounded-3xl border p-5 text-center space-y-3 ${
+                      cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
+                        ? "border-emerald-500/40 bg-emerald-500/10"
+                        : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
+                          ? "border-destructive/40 bg-destructive/10"
+                          : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
+                            ? "border-white/10 bg-white/5"
+                            : "border-amber-500/35 bg-amber-500/10"
+                    }`}
                   >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
+                    <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-black/30">
+                      {cancelledTrackingOrder.pagamento?.status === "ESTORNADO" ? (
+                        <CheckCircle2 className="h-8 w-8 text-emerald-400" />
+                      ) : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO" ? (
+                        <XCircle className="h-8 w-8 text-destructive" />
+                      ) : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL" ? (
+                        <ShieldCheck className="h-8 w-8 text-muted-foreground" />
+                      ) : (
+                        <Loader2 className="h-8 w-8 animate-spin text-amber-400" />
+                      )}
+                    </div>
+                    <p className="text-base font-black text-foreground">
+                      {cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
+                        ? cancelledTrackingOrder.metodoPgto === "PIX"
+                          ? "PIX devolvido na hora!"
+                          : cancelledTrackingOrder.metodoPgto === "CARTAO_DEBITO"
+                            ? "Estorno no Débito confirmado na hora!"
+                            : "Estorno no Crédito confirmado na hora!"
+                        : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
+                          ? "Não foi possível concluir o estorno automático"
+                          : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
+                            ? "Cancelado sem cobrança"
+                            : "Processando estorno na hora no Mercado Pago..."}
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {cancelledTrackingOrder.pagamento?.refundMessage ||
+                        (cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
+                          ? cancelledTrackingOrder.pagamento.refundError
+                          : "Aguarde alguns segundos pela confirmação da operadora.")}
+                    </p>
+                    {cancelledTrackingOrder.pagamento?.refundId && (
+                      <p className="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-300">
+                        Protocolo estorno MP: #{cancelledTrackingOrder.pagamento.refundId}
+                      </p>
+                    )}
+                    {cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO" &&
+                      cancelledTrackingOrder.pagamento.externalPaymentId && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            retryOrderRefund(cancelledTrackingOrder.id, {
+                              reason: "Nova tentativa de estorno pelo cliente",
+                              cancelledBy: "CLIENTE",
+                            })
+                          }
+                          className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-black text-primary-foreground shadow"
+                        >
+                          Tentar estornar novamente
+                        </button>
+                      )}
+                  </div>
+                ) : (
+                  <div className="rounded-3xl border border-white/10 bg-white/5 p-5 text-center">
+                    <p className="text-sm font-bold text-foreground">
+                      Pedido cancelado com sucesso (sem cobrança online).
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingSheetOpen(false);
+                    setCancelledTrackingOrderId(null);
+                    setOrdersOpen(true);
+                  }}
+                  className="w-full rounded-2xl bg-primary py-3.5 text-sm font-black text-primary-foreground shadow-lg transition hover:brightness-110"
+                >
+                  Ver em Meus Pedidos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingSheetOpen(false);
+                    setCancelledTrackingOrderId(null);
+                  }}
+                  className="w-full rounded-2xl border border-white/10 bg-white/5 py-3 text-xs font-bold text-muted-foreground hover:text-foreground"
+                >
+                  Voltar para a Loja
+                </button>
               </div>
             </div>
-
-            {/* Large Uber-style Map Area */}
-            <div className="px-3">
-              {trackingDriverLive ? (
+          ) : trackingOrder ? (
+            <div
+              className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#110f0d] text-foreground shadow-2xl sm:h-[92dvh] sm:max-w-4xl sm:rounded-3xl sm:border sm:border-white/10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* HERO FULL-BLEED DARK NIGHT MAP AREA */}
+              <div className="relative h-[50dvh] min-h-[290px] w-full shrink-0 sm:h-[54%]">
                 <Suspense
                   fallback={
-                    <div className="flex h-[42vh] min-h-[250px] max-h-[380px] items-center justify-center rounded-2xl border bg-background/70 text-xs text-muted-foreground">
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Carregando mapa ao vivo...
+                    <div className="flex h-full w-full items-center justify-center bg-[#0b0f17] text-xs text-muted-foreground">
+                      <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-400" />
+                      Carregando mapa noturno ao vivo...
                     </div>
                   }
                 >
@@ -3256,178 +3425,325 @@ function Index() {
                     driverLng={trackingDriverLive.lng}
                     destLat={trackingOrder.cliente.lat}
                     destLng={trackingOrder.cliente.lng}
-                    driverName={trackingOrder.entregador?.nome || "Motoboy"}
+                    driverName={trackingOrder.entregador?.nome || "Motoboy Adega da Vila"}
                     destAddress={trackingOrder.cliente.endereco}
-                    heightClassName="h-[42vh] min-h-[250px] max-h-[380px]"
+                    heightClassName="h-full w-full"
+                    isDriverAtStore={!trackingDriverLive.isLive}
+                    borderless
                   />
                 </Suspense>
-              ) : (
-                <div className="flex h-48 flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-emerald-500/30 bg-background/70 px-6 text-center">
-                  <div className="grid h-14 w-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-400">
-                    <Bike className="h-7 w-7 animate-pulse" />
-                  </div>
-                  <p className="text-xs font-extrabold text-foreground">
-                    {trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
-                      ? "Conectando ao GPS do motoboy..."
-                      : "O mapa ao vivo abrirá assim que o motoboy iniciar a corrida"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Você verá o traçado verde pelas ruas e a moto se movendo em tempo real.
-                  </p>
-                </div>
-              )}
-            </div>
 
-            {/* Clean Info Panel (Bottom Half) */}
-            <div className="space-y-3 overflow-y-auto p-4 text-xs">
-              {/* 4-step Uber/iFood Progress Strip */}
-              {(() => {
-                const step = isTrackingArrivingClose
-                  ? 4
-                  : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
-                    ? 3
-                    : trackingOrder.status === "PREPARANDO"
-                      ? 2
-                      : 1;
-                const labels = ["Recebido", "Separando", "Em rota", "Chegando"];
-                return (
-                  <div className="space-y-1.5">
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {labels.map((_, idx) => (
-                        <div
-                          key={idx}
-                          className={`h-1.5 rounded-full transition-colors ${idx + 1 <= step ? "bg-emerald-400" : "bg-secondary"
-                            }`}
-                        />
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-4 text-center text-[10px] font-bold">
-                      {labels.map((label, idx) => (
-                        <span
-                          key={label}
-                          className={
-                            idx + 1 <= step ? "text-emerald-300" : "text-muted-foreground/70"
-                          }
-                        >
-                          {label}
+                {/* Top Floating Glassmorphic Header Over Map */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-start justify-between gap-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent p-3.5 sm:p-4">
+                  <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-2xl border border-white/15 bg-black/70 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+                    <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-xs font-black tracking-tight text-white sm:text-sm">
+                          {isTrackingArrivingClose
+                            ? "Motoboy chegando perto!"
+                            : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
+                              ? "Motoboy a caminho"
+                              : trackingOrder.status === "PREPARANDO"
+                                ? "Separado • Saindo da Adega"
+                                : "Separando suas geladas na Adega"}
                         </span>
-                      ))}
+                        <span className="shrink-0 rounded-md bg-primary/25 px-1.5 py-0.5 font-mono text-[10px] font-black text-primary ring-1 ring-primary/40">
+                          {trackingOrder.codigo || `#${trackingOrder.id.slice(-5).toUpperCase()}`}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                );
-              })()}
 
-              {/* Hero ETA + Single Queue Block */}
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-3">
-                <div>
-                  <p className="text-[10px] font-bold tracking-wider text-emerald-300/80 uppercase">
-                    {trackingDriverLive ? "Chegada estimada" : "Status da fila"}
-                  </p>
-                  <p className="text-lg font-black text-foreground">
-                    {trackingDriverLive
-                      ? `~${trackingDriverLive.etaMin} min`
-                      : trackingStopIdx >= 0
-                        ? `Entrega ${trackingStopIdx + 1}`
-                        : "Na fila da Adega"}
-                  </p>
-                  {trackingDriverLive && (
-                    <p className="text-[11px] font-semibold text-muted-foreground">
-                      {trackingDriverLive.distMeters < 1000
-                        ? `${Math.round(trackingDriverLive.distMeters)} m de distância`
-                        : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km de distância`}
-                    </p>
-                  )}
-                </div>
-
-                {trackingStopIdx >= 0 && (
-                  <div className="text-right">
-                    <span className="inline-block rounded-xl bg-emerald-500 px-2.5 py-1 text-xs font-black text-black">
-                      Entrega {trackingStopIdx + 1} de {activeRouteOrders.length}
-                    </span>
-                    <p className="mt-1 text-[10px] font-bold text-emerald-200">
-                      {trackingStopIdx === 0
-                        ? "Você é o próximo destino!"
-                        : `${trackingStopIdx} na sua frente`}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {trackingStopIdx >= 0 && activeRouteOrders.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
-                  <span className="rounded-md bg-background px-1.5 py-0.5 text-muted-foreground">
-                    Adega
-                  </span>
-                  {activeRouteOrders.slice(0, 6).map((ro, idx) => {
-                    const isMe = ro.id === trackingOrder.id;
-                    return (
-                      <span key={ro.id} className="flex items-center gap-1">
-                        <span className="text-muted-foreground">→</span>
-                        <span
-                          className={`rounded-md px-1.5 py-0.5 ${isMe
-                              ? "bg-emerald-500 font-black text-black"
-                              : idx < trackingStopIdx
-                                ? "bg-amber-500/20 text-amber-200"
-                                : "bg-background text-muted-foreground"
-                            }`}
-                        >
-                          {idx + 1}
-                          {isMe ? " (Você)" : ""}
-                        </span>
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Driver + Destination compact strip */}
-              <div className="space-y-2 rounded-2xl border bg-background/70 p-3">
-                {trackingOrder.entregador?.nome && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-bold text-foreground">
-                      <Bike className="h-4 w-4 text-emerald-400" />
-                      <span>{trackingOrder.entregador.nome}</span>
-                    </span>
-                    {trackingDriverLive && (
-                      <span className="text-[10px] font-bold text-emerald-400">
-                        {trackingDriverLive.isLive
-                          ? trackingDriverLive.secsAgo <= 5
-                            ? "GPS ao vivo"
-                            : `Atualizado há ${trackingDriverLive.secsAgo}s`
-                          : "Aguardando saída da Adega"}
-                      </span>
+                  <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+                    {activeOrders.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrackingSheetOpen(false);
+                          setConfirmTrackingCancel(false);
+                          setOrdersOpen(true);
+                        }}
+                        className="rounded-xl border border-white/15 bg-black/75 px-3 py-2 text-[11px] font-extrabold text-white shadow-lg backdrop-blur-xl transition hover:border-primary"
+                      >
+                        {activeOrders.length} pedidos
+                      </button>
                     )}
-                  </div>
-                )}
-
-                <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span>{trackingOrder.cliente.endereco}</span>
-                </p>
-              </div>
-
-              {/* Notification prompt only if not yet enabled */}
-              {notifSupported && notifPermission !== "granted" && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px]">
-                  <span className="font-semibold text-amber-200">
-                    {notifPermission === "denied"
-                      ? "Notificação bloqueada — libere no cadeado da URL para ser avisado."
-                      : "Ative os avisos para saber quando o motoboy estiver chegando!"}
-                  </span>
-                  {notifPermission !== "denied" && (
                     <button
                       type="button"
-                      onClick={() => void requestBrowserNotifications()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-black text-black hover:brightness-110"
+                      onClick={() => {
+                        setTrackingSheetOpen(false);
+                        setConfirmTrackingCancel(false);
+                      }}
+                      aria-label="Fechar acompanhamento"
+                      className="grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-xl transition hover:bg-black active:scale-95"
                     >
-                      <Bell className="h-3 w-3" />
-                      <span>Ativar</span>
+                      <X className="h-4 w-4" />
                     </button>
-                  )}
+                  </div>
                 </div>
-              )}
+
+                {/* Seamless bottom gradient into luxury sheet */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[390] h-10 bg-gradient-to-t from-[#110f0d] to-transparent" />
+              </div>
+
+              {/* MODERN LUXURY BOTTOM PANEL */}
+              <div className="flex-1 overflow-y-auto px-4 pt-3 pb-5 sm:px-6 sm:pb-6">
+                <div className="mx-auto max-w-3xl space-y-4">
+                  {/* Hero ETA + Distance + Queue Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-emerald-950/25 to-white/[0.03] px-4 py-3.5 shadow-lg">
+                    <div className="flex items-center gap-3.5">
+                      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40">
+                        <Bike className="h-6 w-6" />
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-extrabold tracking-widest text-emerald-300/85 uppercase">
+                          Previsão de chegada
+                        </p>
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-display text-2xl font-black tracking-tight text-white sm:text-3xl">
+                            ~{trackingDriverLive.etaMin} min
+                          </span>
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
+                            {trackingDriverLive.distMeters < 1000
+                              ? `${Math.round(trackingDriverLive.distMeters)} m`
+                              : `${(trackingDriverLive.distMeters / 1000).toFixed(1).replace(".", ",")} km`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black ${
+                          trackingDriverLive.isLive
+                            ? "bg-emerald-500 text-black"
+                            : "border border-amber-400/40 bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            trackingDriverLive.isLive ? "bg-black animate-ping" : "bg-amber-400"
+                          }`}
+                        />
+                        {trackingDriverLive.isLive
+                          ? trackingDriverLive.secsAgo <= 8
+                            ? "GPS ao vivo"
+                            : `GPS há ${trackingDriverLive.secsAgo}s`
+                          : "Na Adega da Vila"}
+                      </span>
+
+                      {trackingStopIdx >= 0 && (
+                        <span className="text-[11px] font-extrabold text-emerald-300">
+                          Entrega {trackingStopIdx + 1} de {activeRouteOrders.length}
+                          {trackingStopIdx === 0
+                            ? " • Você é o próximo!"
+                            : ` • ${trackingStopIdx} na frente`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Modern 4-Stage Glowing Progress Stepper */}
+                  {(() => {
+                    const step = isTrackingArrivingClose
+                      ? 4
+                      : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
+                        ? 3
+                        : trackingOrder.status === "PREPARANDO"
+                          ? 2
+                          : 1;
+                    const stages = [
+                      { n: 1, label: "Recebido" },
+                      { n: 2, label: "Separado" },
+                      { n: 3, label: "Em rota" },
+                      { n: 4, label: "Chegando" },
+                    ];
+                    return (
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                        <div className="relative grid grid-cols-4 gap-2">
+                          {stages.map((st) => {
+                            const done = st.n <= step;
+                            const current = st.n === step;
+                            return (
+                              <div key={st.n} className="flex flex-col items-center gap-1.5 text-center">
+                                <div
+                                  className={`h-1.5 w-full rounded-full transition-all ${
+                                    done
+                                      ? "bg-gradient-to-r from-emerald-500 to-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.5)]"
+                                      : "bg-white/10"
+                                  }`}
+                                />
+                                <span
+                                  className={`text-[11px] font-extrabold tracking-tight ${
+                                    current
+                                      ? "text-emerald-300"
+                                      : done
+                                        ? "text-white/90"
+                                        : "text-white/40"
+                                  }`}
+                                >
+                                  {st.label}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Route Origin (Adega) -> Destination (Cliente) Card + Google Maps Moto Link */}
+                  <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+                    <div className="flex items-stretch gap-3">
+                      <div className="flex flex-col items-center py-1">
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-400/50">
+                          <Store className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="my-1 w-0.5 flex-1 rounded-full bg-gradient-to-b from-emerald-400/70 to-amber-400/70" />
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/50">
+                          <MapPin className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-3">
+                        <div>
+                          <p className="text-[10px] font-extrabold tracking-wider text-emerald-400 uppercase">
+                            Saída • Adega da Vila
+                          </p>
+                          <p className="truncate text-xs font-bold text-white/90">
+                            {ADEGA_ADDRESS_LABEL}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
+                            Destino • Seu Endereço
+                          </p>
+                          <p className="text-xs font-bold leading-snug text-white">
+                            {trackingOrder.cliente.endereco}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="grid h-8 w-8 place-items-center rounded-xl bg-white/5 text-primary">
+                          <Bike className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-extrabold text-white">
+                            {trackingOrder.entregador?.nome || "Entregador Adega da Vila"}
+                          </p>
+                          <p className="text-[10px] font-semibold text-white/55">
+                            Moto Entrega Expressa •{" "}
+                            {trackingOrder.metodoPgto === "PIX"
+                              ? "Pix"
+                              : trackingOrder.metodoPgto === "CARTAO_DEBITO"
+                                ? "Débito"
+                                : trackingOrder.metodoPgto === "CARTAO_CREDITO"
+                                  ? "Crédito"
+                                  : "Na Entrega"}{" "}
+                            • {brl(trackingOrder.total)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <a
+                        href={buildMapsDirectionsUrl(trackingOrder)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-2 text-[11px] font-extrabold text-emerald-300 transition hover:bg-emerald-500/25"
+                      >
+                        <Navigation className="h-3.5 w-3.5" />
+                        <span>Rota no Maps (Moto)</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Notification prompt only if not yet enabled */}
+                  {notifSupported && notifPermission !== "granted" && (
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px]">
+                      <span className="font-semibold text-amber-200">
+                        {notifPermission === "denied"
+                          ? "Notificação bloqueada — libere no cadeado da URL para receber avisos."
+                          : "Ative os avisos para saber quando o motoboy sair e chegar perto!"}
+                      </span>
+                      {notifPermission !== "denied" && (
+                        <button
+                          type="button"
+                          onClick={() => void requestBrowserNotifications()}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-black text-black transition hover:brightness-110"
+                        >
+                          <Bell className="h-3.5 w-3.5" />
+                          <span>Ligar avisos</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Cancel Order Button Right Inside Live Tracking Screen (with Instant Refund!) */}
+                  <div className="pt-1">
+                    {confirmTrackingCancel ? (
+                      <div className="rounded-2xl border border-destructive/45 bg-destructive/10 p-3.5 space-y-3">
+                        <div className="space-y-1">
+                          <p className="text-xs font-black text-destructive">
+                            Confirmar cancelamento do pedido {trackingOrder.codigo}?
+                          </p>
+                          <p className="text-[11px] leading-relaxed text-white/75">
+                            {trackingOrder.metodoPgto === "PIX" ||
+                            trackingOrder.metodoPgto === "CARTAO_DEBITO" ||
+                            trackingOrder.metodoPgto === "CARTAO_CREDITO"
+                              ? "Se você pagou via Pix, Débito ou Crédito, o estorno é solicitado automaticamente na hora pelo Mercado Pago."
+                              : "O pedido será cancelado imediatamente."}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmTrackingCancel(false)}
+                            className="rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-extrabold text-white transition hover:bg-white/10"
+                          >
+                            Manter pedido
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const idToCancel = trackingOrder.id;
+                              cancelOrderDelivery(idToCancel, {
+                                reason: "Cancelado pelo cliente no rastreamento ao vivo",
+                                cancelledBy: "CLIENTE",
+                              });
+                              setConfirmTrackingCancel(false);
+                              setCancelledTrackingOrderId(idToCancel);
+                              if (pinnedOrderId === idToCancel) {
+                                setPinnedOrderId(null);
+                              }
+                            }}
+                            className="rounded-xl bg-destructive py-2.5 text-xs font-black text-destructive-foreground shadow transition hover:brightness-110 active:scale-95"
+                          >
+                            Sim, cancelar e estornar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmTrackingCancel(true)}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 py-3 text-xs font-extrabold text-destructive transition hover:bg-destructive/20 active:scale-[0.99]"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        <span>Cancelar pedido</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       )}
 
@@ -3528,19 +3844,18 @@ function Index() {
                       o.status !== "CANCELADO" &&
                       (() => {
                         const routeIdx = activeRouteOrders.findIndex((ro) => ro.id === o.id);
-                        const hasDriverGps =
-                          typeof o.entregador?.lat === "number" &&
-                          typeof o.entregador?.lng === "number";
+                        const isOrderInRoute = o.status === "EM_ROTA" || o.status === "PROXIMO_500M";
+                        const hasFreshDriverGps =
+                          isOrderInRoute &&
+                          Boolean(o.entregador?.gpsAtualizadoEm) &&
+                          (o.entregador?.gpsAccuracyMetros === undefined ||
+                            o.entregador.gpsAccuracyMetros <= 100) &&
+                          nowTickMs - Date.parse(o.entregador!.gpsAtualizadoEm!) <= 5 * 60_000;
+                        const originLat = hasFreshDriverGps ? o.entregador!.lat : ADEGA_ORIGIN.lat;
+                        const originLng = hasFreshDriverGps ? o.entregador!.lng : ADEGA_ORIGIN.lng;
                         const distM =
-                          hasDriverGps &&
-                            typeof o.cliente.lat === "number" &&
-                            typeof o.cliente.lng === "number"
-                            ? haversineMeters(
-                              o.entregador!.lat!,
-                              o.entregador!.lng!,
-                              o.cliente.lat,
-                              o.cliente.lng
-                            )
+                          typeof o.cliente.lat === "number" && typeof o.cliente.lng === "number"
+                            ? haversineMeters(originLat, originLng, o.cliente.lat, o.cliente.lng)
                             : null;
                         return (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2 text-[11px]">
@@ -3567,6 +3882,8 @@ function Index() {
                               type="button"
                               onClick={() => {
                                 setPinnedOrderId(o.id);
+                                setCancelledTrackingOrderId(null);
+                                setConfirmTrackingCancel(false);
                                 setTrackingSheetOpen(true);
                                 setOrdersOpen(false);
                               }}
@@ -3629,19 +3946,19 @@ function Index() {
                           <p>
                             {o.pagamento?.status === "ESTORNADO"
                               ? o.metodoPgto === "PIX"
-                                ? "✅ PIX devolvido automaticamente para o seu banco."
+                                ? `✅ PIX devolvido na hora para o seu banco${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
                                 : o.metodoPgto === "CARTAO_DEBITO"
-                                  ? "✅ Estorno no cartão de débito confirmado."
-                                  : "✅ Estorno no cartão de crédito confirmado."
+                                  ? `✅ Estorno no cartão de débito confirmado na hora${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
+                                  : `✅ Estorno no cartão de crédito confirmado na hora${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
                               : o.pagamento?.status === "NAO_APLICAVEL"
                                 ? "Pedido cancelado antes da confirmação do pagamento (sem cobrança)."
                                 : o.pagamento?.status === "FALHA_ESTORNO"
                                   ? `⚠️ Não foi possível concluir o estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
                                   : o.metodoPgto === "PIX"
-                                    ? "💸 Devolução automática do PIX em andamento para a sua conta..."
+                                    ? "💸 Devolução automática do PIX em andamento na hora..."
                                     : o.metodoPgto === "CARTAO_DEBITO"
-                                      ? "💳 Estorno automático no cartão de débito em andamento..."
-                                      : "💳 Estorno automático no cartão de crédito em andamento..."}
+                                      ? "💳 Estorno automático no cartão de débito em andamento na hora..."
+                                      : "💳 Estorno automático no cartão de crédito em andamento na hora..."}
                           </p>
                           {o.pagamento?.status === "FALHA_ESTORNO" &&
                             o.pagamento?.externalPaymentId && (
@@ -4379,6 +4696,7 @@ function Index() {
                         <MercadoPagoCardForm
                           amount={total}
                           cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
+                          {...(customerUid ? { customerUid } : {})}
                           disabled={
                             customerName.trim().length < 2 ||
                             customerPhone.replace(/\D/g, "").length < 10 ||

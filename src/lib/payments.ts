@@ -319,7 +319,11 @@ export async function requestAutomaticRefund(
     };
   }
 
-  const adapter = activeGatewayAdapter;
+  const adapter =
+    activeGatewayAdapter ??
+    (order.pagamento?.gateway === "MERCADO_PAGO" && order.pagamento?.externalPaymentId
+      ? createMercadoPagoProxyAdapter("/api/mercadopago/refund")
+      : null);
   if (!adapter || !order.pagamento?.externalPaymentId) {
     return {
       ok: true,
@@ -365,23 +369,39 @@ export function createMercadoPagoProxyAdapter(
 
       const refundToken = options?.refundToken ?? getOrderRefundToken(order.id);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20_000);
+      const timer = setTimeout(() => controller.abort(), 25_000);
+      const payload = JSON.stringify({
+        orderId: order.id,
+        orderCode: order.codigo,
+        paymentId,
+        reason: options?.reason ?? "Cancelado pelo cliente",
+        ...(refundToken ? { refundToken } : {}),
+      });
 
       let res: Response;
       try {
-        res = await fetch(refundEndpoint, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            orderId: order.id,
-            orderCode: order.codigo,
-            paymentId,
-            reason: options?.reason ?? "Cancelado pelo cliente",
-            ...(refundToken ? { refundToken } : {}),
-          }),
-        });
+        try {
+          res = await fetch(refundEndpoint, {
+            method: "POST",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: payload,
+          });
+        } catch (err) {
+          if (err instanceof TypeError) {
+            res = await fetch(refundEndpoint, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              signal: controller.signal,
+              body: payload,
+            });
+          } else {
+            throw err;
+          }
+        }
       } finally {
         clearTimeout(timer);
       }
@@ -401,8 +421,21 @@ export function createMercadoPagoProxyAdapter(
         refundId?: string;
         status?: string;
         notCharged?: boolean;
+        cancelledBeforeCapture?: boolean;
       };
       if (data.notCharged) {
+        if (data.cancelledBeforeCapture) {
+          return {
+            ok: true,
+            gateway: "MERCADO_PAGO",
+            status: "ESTORNADO",
+            refundedAt: new Date().toISOString(),
+            message:
+              order.metodoPgto === "CARTAO_DEBITO"
+                ? "Cobrança no cartão de débito cancelada na hora (sem débito na conta)."
+                : "Autorização no cartão de crédito cancelada na hora (sem cobrança na fatura).",
+          };
+        }
         return {
           ok: true,
           gateway: "MERCADO_PAGO",
@@ -419,8 +452,10 @@ export function createMercadoPagoProxyAdapter(
         refundedAt,
         message:
           order.metodoPgto === "PIX"
-            ? "PIX devolvido automaticamente para a conta bancária do cliente."
-            : "Estorno no cartão confirmado pelo Mercado Pago.",
+            ? "PIX devolvido na hora para a conta bancária do cliente."
+            : order.metodoPgto === "CARTAO_DEBITO"
+              ? "Estorno no cartão de débito confirmado na hora pelo Mercado Pago."
+              : "Estorno no cartão de crédito confirmado na hora pelo Mercado Pago.",
       };
     },
   };

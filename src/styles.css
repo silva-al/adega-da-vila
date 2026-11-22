@@ -76,3 +76,23 @@
     display: none;
   }
 }
+
+/* Mapa noturno estilo Uber/iFood — escurece somente os tiles sem afetar pinos nem a rota neon */
+.adega-uber-map .leaflet-container {
+  background: #0b0f17;
+  font-family: var(--font-sans);
+}
+.adega-uber-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(80%);
+}
+.adega-uber-map .leaflet-popup-content-wrapper {
+  background: rgba(17, 15, 13, 0.94);
+  color: #f5f0e6;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 0.85rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+}
+.adega-uber-map .leaflet-popup-tip {
+  background: rgba(17, 15, 13, 0.94);
+}

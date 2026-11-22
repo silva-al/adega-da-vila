@@ -87,6 +87,7 @@ interface MercadoPagoCardFormProps {
   disabled?: boolean;
   disabledReason?: string;
   description: string;
+  customerUid?: string;
   payerName?: string;
   payerEmail?: string;
   onBeforeSubmit?: () => boolean;
@@ -100,6 +101,7 @@ export function MercadoPagoCardForm({
   disabled = false,
   disabledReason,
   description,
+  customerUid,
   payerName,
   payerEmail,
   onBeforeSubmit,
@@ -126,6 +128,7 @@ export function MercadoPagoCardForm({
     onSubmittingChange,
     onPaymentSuccess,
     description,
+    customerUid,
     payerName,
     payerEmail,
     cardType,
@@ -135,6 +138,7 @@ export function MercadoPagoCardForm({
     onSubmittingChange,
     onPaymentSuccess,
     description,
+    customerUid,
     payerName,
     payerEmail,
     cardType,
@@ -245,6 +249,9 @@ export function MercadoPagoCardForm({
                   signal: controllerAbort.signal,
                   body: JSON.stringify({
                     orderId,
+                    ...(callbacksRef.current.customerUid
+                      ? { customerUid: callbacksRef.current.customerUid }
+                      : {}),
                     amount: Number(amountRef.current.toFixed(2)),
                     description: callbacksRef.current.description,
                     token: cardFormData.token,
@@ -258,10 +265,12 @@ export function MercadoPagoCardForm({
                       ? { issuerId: String(cardFormData.issuer_id) }
                       : {}),
                     payerName: callbacksRef.current.payerName,
-                    payerEmail:
-                      cardFormData.payer?.email ||
-                      callbacksRef.current.payerEmail ||
-                      "cliente@adegadavila19.com.br",
+                    ...(cardFormData.payer?.email || callbacksRef.current.payerEmail
+                      ? {
+                          payerEmail:
+                            cardFormData.payer?.email || callbacksRef.current.payerEmail,
+                        }
+                      : {}),
                     identificationType: cardFormData.payer?.identification?.type ?? "CPF",
                     identificationNumber: cardFormData.payer?.identification?.number ?? "",
                   }),

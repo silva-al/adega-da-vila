@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   buildCustomerRefundSetCookie,
+  buildCustomerUidSetCookie,
   createRefundToken,
   getTrustedClientIp,
   hasCustomerRefundCookie,
@@ -9,6 +10,7 @@ import {
   readServerEnv,
   timingSafeEqualStrings,
   validateSameOrigin,
+  verifyCustomerUidCookie,
   verifyRefundToken,
   verifyStaffSession,
 } from "./auth";
@@ -69,6 +71,7 @@ const optionalShortString = (max: number) => z.string().max(max).nullish();
 const createOrderSchema = z.object({
   orderId: optionalShortString(80),
   orderCode: optionalShortString(32),
+  customerUid: optionalShortString(80),
   amount: z.number().finite().min(0.5).max(50000),
   description: optionalShortString(240),
   token: z.string().min(6).max(256),
@@ -85,6 +88,7 @@ const createOrderSchema = z.object({
 const createPixSchema = z.object({
   orderId: optionalShortString(80),
   orderCode: optionalShortString(32),
+  customerUid: optionalShortString(80),
   amount: z.number().finite().min(0.5).max(50000),
   description: optionalShortString(240),
   payerName: optionalShortString(120),
@@ -101,18 +105,33 @@ const refundSchema = z.object({
   refundToken: optionalShortString(128),
 });
 
+function buildUniqueFallbackPayerEmail(customerUid?: string | null, orderId?: string): string {
+  const seed = (customerUid || orderId || `cli${Date.now()}`)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(-12);
+  return `cliente.${seed || "unico"}@adegadavila19.com.br`;
+}
+
 function jsonResponse(
   data: unknown,
   status = 200,
   extraHeaders?: Record<string, string>,
+  setCookies?: string[],
 ): Response {
+  const headers = new Headers({
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    ...(extraHeaders ?? {}),
+  });
+  if (setCookies) {
+    for (const cookie of setCookies) {
+      if (cookie) headers.append("set-cookie", cookie);
+    }
+  }
   return new Response(JSON.stringify(data), {
     status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      ...(extraHeaders ?? {}),
-    },
+    headers,
   });
 }
 
@@ -284,7 +303,8 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
-  const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila19.com.br";
+  const payerEmail =
+    (body.payerEmail ?? "").trim() || buildUniqueFallbackPayerEmail(body.customerUid, orderId);
   const nameParts = (body.payerName ?? "").trim().split(/\s+/).filter(Boolean);
   const firstName = nameParts[0] || "";
   const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
@@ -394,6 +414,9 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
 
   const refundToken = await createRefundToken(env, orderId, paymentId);
   const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, paymentId);
+  const uidCookie = body.customerUid
+    ? await buildCustomerUidSetCookie(request, env, body.customerUid)
+    : null;
 
   return jsonResponse(
     {
@@ -406,7 +429,8 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
       refundToken,
     },
     200,
-    { "set-cookie": refundCookie },
+    undefined,
+    [refundCookie, ...(uidCookie ? [uidCookie] : [])],
   );
 }
 
@@ -445,7 +469,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
   }
 
-  // Autorização: sessão autenticada da equipe OU refundToken HMAC / cookie HttpOnly do titular
+  // Autorização: sessão autenticada da equipe OU refundToken HMAC / cookie HttpOnly do titular / cookie UID único do cliente
   const staffSession = await verifyStaffSession(request, env);
   const hasTokenHeader =
     orderId && refundToken ? await verifyRefundToken(env, orderId, externalId, refundToken) : false;
@@ -453,11 +477,12 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     !hasTokenHeader && orderId
       ? await hasCustomerRefundCookie(request, env, orderId, externalId)
       : false;
-  const hasCustomerToken = hasTokenHeader || hasRefundCookie;
+  const verifiedCustomerUid = await verifyCustomerUidCookie(request, env);
+  let hasCustomerToken = hasTokenHeader || hasRefundCookie;
   const staffAuthRequired = isAnyStaffAuthConfigured(env);
 
-  // Se PIN de equipe estiver ativo e não houver sessão nem token/cookie do titular, bloqueia já aqui
-  if (staffAuthRequired && !staffSession && !hasCustomerToken) {
+  // Se PIN de equipe estiver ativo e não houver sessão nem token/cookie/UID do titular, bloqueia já aqui
+  if (staffAuthRequired && !staffSession && !hasCustomerToken && !verifiedCustomerUid) {
     return jsonResponse(
       {
         ok: false,
@@ -469,6 +494,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
 
   // Verifica vínculo e estado do pedido no Supabase antes de estornar
   let supabaseVerifiedCancelled = false;
+  let supabaseVerifiedCustomerUid = false;
   const sb = getSupabaseServerConfig(env);
   if (sb && orderId) {
     try {
@@ -486,7 +512,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         const rows = (await checkRes.json().catch(() => [])) as Array<{
           id?: string;
           status?: string;
-          cliente?: { pagamento?: { externalPaymentId?: string; status?: string } };
+          cliente?: { id?: string; pagamento?: { externalPaymentId?: string; status?: string } };
         }>;
         const row = rows[0];
         if (row) {
@@ -502,6 +528,9 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
               { ok: false, error: "Pagamento informado não pertence a este pedido." },
               403,
             );
+          }
+          if (verifiedCustomerUid && row.cliente?.id && row.cliente.id === verifiedCustomerUid) {
+            supabaseVerifiedCustomerUid = true;
           }
           if (row.status === "CANCELADO" && storedExtId === externalId) {
             supabaseVerifiedCancelled = true;
@@ -556,6 +585,10 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     // Segue para validação abaixo caso a consulta prévia falhe por rede
   }
 
+  if (!hasCustomerToken && supabaseVerifiedCustomerUid && mpVerifiedOwnership) {
+    hasCustomerToken = true;
+  }
+
   // Sem sessão/token do cliente, só permite em painéis sem PIN quando Supabase + MP confirmam pedido CANCELADO vinculado
   const verifiedOpenPanelCancel =
     !staffAuthRequired && supabaseVerifiedCancelled && mpVerifiedOwnership;
@@ -607,10 +640,16 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     });
   }
 
-  // Se o Pix ainda está pendente (não pago), cancela a cobrança em vez de chamar /refunds.
-  // Se o cliente acabou de pagar no milissegundo anterior (PUT falha e reconsulta mostra approved),
-  // segue adiante para executar o estorno real via /refunds!
-  if (isLegacyNumericPayment && existingMpStatus === "pending") {
+  // Se o pagamento (Pix, Débito ou Crédito) ainda está em pending / in_process / authorized,
+  // cancela imediatamente via PUT { status: "cancelled" } antes da captura.
+  // Se virou approved no milissegundo anterior (PUT rejeitado e reconsulta mostra approved),
+  // segue direto para executar o estorno real na hora via /refunds!
+  if (
+    isLegacyNumericPayment &&
+    (existingMpStatus === "pending" ||
+      existingMpStatus === "in_process" ||
+      existingMpStatus === "authorized")
+  ) {
     let cancelledUnpaid = false;
     let turnedApproved = false;
     try {
@@ -645,7 +684,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         }
       }
     } catch {
-      // Se erro de rede ao cancelar Pix ainda pendente, não assume estorno sem confirmar
+      // Se erro de rede ao cancelar pagamento pendente, não assume estorno sem confirmar
     }
     if (!turnedApproved) {
       if (cancelledUnpaid && orderId) {
@@ -654,7 +693,8 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       return jsonResponse({
         ok: true,
         notCharged: true,
-        status: cancelledUnpaid ? "cancelled" : "pending",
+        cancelledBeforeCapture: existingMpStatus !== "pending",
+        status: cancelledUnpaid ? "cancelled" : existingMpStatus,
       });
     }
   }
@@ -664,24 +704,43 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     ? `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}/refunds`
     : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(externalId)}/refund`;
 
-  const mpRes = await fetchWithTimeout(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      "X-Idempotency-Key": `refund-${externalId}`,
-    },
-    body: JSON.stringify({}),
-  });
-
-  const data = (await mpRes.json().catch(() => ({}))) as {
+  type MpRefundBody = {
     id?: string | number;
     status?: string;
     message?: string;
     cause?: Array<{ code?: string | number; description?: string }>;
   };
 
-  if (!mpRes.ok) {
+  let mpRes: Response | null = null;
+  let data: MpRefundBody = {};
+  const maxAttempts = 3;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      mpRes = await fetchWithTimeout(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": `refund-${externalId}`,
+        },
+        body: JSON.stringify({}),
+      });
+      data = (await mpRes.json().catch(() => ({}))) as MpRefundBody;
+      if (mpRes.ok) break;
+      const isRetryableStatus =
+        mpRes.status === 409 ||
+        mpRes.status === 423 ||
+        mpRes.status === 429 ||
+        mpRes.status >= 500;
+      if (!isRetryableStatus || attempt === maxAttempts) break;
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+  }
+
+  if (!mpRes || !mpRes.ok) {
     const mpMsg = [
       data.message ?? "",
       ...(data.cause ?? []).map((c) => `${c.code ?? ""} ${c.description ?? ""}`),
@@ -689,7 +748,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       .join(" ")
       .toLowerCase();
 
-    console.error("[MP refund] Erro HTTP", mpRes.status, {
+    console.error("[MP refund] Erro HTTP", mpRes?.status, {
       code: data.cause?.[0]?.code,
       message: data.message,
     });
@@ -1036,7 +1095,8 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
   }
 
-  const payerEmail = (body.payerEmail ?? "").trim() || "cliente@adegadavila19.com.br";
+  const payerEmail =
+    (body.payerEmail ?? "").trim() || buildUniqueFallbackPayerEmail(body.customerUid, orderId);
   const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "Cliente";
   const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
   const idType = (body.identificationType ?? "CPF").trim() || "CPF";
@@ -1110,6 +1170,9 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   const mpPaymentId = String(mpData.id);
   const refundToken = await createRefundToken(env, orderId, mpPaymentId);
   const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, mpPaymentId);
+  const uidCookie = body.customerUid
+    ? await buildCustomerUidSetCookie(request, env, body.customerUid)
+    : null;
 
   return jsonResponse(
     {
@@ -1125,7 +1188,8 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
       refundToken,
     },
     200,
-    { "set-cookie": refundCookie },
+    undefined,
+    [refundCookie, ...(uidCookie ? [uidCookie] : [])],
   );
 }
 

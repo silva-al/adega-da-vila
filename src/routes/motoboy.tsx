@@ -76,7 +76,8 @@ function getRouteStopLabel(index: number): string {
 type MotoboyTab = "novos" | "em_rota" | "entregues";
 
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
-const DEPARTED_ADEGA_SESSION_KEY = "adega_motoboy_departed_v1";
+const ADEGA_DEPARTURE_RADIUS_METERS = 100;
+const MAX_DRIVER_GPS_ACCURACY_METERS = 65;
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -116,13 +117,6 @@ function MotoboyContent() {
   useEffect(() => {
     const initial = getInitialMotoboyTab();
     setTab(initial);
-    try {
-      if (window.sessionStorage.getItem(DEPARTED_ADEGA_SESSION_KEY) === "1") {
-        departedFromAdegaRef.current = true;
-      }
-    } catch {
-      // ignore
-    }
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
@@ -229,17 +223,6 @@ function MotoboyContent() {
   const geocodedCoordsRef = useRef(geocodedCoords);
   geocodedCoordsRef.current = geocodedCoords;
 
-  const activateManualGps = () => {
-    departedFromAdegaRef.current = true;
-    try {
-      window.sessionStorage.setItem(DEPARTED_ADEGA_SESSION_KEY, "1");
-    } catch {
-      // ignore
-    }
-    setGpsRetryCount((c) => c + 1);
-    notify("Transmissão GPS ao vivo ativada!");
-  };
-
   useEffect(() => {
     if (
       typeof navigator === "undefined" ||
@@ -248,11 +231,6 @@ function MotoboyContent() {
     ) {
       if (!hasActiveRoute) {
         departedFromAdegaRef.current = false;
-        try {
-          window.sessionStorage.removeItem(DEPARTED_ADEGA_SESSION_KEY);
-        } catch {
-          // ignore
-        }
       }
       setDriverGpsStatus("idle");
       return;
@@ -262,21 +240,22 @@ function MotoboyContent() {
       (pos) => {
         const driverLat = pos.coords.latitude;
         const driverLng = pos.coords.longitude;
+        const accuracy = Math.round(pos.coords.accuracy);
         const distFromAdega = haversineMeters(
           driverLat,
           driverLng,
           ADEGA_ORIGIN.lat,
           ADEGA_ORIGIN.lng,
         );
-        setDriverGpsAccuracy(Math.round(pos.coords.accuracy));
+        setDriverGpsAccuracy(accuracy);
 
-        if (distFromAdega <= 450) {
+        // Só libera transmissão GPS ao vivo quando o motoboy realmente está fisicamente na fachada da Adega
+        // (<= 100m com GPS móvel preciso <= 65m). Evita sobrescrever a moto com GPS de casa/notebook fora da loja.
+        if (
+          distFromAdega <= ADEGA_DEPARTURE_RADIUS_METERS &&
+          accuracy <= MAX_DRIVER_GPS_ACCURACY_METERS
+        ) {
           departedFromAdegaRef.current = true;
-          try {
-            window.sessionStorage.setItem(DEPARTED_ADEGA_SESSION_KEY, "1");
-          } catch {
-            // ignore
-          }
         }
 
         if (!departedFromAdegaRef.current) {
@@ -284,8 +263,12 @@ function MotoboyContent() {
           return;
         }
 
+        if (accuracy > 120) {
+          return;
+        }
+
         setDriverGpsStatus("active");
-        updateActiveDeliveriesDriverLocation(driverLat, driverLng, pos.coords.accuracy);
+        updateActiveDeliveriesDriverLocation(driverLat, driverLng, accuracy);
 
         const currentRoute = emRotaRef.current;
         const currentGeo = geocodedCoordsRef.current;
@@ -455,7 +438,7 @@ function MotoboyContent() {
                 : driverGpsStatus === "error"
                   ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
                   : driverGpsStatus === "standby_far"
-                    ? "📍 GPS em espera (fora do raio da Adega). Se você já está em trânsito, toque para transmitir ao vivo."
+                    ? "📍 Saída fixada na Adega da Vila — o GPS ao vivo começa automaticamente ao sair da loja."
                     : "📡 Conectando GPS do motoboy..."}
             </span>
             {driverGpsStatus === "error" && (
@@ -465,15 +448,6 @@ function MotoboyContent() {
                 className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground"
               >
                 Ativar GPS
-              </button>
-            )}
-            {driverGpsStatus === "standby_far" && (
-              <button
-                type="button"
-                onClick={activateManualGps}
-                className="shrink-0 rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-black text-black"
-              >
-                Transmitir GPS agora
               </button>
             )}
           </div>
