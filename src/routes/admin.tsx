@@ -229,8 +229,8 @@ function AdminContent() {
     <div className="min-h-screen pb-16 text-foreground">
       {/* Header premium em vidro líquido */}
       <header className="adega-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 py-3.5 md:flex-row md:items-center md:justify-between md:gap-3">
+          <div className="flex min-w-0 items-center gap-3 md:flex-1">
             <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
               <img
@@ -241,7 +241,7 @@ function AdminContent() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
+                <h1 className="font-display text-base font-extrabold tracking-tight whitespace-nowrap sm:text-lg">
                   Adega da Vila
                 </h1>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-primary">
@@ -249,13 +249,13 @@ function AdminContent() {
                   ADMIN EDITÁVEL
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="truncate text-[11px] text-muted-foreground sm:whitespace-normal">
                 Toque em qualquer produto para editar foto, título e preço em tempo real
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
             {editedCount > 0 &&
               (confirmResetAll ? (
                 <div className="flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/15 px-3 py-1 text-xs">

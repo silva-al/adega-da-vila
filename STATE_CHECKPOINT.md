@@ -3,6 +3,10 @@
 **Última atualização:** 2026-11-22 01:00 (-03:00)  
 **Branch:** `main` (`origin`)  
 
+## Ondas 2/3/4 — parcial (28/28 testes, tsc 0 erros)
+- Feito: header `/admin` responsivo; tela de cancelamento/reembolso aparece com 2+ pedidos; chave Pix estática removida do fluxo QR; `items` enviados a create-pix/create-order (checagem de valor ativa); Brick de cartão montado sob demanda e `cardType` preservado (fim da travada PIX↔débito); validação de rua/número; origem do Maps sempre na Adega (`originOverride` ignorado); `toNominatimResult` rejeita resultado sem logradouro; WhatsApp com zero no DDD; `releaseOrderFromStore` retorna boolean (botão não trava).
+- Pendente: decisão do usuário se o pino da moto no mapa do cliente deve ficar 100% fixo na Adega (hoje segue GPS ao vivo após sair da loja); mensagem/stepper de reembolso com prazo por método (`getRefundCustomerGuidance` já existe em payments.ts); tornar `items` obrigatório no servidor; RLS Supabase; MP_WEBHOOK_SECRET obrigatório; CSS leve (`background-attachment: fixed`, `backdrop-blur` nos cards, `content-visibility`); remover `src/components/ui/*`, `DriverPanel.tsx` e dependências mortas; headers `/pedidos` e `/motoboy` em 2 linhas.
+
 ## Onda 1 (Segurança de pagamentos PIX/Débito/Crédito) — CONCLUÍDA (28/28 testes)
 - `src/server/mercadopago.ts`: valor mínimo do carrinho recalculado no servidor quando `items` é enviado (catálogo + `product_overrides`); cancelamento que falha em pagamento `in_process/authorized` agora retorna 409 (nunca falso "estornado"); webhook estorna automaticamente pagamento aprovado após pedido CANCELADO e retorna 503 em falha transitória; idempotência via `refunds` existentes; `/health` sem `webhookProtected`; `customerUid` via `resolveAuthoritativeCustomerUid` (anti-takeover).
 - `src/lib/payments.ts`, `src/lib/store.ts`, `src/server/auth.ts`, `.env.example`, novo `src/test/checkout-payment-release.test.tsx`.

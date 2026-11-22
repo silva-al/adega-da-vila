@@ -167,23 +167,23 @@ function encodeMapsLocationParam(value: string): string {
   return encodeURIComponent(value).replace(/%2C/gi, ",");
 }
 
+/**
+ * A origem é SEMPRE a Adega da Vila. O parâmetro `_originOverride` é mantido apenas por
+ * compatibilidade e é ignorado de propósito (origem travada na loja).
+ */
 export function buildMapsDirectionsUrl(
   order: Pedido,
-  originOverride?: string,
+  _originOverride?: string,
   geocodedCoords: CoordsMap = {},
 ): string {
   const destination = getMapsDestination(order, geocodedCoords);
-  const origin = originOverride
-    ? encodeMapsLocationParam(originOverride)
-    : getAdegaOriginParam();
+  const origin = getAdegaOriginParam();
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
 }
 
-export function buildMapsTextDirectionsUrl(order: Pedido, originOverride?: string): string {
+export function buildMapsTextDirectionsUrl(order: Pedido, _originOverride?: string): string {
   const destination = getMapsTextDestination(order);
-  const origin = originOverride
-    ? encodeMapsLocationParam(originOverride)
-    : getAdegaOriginParam();
+  const origin = getAdegaOriginParam();
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
 }
 

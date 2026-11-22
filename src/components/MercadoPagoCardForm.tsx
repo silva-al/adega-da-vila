@@ -84,6 +84,7 @@ export interface MercadoPagoCardSuccess {
 interface MercadoPagoCardFormProps {
   amount: number;
   cardType?: "credit" | "debit";
+  items?: Array<{ productId: number; qty: number }>;
   disabled?: boolean;
   disabledReason?: string;
   description: string;
@@ -98,6 +99,7 @@ interface MercadoPagoCardFormProps {
 export function MercadoPagoCardForm({
   amount,
   cardType = "credit",
+  items,
   disabled = false,
   disabledReason,
   description,
@@ -132,8 +134,10 @@ export function MercadoPagoCardForm({
     payerName,
     payerEmail,
     cardType,
+    items,
   });
   callbacksRef.current = {
+    items,
     onBeforeSubmit,
     onSubmittingChange,
     onPaymentSuccess,
@@ -249,6 +253,9 @@ export function MercadoPagoCardForm({
                   signal: controllerAbort.signal,
                   body: JSON.stringify({
                     orderId,
+                    ...(callbacksRef.current.items?.length
+                      ? { items: callbacksRef.current.items }
+                      : {}),
                     ...(callbacksRef.current.customerUid
                       ? { customerUid: callbacksRef.current.customerUid }
                       : {}),

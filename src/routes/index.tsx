@@ -1540,6 +1540,16 @@ function Index() {
     }
   };
 
+  // Brick de cartão só é montado quando o cliente escolhe Crédito/Débito pela 1ª vez (PIX fica leve)
+  // e o tipo nunca volta para "crédito" só porque o cliente clicou em PIX vindo do débito.
+  const [cardFormMounted, setCardFormMounted] = useState(false);
+  const [lastCardType, setLastCardType] = useState<"credit" | "debit">("credit");
+  if (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") {
+    if (!cardFormMounted) setCardFormMounted(true);
+    const wanted = paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit";
+    if (wanted !== lastCardType) setLastCardType(wanted);
+  }
+
   const validateCheckoutAddress = () => {
     if (items.length === 0 && comboCart.length === 0) return false;
 
@@ -1562,6 +1572,16 @@ function Index() {
       if (street.trim() && !addressNumber.trim()) {
         setTimeout(() => numberInputRef.current?.focus(), 50);
       }
+      return false;
+    }
+
+    if ((street.match(/\p{L}/gu) ?? []).length < 3) {
+      setCheckoutError("Confira o nome da rua: ele parece incompleto.");
+      return false;
+    }
+    if (!/\d/.test(addressNumber) && !/^s\s*\/?\s*n$/i.test(addressNumber.trim())) {
+      setCheckoutError('Informe o número da casa (ou "S/N" se não houver).');
+      setTimeout(() => numberInputRef.current?.focus(), 50);
       return false;
     }
 
@@ -1755,6 +1775,7 @@ function Index() {
           orderId,
           customerUid: customerUid || getOrCreateCustomerUid(),
           amount: total,
+          items: items.map((i) => ({ productId: i.id, qty: i.qty })),
           payerName: customerName,
           description: `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`,
         }),
@@ -3295,7 +3316,7 @@ function Index() {
             setCancelledTrackingOrderId(null);
           }}
         >
-          {cancelledTrackingOrder && !trackingOrder ? (
+          {cancelledTrackingOrder ? (
             /* Tela moderna de confirmação de cancelamento + estorno na hora (PIX / Débito / Crédito) */
             <div
               className="adega-card-premium flex h-[100dvh] w-full flex-col justify-between overflow-y-auto p-6 text-foreground sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-3xl"
@@ -4494,35 +4515,6 @@ function Index() {
                               />
                             </div>
 
-                            {/* Opção Copiar Chave Pix CNPJ */}
-                            <div className="flex w-full items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
-                              <div className="min-w-0">
-                                <span className="block text-[10px] font-bold text-muted-foreground uppercase">
-                                  Chave Pix (CNPJ)
-                                </span>
-                                <span className="font-mono font-extrabold text-foreground">
-                                  {PIX_KEY}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleCopyPixKey}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
-                              >
-                                {pixKeyCopied ? (
-                                  <>
-                                    <Check className="h-3.5 w-3.5" />
-                                    <span>Chave Copiada</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-3.5 w-3.5" />
-                                    <span>Copiar Chave Pix</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-
                             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
                               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
                               Aguardando pagamento no banco (confirmação 100% automática)...
@@ -4537,33 +4529,6 @@ function Index() {
                           </div>
                         ) : (
                           <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 rounded-xl border bg-card/80 px-3 py-2 text-xs">
-                              <div className="min-w-0">
-                                <span className="block text-[10px] font-bold text-muted-foreground uppercase">
-                                  Chave Pix (CNPJ)
-                                </span>
-                                <span className="font-mono font-extrabold text-foreground">
-                                  {PIX_KEY}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleCopyPixKey}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
-                              >
-                                {pixKeyCopied ? (
-                                  <>
-                                    <Check className="h-3.5 w-3.5" />
-                                    <span>Chave Copiada</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-3.5 w-3.5" />
-                                    <span>Copiar Chave Pix</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
                             <p className="text-[11px] text-muted-foreground">
                               Preencha seus dados de entrega acima e toque em <strong className="text-foreground">Mostrar QR Code Pix</strong> abaixo para gerar o QR Code aqui mesmo.
                             </p>
@@ -4673,7 +4638,7 @@ function Index() {
                     </div>
                   )}
 
-                  {isMercadoPagoConfigured && total > 0 && (
+                  {isMercadoPagoConfigured && total > 0 && cardFormMounted && (
                     <div
                       className={
                         paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO"
@@ -4691,7 +4656,8 @@ function Index() {
                       >
                         <MercadoPagoCardForm
                           amount={total}
-                          cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
+                          cardType={lastCardType}
+                          items={items.map((i) => ({ productId: i.id, qty: i.qty }))}
                           {...(customerUid ? { customerUid } : {})}
                           disabled={
                             customerName.trim().length < 2 ||

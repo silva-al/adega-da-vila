@@ -62,7 +62,7 @@ export const Route = createFileRoute("/motoboy")({
 });
 
 export function formatBrazilWhatsAppDigits(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
+  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
   if (digits.length >= 10 && digits.length <= 11) {
     return `55${digits}`;
   }

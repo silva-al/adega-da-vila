@@ -351,7 +351,8 @@ function toNominatimResult(
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
   const road = item.address?.road || item.address?.pedestrian || "";
-  if (road && !isMatchingStreetName(a.street, road)) return null;
+  // Sem logradouro no resultado = centroide de bairro/cidade, não uma rua real: rejeita.
+  if (!road || !isMatchingStreetName(a.street, road)) return null;
 
   const itemCity = item.address?.city || item.address?.town || item.address?.municipality || "";
   if (itemCity && !isMatchingCity(city, itemCity)) return null;

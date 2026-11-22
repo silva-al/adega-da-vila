@@ -2059,7 +2059,7 @@ function loadInitialState(): StoreState {
       return {
         orders,
         routeQueueStops: Array.isArray(parsed.routeQueueStops) ? parsed.routeQueueStops : [],
-        driver: parsed.driver ?? DEFAULT_DRIVER,
+        driver: normalizeDriverOrigin(parsed.driver),
         whatsappLogs: Array.isArray(parsed.whatsappLogs) ? parsed.whatsappLogs : [],
         redisCache: parsed.redisCache && typeof parsed.redisCache === "object" ? parsed.redisCache : {},
         productOverrides,
@@ -3186,9 +3186,9 @@ export function resetActiveDeliveriesOriginToAdega() {
  * "Pedido Separado • Liberar para Motoboy", o pedido muda de PENDENTE para PREPARANDO,
  * avisa o cliente na tela de pedido que já foi separado/liberado e aparece no /motoboy.
  */
-export function releaseOrderFromStore(orderId: string) {
+export function releaseOrderFromStore(orderId: string): boolean {
   const existing = memoryState.orders.find((o) => o.id === orderId);
-  if (!existing || existing.status !== "PENDENTE" || isAwaitingOnlinePayment(existing)) return;
+  if (!existing || existing.status !== "PENDENTE" || isAwaitingOnlinePayment(existing)) return false;
   markPendingMutation(orderId, { status: "PREPARANDO" });
   const updatedOrder: Pedido = { ...existing, status: "PREPARANDO" };
   setState((prev) => ({
@@ -3198,6 +3198,7 @@ export function releaseOrderFromStore(orderId: string) {
     ),
   }));
   syncUpdateOrderInSupabase(orderId, { status: "PREPARANDO" }, updatedOrder);
+  return true;
 }
 
 export function acceptOrderForDelivery(orderId: string) {
