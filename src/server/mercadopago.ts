@@ -607,10 +607,14 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     });
   }
 
-  // Se o Pix ainda está pendente (não pago), cancela a cobrança em vez de chamar /refunds
+  // Se o Pix ainda está pendente (não pago), cancela a cobrança em vez de chamar /refunds.
+  // Se o cliente acabou de pagar no milissegundo anterior (PUT falha e reconsulta mostra approved),
+  // segue adiante para executar o estorno real via /refunds!
   if (isLegacyNumericPayment && existingMpStatus === "pending") {
+    let cancelledUnpaid = false;
+    let turnedApproved = false;
     try {
-      await fetchWithTimeout(
+      const cancelRes = await fetchWithTimeout(
         `https://api.mercadopago.com/v1/payments/${encodeURIComponent(externalId)}`,
         {
           method: "PUT",
@@ -622,17 +626,37 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         },
         10_000,
       );
+      if (cancelRes.ok) {
+        cancelledUnpaid = true;
+      } else {
+        const recheckRes = await fetchWithTimeout(
+          lookupEndpoint,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+          8_000,
+        );
+        if (recheckRes.ok) {
+          const recheckData = (await recheckRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
+          const recheckStatus = (recheckData.status ?? "").toLowerCase();
+          if (recheckStatus === "approved" || recheckStatus === "processed") {
+            turnedApproved = true;
+          } else if (recheckStatus === "cancelled" || recheckStatus === "expired") {
+            cancelledUnpaid = true;
+          }
+        }
+      }
     } catch {
-      // ignore cancel error on pending Pix
+      // Se erro de rede ao cancelar Pix ainda pendente, não assume estorno sem confirmar
     }
-    if (orderId) {
-      await syncOrderPaymentToSupabase(env, orderId, externalId, "cancelled");
+    if (!turnedApproved) {
+      if (cancelledUnpaid && orderId) {
+        await syncOrderPaymentToSupabase(env, orderId, externalId, "cancelled");
+      }
+      return jsonResponse({
+        ok: true,
+        notCharged: true,
+        status: cancelledUnpaid ? "cancelled" : "pending",
+      });
     }
-    return jsonResponse({
-      ok: true,
-      notCharged: true,
-      status: "cancelled",
-    });
   }
 
   // Orders API usa IDs prefixados com ORD... (ou /v1/payments/{id}/refunds se numérico)

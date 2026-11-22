@@ -1,6 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import StaffAuthGate from "@/components/StaffAuthGate";
+import { prepareCancellationPaymentState } from "@/lib/payments";
+import type { Pedido } from "@/lib/store";
+import { applySecurityHeaders } from "@/server";
 import { handleMercadoPagoApi, resetRateLimitForTests } from "@/server/mercadopago";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -79,6 +82,167 @@ describe("StaffAuthGate sem aviso amarelo indesejado", () => {
       expect(screen.getByText("Desbloquear Painel")).toBeInTheDocument();
     });
     expect(screen.queryByText("Conteúdo Restrito")).not.toBeInTheDocument();
+  });
+
+  it("falha de forma segura (fail-closed) se /api/auth/session retornar erro de rede ou HTTP 500", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: false }), {
+        status: 500,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(
+      <StaffAuthGate role="admin" title="Painel Admin" subtitle="Adega">
+        <div>Conteúdo Sensível Admin</div>
+      </StaffAuthGate>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Tentar novamente")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Conteúdo Sensível Admin")).not.toBeInTheDocument();
+  });
+});
+
+describe("Segurança CSP e integridade de cancelamento/estorno", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    resetRateLimitForTests();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("CSP de produção permite Photon (photon.komoot.io) e APIs oficiais em connect-src", () => {
+    const res = applySecurityHeaders(new Response("ok", { status: 200 }));
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("https://photon.komoot.io");
+    expect(csp).toContain("https://nominatim.openstreetmap.org");
+    expect(csp).toContain("https://api.mercadopago.com");
+    expect(csp).toContain("https://*.supabase.co");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+  });
+
+  it("prepareCancellationPaymentState nunca regride um pagamento já ESTORNADO", () => {
+    const order = {
+      id: "ped-estornado-1",
+      codigo: "#9999",
+      clienteId: "usr-1",
+      cliente: {
+        id: "usr-1",
+        nome: "Teste",
+        email: "teste@adegadavila19.com.br",
+        telefone: "19999999999",
+        dataNasc: "",
+        endereco: "Rua Teste, 10",
+        lat: -22.87,
+        lng: -47.21,
+        criadoEm: new Date().toISOString(),
+      },
+      entregadorId: "drv-1",
+      status: "CANCELADO",
+      subtotal: 10,
+      frete: 5,
+      total: 15,
+      metodoPgto: "PIX",
+      pagamento: {
+        gateway: "MERCADO_PAGO",
+        status: "ESTORNADO",
+        externalPaymentId: "123456",
+        refundId: "999",
+      },
+      itens: [],
+      distanciaMetros: 500,
+      notificadoGeofence: false,
+      criadoEm: new Date().toISOString(),
+    } as Pedido;
+
+    const next = prepareCancellationPaymentState(order);
+    expect(next.status).toBe("ESTORNADO");
+    expect(next.refundId).toBe("999");
+  });
+
+  it("se um Pix ainda estava pending mas acabou de ser pago antes do PUT cancel, executa estorno real", async () => {
+    const orderId = "ped-race-pix-1";
+    const paymentId = "190987799999";
+    let getCount = 0;
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && !init?.method) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: orderId,
+              total: 12.5,
+              status: "CANCELADO",
+              cliente: {
+                pagamento: {
+                  gateway: "MERCADO_PAGO",
+                  status: "NAO_APLICAVEL",
+                  externalPaymentId: paymentId,
+                },
+              },
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `https://api.mercadopago.com/v1/payments/${paymentId}` && !init?.method) {
+        getCount += 1;
+        return new Response(
+          JSON.stringify({
+            id: Number(paymentId),
+            status: getCount === 1 ? "pending" : "approved",
+            external_reference: orderId,
+            transaction_amount: 12.5,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `https://api.mercadopago.com/v1/payments/${paymentId}` && init?.method === "PUT") {
+        // Simula pagamento aprovado no milissegundo anterior (MP rejeita cancelamento)
+        return new Response(JSON.stringify({ message: "cannot cancel approved payment" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (
+        url === `https://api.mercadopago.com/v1/payments/${paymentId}/refunds` &&
+        init?.method === "POST"
+      ) {
+        return new Response(
+          JSON.stringify({ id: 888444, status: "approved", amount: 12.5 }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    }) as typeof fetch;
+
+    const res = await handleMercadoPagoApi(
+      new Request("https://www.adegadavila19.com.br/api/mercadopago/refund", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://www.adegadavila19.com.br",
+        },
+        body: JSON.stringify({ orderId, paymentId }),
+      }),
+      BASE_ENV,
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; refundId?: string; notCharged?: boolean };
+    expect(body.ok).toBe(true);
+    expect(body.notCharged).toBeUndefined();
+    expect(body.refundId).toBe("888444");
   });
 });
 

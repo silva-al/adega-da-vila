@@ -2974,7 +2974,13 @@ function dispatchAutomaticRefundForCancelledOrder(
   void waitForSync
     .then(() => requestAutomaticRefund(orderSnapshot, options))
     .then((res) => {
-      const { refundError: _prevErr, ...cleanPrevPagamento } = orderSnapshot.pagamento ?? {
+      // Se o pedido era PENDENTE (ex.: Pix abandonado) e houve falha transitória ao cancelar
+      // a cobrança no gateway, mantém NAO_APLICAVEL sem exibir falso erro de estorno.
+      if (options?.checkPendingGateway && !res.ok && orderSnapshot.pagamento?.status === "NAO_APLICAVEL") {
+        return;
+      }
+      const latestOrder = memoryState.orders.find((o) => o.id === orderId) ?? orderSnapshot;
+      const { refundError: _prevErr, ...cleanPrevPagamento } = latestOrder.pagamento ?? {
         gateway: res.gateway,
         status: res.status,
       };
@@ -2993,8 +2999,9 @@ function dispatchAutomaticRefundForCancelledOrder(
           o.id === orderId ? { ...o, pagamento: nextPagamento } : o,
         ),
       }));
+      const latestCliente = memoryState.orders.find((o) => o.id === orderId)?.cliente ?? latestOrder.cliente;
       void syncUpdateOrderInSupabase(orderId, {
-        cliente: buildSupabaseClientePayload(orderSnapshot.cliente, nextPagamento),
+        cliente: buildSupabaseClientePayload(latestCliente, nextPagamento),
       });
     });
 }
@@ -3002,6 +3009,10 @@ function dispatchAutomaticRefundForCancelledOrder(
 export function cancelOrderDelivery(orderId: string, options?: RefundRequestOptions) {
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || existing.status === "ENTREGUE" || existing.status === "CANCELADO") return;
+  const wasPendingMp =
+    existing.pagamento?.gateway === "MERCADO_PAGO" &&
+    existing.pagamento?.status === "PENDENTE" &&
+    Boolean(existing.pagamento?.externalPaymentId);
   const pagamento = prepareCancellationPaymentState(existing, options);
   markPendingMutation(orderId, { status: "CANCELADO" });
   const updatedOrder: Pedido = {
@@ -3028,7 +3039,12 @@ export function cancelOrderDelivery(orderId: string, options?: RefundRequestOpti
     updatedOrder.metodoPgto !== "WHATSAPP" &&
     updatedOrder.metodoPgto !== "PAGAR_NA_ENTREGA"
   ) {
-    dispatchAutomaticRefundForCancelledOrder(orderId, updatedOrder, syncPromise, options);
+    dispatchAutomaticRefundForCancelledOrder(
+      orderId,
+      updatedOrder,
+      syncPromise,
+      wasPendingMp ? { ...options, checkPendingGateway: true } : options,
+    );
   }
 }
 

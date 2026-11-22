@@ -231,7 +231,8 @@ export async function buildCustomerRefundSetCookie(
   let domainAttr: string | null = null;
   try {
     const parsedUrl = new URL(request.url);
-    isHttps = parsedUrl.protocol === "https:";
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    isHttps = parsedUrl.protocol === "https:" || forwardedProto === "https";
     const host = parsedUrl.hostname.toLowerCase();
     if (host === "adegadavila19.com.br" || host.endsWith(".adegadavila19.com.br")) {
       domainAttr = "Domain=.adegadavila19.com.br";
@@ -333,10 +334,23 @@ function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string,
 }
 
 function buildSessionCookie(request: Request, value: string, maxAge: number): string {
-  const isHttps = new URL(request.url).protocol === "https:";
+  let isHttps = false;
+  let domainAttr: string | null = null;
+  try {
+    const parsedUrl = new URL(request.url);
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    isHttps = parsedUrl.protocol === "https:" || forwardedProto === "https";
+    const host = parsedUrl.hostname.toLowerCase();
+    if (host === "adegadavila19.com.br" || host.endsWith(".adegadavila19.com.br")) {
+      domainAttr = "Domain=.adegadavila19.com.br";
+    }
+  } catch {
+    // ignore invalid request.url
+  }
   return [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}`,
     "Path=/",
+    ...(domainAttr ? [domainAttr] : []),
     "HttpOnly",
     "SameSite=Strict",
     ...(isHttps ? ["Secure"] : []),

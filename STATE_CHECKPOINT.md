@@ -1,9 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 21:27 (-03:00)  
+**Última atualização:** 2026-11-21 22:14 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Recuperação pós-desligamento + Varredura completa (segurança `007`, privacidade LGPD, CSP produção, race condition Pix e deploy Vercel) (`src/server.ts`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/components/StaffAuthGate.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `.gitignore`, `src/test/refund-and-auth-gate.test.tsx`)**:
+  - **CSP em produção corrigida (`src/server.ts`)**: adicionado `https://photon.komoot.io` em `connect-src` na `CONTENT_SECURITY_POLICY` — antes a política bloqueava silenciosamente todas as requisições do geocoder Photon em produção na Vercel (quebrando ruas renomeadas como *Rua do Ancis* e *Rua do Bicudo do Norte*).
+  - **Isolamento LGPD rigoroso em *Meus Pedidos* e notificações (`src/routes/index.tsx`)**: corrigido vazamento onde o modal *Meus Pedidos*, o contador no header/barra inferior (`latestOrder` / `activeOrders`) e `isMyOrder()` exibiam ou notificavam pedidos de outros clientes quando `myOrders` já estava calculado. Agora o cliente só vê, recebe avisos e gerencia os próprios pedidos do aparelho, e excluir pedido também limpa `removeMyOrderId(o.id)` no `localStorage`.
+  - **Fail-Secure no `StaffAuthGate` + Cookies proxy-safe (`src/components/StaffAuthGate.tsx`, `src/server/auth.ts`)**: se `/api/auth/session` falhar por rede/HTTP 500, o painel falha fechado com botão **Tentar novamente** em vez de abrir sem autenticação; cookies de sessão e estorno agora respeitam `x-forwarded-proto` e `Domain=.adegadavila19.com.br`.
+  - **Cancelamento/estorno Pix à prova de race condition (`src/server/mercadopago.ts`, `src/lib/payments.ts`, `src/lib/store.ts`)**: cancelar pedido Pix ainda `PENDENTE` agora consulta/cancela a cobrança no Mercado Pago (`PUT { status: "cancelled" }`); se o cliente pagou no milissegundo anterior (`approved` na reconsulta), executa estorno automático real via `/refunds` imediatamente; `prepareCancellationPaymentState()` nunca regride `ESTORNADO`; `dispatchAutomaticRefundForCancelledOrder()` preserva coordenadas mais recentes do cliente ao gravar no Supabase.
+  - **UX & Hooks (`src/routes/index.tsx`, `src/routes/motoboy.tsx`, `.gitignore`)**: debounce de `650ms` na geração automática do QR Code Pix inline; uso de `copyTextToClipboard` e `showSuccessToast` com timers gerenciados (zerando todos os warnings `react-hooks/exhaustive-deps`); badges corretos para pedidos `ESTORNADO`/`ESTORNO_SOLICITADO`/`FALHA_ESTORNO` e rótulo real do pino Maps em `/motoboy`; `.env` e `.env.*` (exceto `.env.example`) adicionados explicitamente ao `.gitignore`.
+  - **Validação & Cobertura TDD (`src/test/refund-and-auth-gate.test.tsx`)**: 4 novos testes (total **17 testes passando** em 3 arquivos), `tsc --noEmit` com **0 erros**, ESLint lógica com **0 erros** e `npm run build` validado antes do push para deploy na Vercel.
 - **Correção definitiva do estorno automático PIX/Cartão no Mercado Pago + remoção do aviso amarelo de segurança nos painéis (`src/routes/index.tsx`, `src/server/mercadopago.ts`, `src/server/auth.ts`, `src/components/StaffAuthGate.tsx`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx`, `src/test/refund-and-auth-gate.test.tsx`)**:
   - **Causa raiz do estorno PIX falhando (`401` em `#6752` / `ped-1795305320603`, pagamento `190987710586` de R$ 9,69)**: `handleStartPixPayment()` em `src/routes/index.tsx` importava `saveOrderRefundToken`, mas não salvava o `refundToken` retornado por `/api/mercadopago/create-pix`. Ao cancelar o pedido pago, `/api/mercadopago/refund` recebia a requisição sem token e retornava `401 ("Autorização obrigatória para solicitar estorno")`, impedindo o estorno. O pedido `#6752` (`190987710586`) já foi estornado diretamente na API do Mercado Pago (`refundId: 3531814835`, `e2e_id: D105735212026112200212GNZBiGzkG0`, R$ 9,69 devolvidos via Pix) e sincronizado como `ESTORNADO` no Supabase.
   - **Estorno 100% à prova de falhas (`src/routes/index.tsx`, `src/server/auth.ts`, `src/server/mercadopago.ts`, `src/lib/store.ts`, `src/lib/payments.ts`)**:
@@ -197,15 +204,17 @@
 - **Excluir pedidos cancelados da tela do Motoboy (`/motoboy`)** em `src/routes/motoboy.tsx` e `src/lib/store.ts`.
 
 ## Arquivos alterados nesta etapa
+- `.gitignore`
 - `STATE_CHECKPOINT.md`
 - `src/components/StaffAuthGate.tsx`
 - `src/lib/payments.ts`
 - `src/lib/store.ts`
 - `src/routes/index.tsx`
 - `src/routes/motoboy.tsx`
+- `src/server.ts`
 - `src/server/auth.ts`
 - `src/server/mercadopago.ts`
 - `src/test/refund-and-auth-gate.test.tsx`
 
 ## Próximos passos / pendências
-- Após o deploy automático na Vercel (`origin/main`), validar no celular em `https://adegadavila19.com.br/pedidos` que o aviso amarelo sumiu e testar um novo pedido Pix com cancelamento para confirmar o estorno instantâneo em *Meus Pedidos* e no Mercado Pago.
+- Monitorar a propagação final do deploy automático na Vercel (`origin/main`) em `https://www.adegadavila19.com.br` e validar ao vivo `cspHasPhoton=true`, rotas `/`, `/pedidos`, `/motoboy`, `/admin` e `/api/mercadopago/health`.

@@ -710,7 +710,30 @@ function MotoboyContent() {
                                 ? "Cancelada"
                                 : "Entregue"}
                       </span>
-                      {order.pagamento?.status === "PAGO" ? (
+                      {order.pagamento?.status === "ESTORNADO" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Estornado (
+                          {order.metodoPgto === "PIX"
+                            ? "Pix"
+                            : order.metodoPgto === "CARTAO_DEBITO"
+                              ? "Débito"
+                              : "Crédito"}
+                          )
+                        </span>
+                      ) : order.pagamento?.status === "ESTORNO_SOLICITADO" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
+                          Estorno em andamento
+                        </span>
+                      ) : order.pagamento?.status === "FALHA_ESTORNO" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-destructive/35 bg-destructive/15 px-2.5 py-0.5 text-[10px] font-extrabold text-destructive">
+                          Falha no estorno
+                        </span>
+                      ) : isCancelled && order.pagamento?.status === "NAO_APLICAVEL" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[10px] font-extrabold text-muted-foreground">
+                          Sem cobrança online
+                        </span>
+                      ) : order.pagamento?.status === "PAGO" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
                           <CheckCircle2 className="h-3 w-3" />
                           Pago online (
@@ -769,7 +792,9 @@ function MotoboyContent() {
                         Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
                       </p>
                       <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
-                        📍 Rota no Maps usa este endereço digitado (prioridade)
+                        {mapsUsesCoords
+                          ? "📍 Pino exato da rua/casa no Maps"
+                          : "📍 Rota no Maps usa este endereço digitado"}
                       </p>
                       {order.cliente.localizacaoPrecisa && (
                         <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">

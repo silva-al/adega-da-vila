@@ -134,6 +134,8 @@ export interface RefundRequestOptions {
   reason?: string;
   cancelledBy?: "CLIENTE" | "MOTOBOY" | "LOJA";
   refundToken?: string;
+  /** Quando true, consulta/cancela/estorna no gateway mesmo se o status local ainda era PENDENTE */
+  checkPendingGateway?: boolean;
 }
 
 export interface RefundResult {
@@ -240,6 +242,10 @@ export function prepareCancellationPaymentState(
     };
   }
 
+  if (prev?.status === "ESTORNADO") {
+    return prev;
+  }
+
   if (prev?.gateway === "MERCADO_PAGO" && prev?.status !== "PAGO") {
     return {
       ...prev,
@@ -291,12 +297,19 @@ export async function requestAutomaticRefund(
     };
   }
 
+  const canCheckPendingOnGateway = Boolean(
+    options?.checkPendingGateway &&
+      order.pagamento?.gateway === "MERCADO_PAGO" &&
+      order.pagamento?.externalPaymentId,
+  );
+
   if (
-    order.pagamento?.status === "NAO_APLICAVEL" ||
-    (order.pagamento?.gateway === "MERCADO_PAGO" &&
-      order.pagamento?.status !== "PAGO" &&
-      order.pagamento?.status !== "ESTORNO_SOLICITADO" &&
-      order.pagamento?.status !== "FALHA_ESTORNO")
+    !canCheckPendingOnGateway &&
+    (order.pagamento?.status === "NAO_APLICAVEL" ||
+      (order.pagamento?.gateway === "MERCADO_PAGO" &&
+        order.pagamento?.status !== "PAGO" &&
+        order.pagamento?.status !== "ESTORNO_SOLICITADO" &&
+        order.pagamento?.status !== "FALHA_ESTORNO"))
   ) {
     return {
       ok: true,

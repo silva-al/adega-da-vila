@@ -527,6 +527,20 @@ function Index() {
     toastTimerRef.current = window.setTimeout(() => setOrderSuccessToast(null), 6000);
   };
 
+  const handleCopyPixCode = (code: string) => {
+    void copyTextToClipboard(code);
+    setPixCopied(true);
+    if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
+    pixCopyTimerRef.current = window.setTimeout(() => setPixCopied(false), 2500);
+  };
+
+  const handleCopyPixKey = () => {
+    void copyTextToClipboard(PIX_KEY);
+    setPixKeyCopied(true);
+    if (pixKeyCopyTimerRef.current !== null) window.clearTimeout(pixKeyCopyTimerRef.current);
+    pixKeyCopyTimerRef.current = window.setTimeout(() => setPixKeyCopied(false), 2500);
+  };
+
   const stopGpsWatch = () => {
     if (typeof navigator !== "undefined" && gpsWatchIdRef.current !== null) {
       navigator.geolocation.clearWatch(gpsWatchIdRef.current);
@@ -619,9 +633,12 @@ function Index() {
     return () => {
       stopGpsWatch();
       cepAbortRef.current?.abort();
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-      if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
-      if (pixKeyCopyTimerRef.current !== null) window.clearTimeout(pixKeyCopyTimerRef.current);
+      const toastTimer = toastTimerRef.current;
+      const pixCopyTimer = pixCopyTimerRef.current;
+      const pixKeyCopyTimer = pixKeyCopyTimerRef.current;
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
+      if (pixCopyTimer !== null) window.clearTimeout(pixCopyTimer);
+      if (pixKeyCopyTimer !== null) window.clearTimeout(pixKeyCopyTimer);
     };
   }, []);
 
@@ -1298,14 +1315,17 @@ function Index() {
 
   const pixPayload = useMemo(() => generatePixPayload(total), [total]);
 
+  const pendingPixPaymentRef = useRef(pendingPixPayment);
+  pendingPixPaymentRef.current = pendingPixPayment;
+
   const cancelPendingPixOnExplicitEdit = useCallback(() => {
-    setPendingPixPayment((current) => {
-      if (!current) return null;
-      cancelOrderDelivery(current.orderId, {
-        cancelledBy: "CLIENTE",
-        reason: "Itens da sacola alterados antes do pagamento do Pix.",
-      });
-      return null;
+    const current = pendingPixPaymentRef.current;
+    if (!current) return;
+    pendingPixPaymentRef.current = null;
+    setPendingPixPayment(null);
+    cancelOrderDelivery(current.orderId, {
+      cancelledBy: "CLIENTE",
+      reason: "Itens da sacola alterados antes do pagamento do Pix.",
     });
   }, []);
 
@@ -1689,12 +1709,11 @@ function Index() {
     setComboCart([]);
     setCartOpen(false);
     setConfirmedOrder(newOrder);
-    setOrderSuccessToast(
+    showSuccessToast(
       isAwaitingOnlinePayment(newOrder)
         ? `Pedido ${newOrder.codigo} registrado! Aguardando confirmação do pagamento pelo banco.`
         : `Pedido ${newOrder.codigo} enviado para a Adega! Acompanhe a separação e liberação em Meus Pedidos.`,
     );
-    setTimeout(() => setOrderSuccessToast(null), 6000);
     return newOrder;
   };
 
@@ -1800,16 +1819,14 @@ function Index() {
           setPixError(null);
           setCartOpen(false);
           if (paidOrder) setConfirmedOrder(paidOrder);
-          setOrderSuccessToast(
+          showSuccessToast(
             `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} enviado para separação na Adega.`,
           );
-          setTimeout(() => setOrderSuccessToast(null), 6000);
         } else if (confirmedOrder?.id === orderId && paidOrder) {
           setConfirmedOrder(paidOrder);
-          setOrderSuccessToast(
+          showSuccessToast(
             `Pagamento confirmado! Pedido ${paidOrder.codigo} enviado para separação na Adega.`,
           );
-          setTimeout(() => setOrderSuccessToast(null), 6000);
         }
         return "paid";
       }
@@ -1835,6 +1852,8 @@ function Index() {
 
   const verifyPendingPixRef = useRef(verifyPendingPixPayment);
   verifyPendingPixRef.current = verifyPendingPixPayment;
+  const verifyOrderPaymentRef = useRef(verifyOrderPaymentById);
+  verifyOrderPaymentRef.current = verifyOrderPaymentById;
 
   useEffect(() => {
     if (!pendingPixPayment) return;
@@ -1848,10 +1867,9 @@ function Index() {
       setPixError(null);
       setCartOpen(false);
       setConfirmedOrder(syncedOrder);
-      setOrderSuccessToast(
+      showSuccessToast(
         `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} enviado para separação na Adega.`,
       );
-      setTimeout(() => setOrderSuccessToast(null), 6000);
       return;
     }
     if (syncedOrder?.status === "CANCELADO") {
@@ -1859,23 +1877,29 @@ function Index() {
     }
   }, [pendingPixPayment, orders]);
 
-  // Auto-gera o QR Code Pix inline na mesma tela da sacola assim que os dados de entrega estiverem preenchidos
+  // Auto-gera o QR Code Pix inline na mesma tela da sacola (com debounce de 650ms para não disparar no meio da digitação)
   useEffect(() => {
     if (
-      cartOpen &&
-      paymentMethod === "PIX" &&
-      isMercadoPagoConfigured &&
-      !pendingPixPayment &&
-      !pixGenerating &&
-      !pixError &&
-      total > 0 &&
-      customerName.trim().length >= 2 &&
-      customerPhone.replace(/\D/g, "").length >= 10 &&
-      street.trim().length > 0 &&
-      addressNumber.trim().length > 0
+      !(
+        cartOpen &&
+        paymentMethod === "PIX" &&
+        isMercadoPagoConfigured &&
+        !pendingPixPayment &&
+        !pixGenerating &&
+        !pixError &&
+        total > 0 &&
+        customerName.trim().length >= 2 &&
+        customerPhone.replace(/\D/g, "").length >= 10 &&
+        street.trim().length > 0 &&
+        addressNumber.trim().length > 0
+      )
     ) {
-      void handleStartPixPayment();
+      return;
     }
+    const timer = window.setTimeout(() => {
+      void handleStartPixPayment();
+    }, 650);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     cartOpen,
@@ -1903,14 +1927,17 @@ function Index() {
     }
   }, [total, pendingPixPayment]);
 
+  const pendingPixOrderId = pendingPixPayment?.orderId;
+  const pendingPixMpPaymentId = pendingPixPayment?.mpPaymentId;
+
   useEffect(() => {
-    if (!pendingPixPayment) return;
+    if (!pendingPixOrderId || !pendingPixMpPaymentId) return;
     void verifyPendingPixRef.current();
     const timer = window.setInterval(() => {
       void verifyPendingPixRef.current();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [pendingPixPayment?.orderId, pendingPixPayment?.mpPaymentId]);
+  }, [pendingPixOrderId, pendingPixMpPaymentId]);
 
   useEffect(() => {
     if (
@@ -1925,10 +1952,9 @@ function Index() {
     if (synced && synced.pagamento?.status === "PAGO") {
       setPinnedOrderId(synced.id);
       setConfirmedOrder(synced);
-      setOrderSuccessToast(
+      showSuccessToast(
         `Pagamento confirmado! Pedido ${synced.codigo} enviado para separação na Adega.`,
       );
-      setTimeout(() => setOrderSuccessToast(null), 6000);
       return;
     }
     if (synced?.status === "CANCELADO") {
@@ -1939,27 +1965,26 @@ function Index() {
     const paymentId = confirmedOrder.pagamento.externalPaymentId;
     const orderId = confirmedOrder.id;
     const timer = window.setInterval(async () => {
-      const result = await verifyOrderPaymentById(orderId, paymentId);
+      const result = await verifyOrderPaymentRef.current(orderId, paymentId);
       if (result === "failed") {
         cancelOrderDelivery(orderId, {
           reason: "Pagamento recusado pelo Mercado Pago",
           cancelledBy: "LOJA",
         });
         setConfirmedOrder(null);
-        setOrderSuccessToast(
+        showSuccessToast(
           "Pagamento não aprovado pela operadora. Pedido cancelado automaticamente.",
         );
-        setTimeout(() => setOrderSuccessToast(null), 6000);
       }
     }, 4000);
 
     return () => window.clearInterval(timer);
   }, [confirmedOrder, orders]);
 
-  const latestOrder = orders[0];
+  const latestOrder = myOrders[0];
   const activeOrders = useMemo(
-    () => orders.filter((o) => o.status !== "ENTREGUE" && o.status !== "CANCELADO"),
-    [orders],
+    () => myOrders.filter((o) => o.status !== "ENTREGUE" && o.status !== "CANCELADO"),
+    [myOrders],
   );
   const activeRouteOrders = useMemo(
     () =>
@@ -1976,7 +2001,7 @@ function Index() {
 
   useEffect(() => {
     const isMyOrder = (o: Pedido) =>
-      myOrderIds.length === 0 || myOrderIds.includes(o.id) || o.id === pinnedOrderId;
+      myOrderIds.includes(o.id) || o.id === pinnedOrderId;
 
     if (!didInitRouteNotifRef.current) {
       didInitRouteNotifRef.current = true;
@@ -3182,8 +3207,8 @@ function Index() {
                         : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
                           ? "Seu pedido está a caminho"
                           : trackingOrder.status === "PREPARANDO"
-                            ? "Separando suas geladas"
-                            : "Pedido recebido na Adega"}
+                            ? "Pedido separado • Aguardando motoboy"
+                            : "Separando suas geladas na Adega"}
                     </span>
                     <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
                       {trackingOrder.codigo || `#${trackingOrder.id.slice(-5).toUpperCase()}`}
@@ -3449,13 +3474,13 @@ function Index() {
               </div>
             )}
 
-            {orders.length === 0 ? (
+            {myOrders.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 Você ainda não fez nenhum pedido hoje.
               </p>
             ) : (
               <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
-                {orders.map((o) => (
+                {myOrders.map((o) => (
                   <div key={o.id} className="rounded-2xl border bg-background p-3.5 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-extrabold text-primary">Pedido {o.codigo}</span>
@@ -3640,7 +3665,8 @@ function Index() {
                         type="button"
                         onClick={() => {
                           deleteOrder(o.id);
-                          setMyOrderIds((prev) => prev.filter((id) => id !== o.id));
+                          setMyOrderIds(removeMyOrderId(o.id));
+                          if (pinnedOrderId === o.id) setPinnedOrderId(null);
                         }}
                         className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-muted/40 py-2 text-xs font-bold text-muted-foreground transition hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
                       >
@@ -4038,7 +4064,14 @@ function Index() {
                       onClick={() => {
                         setPaymentMethod("PIX");
                         setPixError(null);
-                        if (isMercadoPagoConfigured && !pendingPixPayment) {
+                        if (
+                          isMercadoPagoConfigured &&
+                          !pendingPixPayment &&
+                          customerName.trim().length >= 2 &&
+                          customerPhone.replace(/\D/g, "").length >= 10 &&
+                          street.trim().length > 0 &&
+                          addressNumber.trim().length > 0
+                        ) {
                           void handleStartPixPayment();
                         }
                       }}
@@ -4126,11 +4159,7 @@ function Index() {
                             <div className="w-full space-y-1.5">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(pendingPixPayment.qrCode);
-                                  setPixCopied(true);
-                                  setTimeout(() => setPixCopied(false), 2500);
-                                }}
+                                onClick={() => handleCopyPixCode(pendingPixPayment.qrCode)}
                                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-xs font-black text-primary-foreground shadow transition hover:brightness-110 active:scale-95"
                               >
                                 {pixCopied ? (
@@ -4164,11 +4193,7 @@ function Index() {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(PIX_KEY);
-                                  setPixKeyCopied(true);
-                                  setTimeout(() => setPixKeyCopied(false), 2500);
-                                }}
+                                onClick={handleCopyPixKey}
                                 className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
                               >
                                 {pixKeyCopied ? (
@@ -4210,11 +4235,7 @@ function Index() {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(PIX_KEY);
-                                  setPixKeyCopied(true);
-                                  setTimeout(() => setPixKeyCopied(false), 2500);
-                                }}
+                                onClick={handleCopyPixKey}
                                 className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
                               >
                                 {pixKeyCopied ? (
@@ -4248,11 +4269,7 @@ function Index() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(PIX_KEY);
-                                setPixKeyCopied(true);
-                                setTimeout(() => setPixKeyCopied(false), 2500);
-                              }}
+                              onClick={handleCopyPixKey}
                               className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-2.5 py-1.5 text-[11px] font-extrabold text-primary transition hover:bg-primary/25"
                             >
                               {pixKeyCopied ? (
@@ -4276,11 +4293,7 @@ function Index() {
                             />
                             <button
                               type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(pixPayload);
-                                setPixCopied(true);
-                                setTimeout(() => setPixCopied(false), 2000);
-                              }}
+                              onClick={() => handleCopyPixCode(pixPayload)}
                               className="inline-flex items-center gap-1 rounded-lg bg-secondary px-2.5 py-1.5 font-bold"
                             >
                               {pixCopied ? (
