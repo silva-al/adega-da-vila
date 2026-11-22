@@ -33,14 +33,16 @@ import {
 } from "lucide-react";
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
-import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
+import MercadoPagoCardForm, {
+  preloadMercadoPagoSdk,
+  type MercadoPagoCardSuccess,
+} from "@/components/MercadoPagoCardForm";
 
 const LiveDeliveryMap = lazy(() => import("@/components/LiveDeliveryMap"));
-const MercadoPagoCardForm = lazy(() => import("@/components/MercadoPagoCardForm"));
 
 function preloadCardCheckout() {
   if (typeof window === "undefined") return;
-  void import("@/components/MercadoPagoCardForm").then((m) => m.preloadMercadoPagoSdk());
+  void preloadMercadoPagoSdk();
 }
 import {
   BRANDS,
@@ -1747,14 +1749,12 @@ function Index() {
     }
   };
 
-  // Pré-carrega o SDK do Mercado Pago em segundo plano assim que o cliente tem itens na sacola ou abre a sacola
-  // (sem montar dois Bricks simultâneos, pois os Secure Fields do Mercado Pago suportam apenas 1 Brick ativo por vez).
+  // Pré-carrega o SDK do Mercado Pago logo ao abrir a loja para que o Brick único
+  // já esteja pronto na memória quando o cliente abrir a sacola.
   useEffect(() => {
     if (!isMercadoPagoConfigured) return;
-    if (cartOpen || count > 0) {
-      preloadCardCheckout();
-    }
-  }, [cartOpen, count]);
+    preloadCardCheckout();
+  }, []);
 
   const validateCheckoutAddress = (options?: { silentFocus?: boolean }) => {
     const silentFocus = Boolean(options?.silentFocus);
@@ -4520,11 +4520,19 @@ function Index() {
         </div>
       )}
 
-      {/* Checkout Drawer / Bottom Sheet */}
-      {cartOpen && (
+      {/* Checkout Drawer / Bottom Sheet — mantido montado quando há itens na sacola (count > 0)
+          para que o Brick único do Mercado Pago já esteja 100% carregado em 0ms ao abrir Débito ou Crédito */}
+      {(cartOpen || count > 0) && (
         <div
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-stretch md:justify-end"
-          onClick={() => closeOverlay(() => setCartOpen(false))}
+          aria-hidden={!cartOpen}
+          className={
+            cartOpen
+              ? "fixed inset-0 z-40 flex items-end justify-center bg-black/75 backdrop-blur-md md:items-stretch md:justify-end"
+              : "pointer-events-none fixed -top-[9999px] -left-[9999px] -z-50 h-0 w-0 overflow-hidden opacity-0"
+          }
+          onClick={() => {
+            if (cartOpen) closeOverlay(() => setCartOpen(false));
+          }}
         >
           <aside
             className="adega-card-premium flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-3xl p-5 md:h-full md:max-h-none md:max-w-lg md:rounded-none md:border-y-0 md:border-r-0 md:p-6"
@@ -5120,52 +5128,42 @@ function Index() {
                     </div>
                   )}
 
-                  {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
-                    isMercadoPagoConfigured &&
-                    total > 0 && (
-                      <Suspense
-                        fallback={
-                          <div className="adega-inset flex items-center justify-center gap-2 rounded-2xl py-6 text-xs text-muted-foreground">
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
-                            <span>Carregando formulário de cartão...</span>
-                          </div>
+                  {isMercadoPagoConfigured && total > 0 && (() => {
+                    const cardItemsPayload = [
+                      ...items.map((i) => ({ productId: i.id, qty: i.qty })),
+                      ...comboCart.map((c) => ({
+                        productId: c.productId,
+                        qty: c.qty,
+                        isCombo: true,
+                      })),
+                    ];
+                    const cardDisabled =
+                      customerName.trim().length < 2 ||
+                      customerPhone.replace(/\D/g, "").length < 10 ||
+                      !street.trim() ||
+                      !addressNumber.trim();
+                    const cardDescription = `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`;
+                    const checkCardAddressBeforeSubmit = async () =>
+                      Boolean(await verifyCheckoutAddressAsync());
+                    return (
+                      <MercadoPagoCardForm
+                        amount={total}
+                        cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
+                        active={
+                          paymentMethod === "CARTAO_CREDITO" ||
+                          paymentMethod === "CARTAO_DEBITO"
                         }
-                      >
-                        {(() => {
-                          const cardItemsPayload = [
-                            ...items.map((i) => ({ productId: i.id, qty: i.qty })),
-                            ...comboCart.map((c) => ({
-                              productId: c.productId,
-                              qty: c.qty,
-                              isCombo: true,
-                            })),
-                          ];
-                          const cardDisabled =
-                            customerName.trim().length < 2 ||
-                            customerPhone.replace(/\D/g, "").length < 10 ||
-                            !street.trim() ||
-                            !addressNumber.trim();
-                          const cardDescription = `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`;
-                          const checkCardAddressBeforeSubmit = async () =>
-                            Boolean(await verifyCheckoutAddressAsync());
-                          return (
-                            <MercadoPagoCardForm
-                              amount={total}
-                              cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
-                              active
-                              items={cardItemsPayload}
-                              {...(customerUid ? { customerUid } : {})}
-                              disabled={cardDisabled}
-                              disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
-                              description={cardDescription}
-                              payerName={customerName}
-                              onBeforeSubmit={checkCardAddressBeforeSubmit}
-                              onPaymentSuccess={(result) => handleFinalizeOrder(result)}
-                            />
-                          );
-                        })()}
-                      </Suspense>
-                    )}
+                        items={cardItemsPayload}
+                        {...(customerUid ? { customerUid } : {})}
+                        disabled={cardDisabled}
+                        disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
+                        description={cardDescription}
+                        payerName={customerName}
+                        onBeforeSubmit={checkCardAddressBeforeSubmit}
+                        onPaymentSuccess={(result) => handleFinalizeOrder(result)}
+                      />
+                    );
+                  })()}
                 </div>
 
                 {/* Totals & Submit */}

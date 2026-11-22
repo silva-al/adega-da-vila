@@ -322,6 +322,74 @@ function getSupabaseServerConfig(env: EnvLike): { url: string; key: string } | n
   return { url, key };
 }
 
+const CREDIT_TO_DEBIT_METHOD_MAP: Record<string, string> = {
+  visa: "debvisa",
+  debvisa: "debvisa",
+  master: "debmaster",
+  debmaster: "debmaster",
+  maestro: "maestro",
+  elo: "debelo",
+  debelo: "debelo",
+  cabal: "debcabal",
+  debcabal: "debcabal",
+};
+
+const DEBIT_TO_CREDIT_METHOD_MAP: Record<string, string> = {
+  visa: "visa",
+  debvisa: "visa",
+  master: "master",
+  debmaster: "master",
+  elo: "elo",
+  debelo: "elo",
+  cabal: "cabal",
+  debcabal: "cabal",
+  amex: "amex",
+  hipercard: "hipercard",
+};
+
+const CREDIT_ONLY_BRANDS = new Set(["amex", "hipercard", "diners"]);
+const DEBIT_ONLY_BRANDS = new Set(["maestro"]);
+
+export function resolveStrictCardPaymentMethod(
+  rawMethodId: string,
+  requestedTypeId: string,
+): { ok: true; paymentMethodId: string; isDebit: boolean } | { ok: false; error: string } {
+  const clean = rawMethodId.trim().toLowerCase();
+  const isDebit = requestedTypeId.trim().toLowerCase() === "debit_card";
+
+  if (isDebit) {
+    if (CREDIT_ONLY_BRANDS.has(clean)) {
+      return {
+        ok: false,
+        error:
+          "Este cartão é exclusivo de Crédito. Para pagar no Débito, use um cartão com função débito (Visa, Mastercard ou Elo) ou mude para Crédito.",
+      };
+    }
+    const mapped =
+      CREDIT_TO_DEBIT_METHOD_MAP[clean] ?? (clean.startsWith("deb") ? clean : `deb${clean}`);
+    return {
+      ok: true,
+      paymentMethodId: mapped,
+      isDebit: true,
+    };
+  }
+
+  if (DEBIT_ONLY_BRANDS.has(clean)) {
+    return {
+      ok: false,
+      error:
+        "Este cartão é exclusivo de Débito. Para pagar no Crédito, use um cartão com função crédito ou mude para Débito.",
+    };
+  }
+  const mapped =
+    DEBIT_TO_CREDIT_METHOD_MAP[clean] ?? (clean.startsWith("deb") ? clean.slice(3) : clean);
+  return {
+    ok: true,
+    paymentMethodId: mapped,
+    isDebit: false,
+  };
+}
+
 async function handleCreateOrder(request: Request, env: EnvLike): Promise<Response> {
   if (!validateSameOrigin(request, env)) {
     return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
@@ -354,7 +422,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
 
   const amount = Number(body.amount);
   const token = (body.token ?? "").trim();
-  const paymentMethodId = (body.paymentMethodId ?? "").trim();
+  const rawPaymentMethodId = (body.paymentMethodId ?? "").trim();
   const paymentTypeId = (body.paymentTypeId ?? "credit_card").trim() || "credit_card";
   const orderId =
     (body.orderId ?? `ped-${Date.now()}`)
@@ -362,12 +430,18 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 64) || `ped-${Date.now()}`;
 
-  if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000 || !token || !paymentMethodId) {
+  if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000 || !token || !rawPaymentMethodId) {
     return jsonResponse(
       { ok: false, error: "Dados de pagamento incompletos ou valor inválido." },
       400,
     );
   }
+
+  const strictRail = resolveStrictCardPaymentMethod(rawPaymentMethodId, paymentTypeId);
+  if (!strictRail.ok) {
+    return jsonResponse({ ok: false, error: strictRail.error }, 400);
+  }
+  const paymentMethodId = strictRail.paymentMethodId;
 
   const minTotal = await computeMinimumCartTotal(env, body.items);
   if (minTotal === "unknown_product" || (minTotal !== null && amount + 0.02 < minTotal)) {
@@ -394,10 +468,9 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
       0,
       200,
     ),
-    installments:
-      paymentTypeId === "debit_card"
-        ? 1
-        : Math.max(1, Math.min(12, Number(body.installments) || 1)),
+    installments: strictRail.isDebit
+      ? 1
+      : Math.max(1, Math.min(12, Number(body.installments) || 1)),
     payment_method_id: paymentMethodId,
     ...(Number.isFinite(parsedIssuerId) && parsedIssuerId > 0 ? { issuer_id: parsedIssuerId } : {}),
     external_reference: orderId,

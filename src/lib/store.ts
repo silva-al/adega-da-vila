@@ -259,10 +259,9 @@ export async function fetchIsRainingHortolandia(): Promise<boolean> {
     };
     const rain = Number(data.current?.rain ?? 0);
     const showers = Number(data.current?.showers ?? 0);
-    const code = Number(data.current?.weather_code ?? 0);
-    const isRainCode =
-      (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || (code >= 95 && code <= 99);
-    return rain > 0 || showers > 0 || isRainCode;
+    // Só considera chuva quando há precipitação real medida agora (>= 0.2 mm),
+    // evitando falso positivo de weather_code nublado/garoa prevista quando o tempo está seco.
+    return rain >= 0.2 || showers >= 0.2;
   } catch {
     return false;
   } finally {

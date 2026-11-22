@@ -7,7 +7,12 @@ import {
 } from "@/lib/payments";
 import type { Pedido } from "@/lib/store";
 import { hmacSha256Hex } from "@/server/auth";
-import { handleMercadoPagoApi, resetRateLimitForTests } from "@/server/mercadopago";
+import {
+  handleMercadoPagoApi,
+  resetRateLimitForTests,
+  resolveStrictCardPaymentMethod,
+} from "@/server/mercadopago";
+import { enforceCardRailMethodId } from "@/components/MercadoPagoCardForm";
 
 const BASE_ENV = {
   MP_ACCESS_TOKEN: "TEST_MP_TOKEN",
@@ -662,5 +667,57 @@ describe("Wave 1 — Segurança Máxima de Compra, Liberação e Estorno (PIX, D
     expect(statusBody.failed).toBe(true);
     expect(statusBody.refunded).toBe(true);
     expect(statusBody.status).toBe("refunded");
+  });
+
+  it("garante cobrança estrita no Débito (debvisa/debmaster/debelo) quando clicou em Débito e no Crédito (visa/master/elo) quando clicou em Crédito", () => {
+    // Clicou em Débito -> cartão múltiplo Visa/Master/Elo é forçado para trilho de Débito (debvisa/debmaster/debelo)
+    expect(enforceCardRailMethodId("visa", "debit")).toEqual({
+      ok: true,
+      paymentMethodId: "debvisa",
+      paymentTypeId: "debit_card",
+    });
+    expect(enforceCardRailMethodId("master", "debit")).toEqual({
+      ok: true,
+      paymentMethodId: "debmaster",
+      paymentTypeId: "debit_card",
+    });
+    expect(enforceCardRailMethodId("elo", "debit")).toEqual({
+      ok: true,
+      paymentMethodId: "debelo",
+      paymentTypeId: "debit_card",
+    });
+    expect(resolveStrictCardPaymentMethod("visa", "debit_card")).toEqual({
+      ok: true,
+      paymentMethodId: "debvisa",
+      isDebit: true,
+    });
+    expect(resolveStrictCardPaymentMethod("master", "debit_card")).toEqual({
+      ok: true,
+      paymentMethodId: "debmaster",
+      isDebit: true,
+    });
+    // Bandeira exclusiva de crédito (amex/hipercard) na aba Débito é bloqueada antes de cobrar
+    expect(enforceCardRailMethodId("amex", "debit").ok).toBe(false);
+    expect(resolveStrictCardPaymentMethod("hipercard", "debit_card").ok).toBe(false);
+
+    // Clicou em Crédito -> cartão múltiplo é forçado para trilho de Crédito (visa/master/elo)
+    expect(enforceCardRailMethodId("debvisa", "credit")).toEqual({
+      ok: true,
+      paymentMethodId: "visa",
+      paymentTypeId: "credit_card",
+    });
+    expect(enforceCardRailMethodId("debmaster", "credit")).toEqual({
+      ok: true,
+      paymentMethodId: "master",
+      paymentTypeId: "credit_card",
+    });
+    expect(resolveStrictCardPaymentMethod("debelo", "credit_card")).toEqual({
+      ok: true,
+      paymentMethodId: "elo",
+      isDebit: false,
+    });
+    // Bandeira exclusiva de débito (maestro) na aba Crédito é bloqueada
+    expect(enforceCardRailMethodId("maestro", "credit").ok).toBe(false);
+    expect(resolveStrictCardPaymentMethod("maestro", "credit_card").ok).toBe(false);
   });
 });

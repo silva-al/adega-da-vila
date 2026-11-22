@@ -91,6 +91,78 @@ function createMercadoPagoInstance() {
   return new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
 }
 
+const CREDIT_TO_DEBIT_METHOD: Record<string, string> = {
+  visa: "debvisa",
+  debvisa: "debvisa",
+  master: "debmaster",
+  debmaster: "debmaster",
+  maestro: "maestro",
+  elo: "debelo",
+  debelo: "debelo",
+  cabal: "debcabal",
+  debcabal: "debcabal",
+};
+
+const DEBIT_TO_CREDIT_METHOD: Record<string, string> = {
+  visa: "visa",
+  debvisa: "visa",
+  master: "master",
+  debmaster: "master",
+  elo: "elo",
+  debelo: "elo",
+  cabal: "cabal",
+  debcabal: "cabal",
+  amex: "amex",
+  hipercard: "hipercard",
+};
+
+const CREDIT_ONLY_METHODS = new Set(["amex", "hipercard", "diners"]);
+const DEBIT_ONLY_METHODS = new Set(["maestro"]);
+
+export function enforceCardRailMethodId(
+  rawMethodId: string | undefined,
+  cardType: "credit" | "debit",
+): { ok: true; paymentMethodId: string; paymentTypeId: "credit_card" | "debit_card" } | { ok: false; error: string } {
+  const clean = (rawMethodId ?? "").trim().toLowerCase();
+  if (!clean) {
+    return {
+      ok: false,
+      error: "Não foi possível identificar a bandeira do cartão. Confira o número digitado.",
+    };
+  }
+  if (cardType === "debit") {
+    if (CREDIT_ONLY_METHODS.has(clean)) {
+      return {
+        ok: false,
+        error:
+          "Este cartão é exclusivo de Crédito. Para pagar no Débito, use um cartão com função débito (Visa, Mastercard ou Elo) ou mude para Crédito.",
+      };
+    }
+    const mapped =
+      CREDIT_TO_DEBIT_METHOD[clean] ?? (clean.startsWith("deb") ? clean : `deb${clean}`);
+    return {
+      ok: true,
+      paymentMethodId: mapped,
+      paymentTypeId: "debit_card",
+    };
+  }
+
+  if (DEBIT_ONLY_METHODS.has(clean)) {
+    return {
+      ok: false,
+      error:
+        "Este cartão é exclusivo de Débito. Para pagar no Crédito, use um cartão com função crédito ou mude para Débito.",
+    };
+  }
+  const mapped =
+    DEBIT_TO_CREDIT_METHOD[clean] ?? (clean.startsWith("deb") ? clean.slice(3) : clean);
+  return {
+    ok: true,
+    paymentMethodId: mapped,
+    paymentTypeId: "credit_card",
+  };
+}
+
 export interface MercadoPagoCardSuccess {
   orderId: string;
   mpOrderId: string;
@@ -134,7 +206,8 @@ export function MercadoPagoCardForm({
   const reactId = useId().replace(/:/g, "");
   const [retrySeed, setRetrySeed] = useState(0);
   const autoRetryCountRef = useRef(0);
-  const containerId = `mp-card-brick-${reactId}-${cardType}-${retrySeed}`;
+  // Único containerId estável: não recria o Brick ao alternar entre Crédito e Débito (troca em 0ms)
+  const containerId = `mp-card-brick-${reactId}-${retrySeed}`;
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -146,7 +219,7 @@ export function MercadoPagoCardForm({
   const hasValidAmount = amount > 0;
 
   useEffect(() => {
-    autoRetryCountRef.current = 0;
+    setErrorMsg(null);
   }, [cardType]);
 
   const callbacksRef = useRef({
@@ -180,7 +253,7 @@ export function MercadoPagoCardForm({
   }, []);
 
   useEffect(() => {
-    if (!active || !MP_PUBLIC_KEY || !hasValidAmount) {
+    if (!MP_PUBLIC_KEY || !hasValidAmount) {
       setLoading(false);
       return;
     }
@@ -195,8 +268,6 @@ export function MercadoPagoCardForm({
     void enqueueBrickLifecycle(async () => {
       if (cancelled) return;
 
-      // Garante que qualquer Brick anterior (ex: troca rápida Crédito <-> Débito)
-      // foi 100% desmontado antes de inicializar os Secure Fields do novo Brick
       if (activeGlobalBrickController) {
         safeUnmountController(activeGlobalBrickController);
         await new Promise((r) => window.setTimeout(r, 45));
@@ -224,15 +295,14 @@ export function MercadoPagoCardForm({
           },
           customization: {
             visual: {
+              hideFormTitle: true,
               style: {
                 theme: "dark",
               },
             },
             paymentMethods: {
-              maxInstallments: cardType === "debit" ? 1 : 6,
-              types: {
-                excluded: cardType === "debit" ? ["credit_card"] : ["debit_card"],
-              },
+              maxInstallments: 1,
+              minInstallments: 1,
             },
           },
           callbacks: {
@@ -288,6 +358,15 @@ export function MercadoPagoCardForm({
             }) => {
               // Trava síncrona contra duplo clique / cobrança duplicada
               if (submittingRef.current) return;
+              const currentCardType = callbacksRef.current.cardType;
+              const rail = enforceCardRailMethodId(cardFormData.payment_method_id, currentCardType);
+              if (!rail.ok) {
+                if (isMountedRef.current) {
+                  setErrorMsg(rail.error);
+                }
+                return;
+              }
+
               if (callbacksRef.current.onBeforeSubmit) {
                 const canProceed = await Promise.resolve(callbacksRef.current.onBeforeSubmit());
                 if (!canProceed) return;
@@ -303,7 +382,6 @@ export function MercadoPagoCardForm({
                   ? crypto.randomUUID().slice(0, 6)
                   : Math.random().toString(36).slice(2, 8);
               const orderId = `ped-${Date.now()}-${rand}`;
-              const currentCardType = callbacksRef.current.cardType;
 
               const controllerAbort = new AbortController();
               const timer = window.setTimeout(() => controllerAbort.abort(), 25_000);
@@ -325,12 +403,9 @@ export function MercadoPagoCardForm({
                     amount: Number(amountRef.current.toFixed(2)),
                     description: callbacksRef.current.description,
                     token: cardFormData.token,
-                    paymentMethodId: cardFormData.payment_method_id,
-                    paymentTypeId:
-                      cardFormData.payment_type_id ??
-                      (currentCardType === "debit" ? "debit_card" : "credit_card"),
-                    installments:
-                      currentCardType === "debit" ? 1 : (cardFormData.installments ?? 1),
+                    paymentMethodId: rail.paymentMethodId,
+                    paymentTypeId: rail.paymentTypeId,
+                    installments: 1,
                     ...(cardFormData.issuer_id != null
                       ? { issuerId: String(cardFormData.issuer_id) }
                       : {}),
@@ -440,7 +515,7 @@ export function MercadoPagoCardForm({
         }
       });
     };
-  }, [active, containerId, cardType, hasValidAmount]);
+  }, [containerId, hasValidAmount]);
 
   useEffect(() => {
     const controller = brickControllerRef.current;
@@ -454,25 +529,32 @@ export function MercadoPagoCardForm({
     }
   }, [amount]);
 
-  if (!active) {
-    return null;
-  }
-
   if (!MP_PUBLIC_KEY) {
     return (
-      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+      <div
+        className={
+          active
+            ? "rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200"
+            : "sr-only"
+        }
+      >
         Chave pública do Mercado Pago não configurada (`VITE_MP_PUBLIC_KEY`).
       </div>
     );
   }
 
   return (
-    <div className="adega-inset space-y-2.5 rounded-2xl p-3.5">
+    <div
+      aria-hidden={!active}
+      className={
+        active
+          ? "adega-inset space-y-2.5 rounded-2xl p-3.5"
+          : "pointer-events-none fixed -top-[9999px] -left-[9999px] w-[340px] overflow-hidden opacity-0"
+      }
+    >
       <div className="flex items-center justify-between text-xs font-extrabold text-foreground">
-        <span>
-          {cardType === "debit"
-            ? "Cartão de Débito (Online • À vista)"
-            : "Cartão de Crédito (Online • até 6x)"}
+        <span className="text-sm font-black text-white">
+          {cardType === "debit" ? "Débito" : "Crédito"}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
           <Lock className="h-3 w-3" /> Mercado Pago

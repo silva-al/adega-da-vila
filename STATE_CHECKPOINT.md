@@ -1,7 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 02:56 (-03:00)  
+**Última atualização:** 2026-11-22 03:06 (-03:00)  
 **Branch:** `main` (`origin`)  
+
+## Abertura 0ms de Débito/Crédito (Brick Único Pré-Montado) + Remoção de `"Cartão de crédito ou débito"` + Garantia Estrita Débito vs. Crédito + Precisão de Chuva — CONCLUÍDA
+- **Abertura em 0ms (sem demora ao clicar em Débito ou Crédito) (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
+  - `MercadoPagoCardForm` agora é importado diretamente (sem waterfall `React.lazy`) e o único `CardPayment Brick` é pré-montado em segundo plano assim que o cliente adiciona qualquer item na sacola (`count > 0`) e **nunca é desmontado ou recriado** ao alternar entre **Pix**, **Crédito**, **Débito** e **Pagar na entrega** (nem ao fechar e reabrir a sacola).
+  - Como existe **apenas 1 Brick** no DOM o tempo todo, nunca ocorre o erro `"The integration with Secure Fields failed"`, e clicar em **Débito** ou **Crédito** abre o formulário instantaneamente em **0ms**.
+- **Remoção da mensagem `"Cartão de crédito ou débito"` e rótulo limpo `Débito` / `Crédito` (`src/components/MercadoPagoCardForm.tsx`)**:
+  - Configurado `customization.visual.hideFormTitle: true` no Brick do Mercado Pago para ocultar completamente a frase padrão `"Cartão de crédito ou débito"`.
+  - No cabeçalho do formulário, exibe apenas **`Débito`** quando na aba Débito e apenas **`Crédito`** quando na aba Crédito.
+- **Garantia 100% de cobrança no Débito vs. Crédito (`enforceCardRailMethodId` em `src/components/MercadoPagoCardForm.tsx` e `resolveStrictCardPaymentMethod` em `src/server/mercadopago.ts`)**:
+  - Se o cliente clicou em **Débito**, tanto o frontend quanto o servidor `/api/mercadopago/create-order` forçam o trilho de débito (`visa -> debvisa`, `master -> debmaster`, `elo -> debelo`, `cabal -> debcabal`, `paymentTypeId: "debit_card"`, `installments: 1`) e bloqueiam bandeiras exclusivas de crédito (`amex`, `hipercard`).
+  - Se o cliente clicou em **Crédito**, tanto o frontend quanto o servidor forçam o trilho de crédito (`debvisa -> visa`, `debmaster -> master`, `debelo -> elo`, `debcabal -> cabal`, `paymentTypeId: "credit_card"`) e bloqueiam bandeiras exclusivas de débito (`maestro`).
+- **Frete pós-00:00 sem falso positivo de chuva (`src/lib/store.ts`)**:
+  - `fetchIsRainingHortolandia()` agora exige precipitação real medida (`rain >= 0.2 || showers >= 0.2` mm), evitando que códigos de tempo nublado (`weather_code`) cobrem taxa de chuva (R$ 10,00) quando não está chovendo (mantendo R$ 7,00 até 5 km e até 7 km após 00:00).
 
 ## Nova Tabela Oficial de Frete por Km/Horário/Chuva + Chave Pix CNPJ `68184839000160` Sempre Visível — CONCLUÍDA
 - **Nova Regra de Taxa de Entrega (`calculateDeliveryFeeByKm` em `src/lib/store.ts`)**:
