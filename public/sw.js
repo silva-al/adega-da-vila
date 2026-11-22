@@ -1,10 +1,15 @@
-// Service Worker mínimo para notificações em segundo plano (Android Chrome / PWA)
+// Service Worker oficial da Adega da Vila (PWA instalável + notificações de entrega em segundo plano)
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+// Handler fetch network-first habilita o evento nativo `beforeinstallprompt` (instalação com 1 toque no Android/Chrome)
+self.addEventListener("fetch", () => {
+  // Pass-through para a rede sem cachear respostas dinâmicas de pagamento/estoque
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -19,4 +24,5 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
 

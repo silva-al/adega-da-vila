@@ -28,6 +28,8 @@ import {
   ShieldCheck,
   Store,
   XCircle,
+  Download,
+  Smartphone,
 } from "lucide-react";
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
@@ -196,6 +198,13 @@ const COMBO_CART_STORAGE_KEY = "adega_combo_cart_v1";
 const ADDRESS_STORAGE_KEY = "adega_address_v2";
 const LEGACY_ADDRESS_STORAGE_KEY = "adega_address_v1";
 const PENDING_PIX_STORAGE_KEY = "adega_pending_pix_v1";
+const PWA_INSTALL_DISMISSED_KEY = "adega_pwa_banner_dismissed_v1";
+
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: string[];
+  readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+  prompt(): Promise<void>;
+}
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
 
 interface ComboCartItem {
@@ -707,6 +716,12 @@ function Index() {
   const [pinnedOrderId, setPinnedOrderId] = useState<string | null>(null);
   const [trackingSheetOpen, setTrackingSheetOpen] = useState(false);
   const [nowTickMs, setNowTickMs] = useState(0);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
+  const [isIosDevice, setIsIosDevice] = useState(false);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
   const didInitProximityRef = useRef(false);
   const catalogProductsRef = useRef(catalogProducts);
@@ -732,7 +747,78 @@ function Index() {
       setNotifPermission(window.Notification.permission);
     }
     setMyOrderIds(getMyOrderIds());
+
+    // Registra Service Worker para habilitar instalação PWA com 1 toque + notificações de entrega
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+
+    // Detecta se já está rodando como App instalado (minimal-ui / standalone / iOS standalone)
+    const checkInstalled = () => {
+      const standaloneMq =
+        window.matchMedia?.("(display-mode: standalone)").matches ||
+        window.matchMedia?.("(display-mode: minimal-ui)").matches ||
+        window.matchMedia?.("(display-mode: fullscreen)").matches ||
+        Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
+      setIsAppInstalled(Boolean(standaloneMq));
+    };
+    checkInstalled();
+
+    const ua = window.navigator.userAgent || "";
+    setIsIosDevice(/iPad|iPhone|iPod/i.test(ua));
+
+    try {
+      if (window.sessionStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === "1") {
+        setInstallBannerDismissed(true);
+      }
+    } catch {
+      // ignore
+    }
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+      setInstallBannerDismissed(false);
+    };
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredInstallPrompt(null);
+      setInstallGuideModalOpen(false);
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
   }, []);
+
+  const handleInstallAppClick = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          setIsAppInstalled(true);
+          setDeferredInstallPrompt(null);
+        }
+      } catch {
+        setInstallGuideModalOpen(true);
+      }
+      return;
+    }
+    setInstallGuideModalOpen(true);
+  };
+
+  const handleDismissInstallBanner = () => {
+    setInstallBannerDismissed(true);
+    try {
+      window.sessionStorage.setItem(PWA_INSTALL_DISMISSED_KEY, "1");
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (!didInitProximityRef.current) {
@@ -1552,14 +1638,23 @@ function Index() {
     }
   };
 
-  // Brick de cartão só é montado quando o cliente escolhe Crédito/Débito pela 1ª vez (PIX fica leve)
-  // e o tipo nunca volta para "crédito" só porque o cliente clicou em PIX vindo do débito.
-  const [cardFormMounted, setCardFormMounted] = useState(false);
-  const [lastCardType, setLastCardType] = useState<"credit" | "debit">("credit");
-  if (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") {
-    if (!cardFormMounted) setCardFormMounted(true);
-    const wanted = paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit";
-    if (wanted !== lastCardType) setLastCardType(wanted);
+  // Pré-carrega o SDK do Mercado Pago assim que o cliente tem itens na sacola ou abre a sacola,
+  // para que ao tocar em Crédito ou Débito o formulário já esteja 100% pronto (0ms de espera, igual Pagar na Entrega).
+  const [cardBricksReadyToMount, setCardBricksReadyToMount] = useState(false);
+  useEffect(() => {
+    if (!isMercadoPagoConfigured) return;
+    if (cartOpen || count > 0) {
+      preloadCardCheckout();
+    }
+    if (cartOpen && !cardBricksReadyToMount) {
+      setCardBricksReadyToMount(true);
+    }
+  }, [cartOpen, count, cardBricksReadyToMount]);
+  if (
+    (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
+    !cardBricksReadyToMount
+  ) {
+    setCardBricksReadyToMount(true);
   }
 
   const validateCheckoutAddress = () => {
@@ -1944,36 +2039,31 @@ function Index() {
     }
   }, [pendingPixPayment, orders]);
 
-  // Auto-gera o QR Code Pix inline na mesma tela da sacola (com debounce de 650ms para não disparar no meio da digitação)
+  // Auto-gera o QR Code Pix inline em segundo plano na sacola assim que os dados estão preenchidos
+  // (independente da aba ativa e com resposta imediata ao clicar em PIX, para abrir sem atraso)
+  const canAutoStartPix =
+    cartOpen &&
+    isMercadoPagoConfigured &&
+    !pendingPixPayment &&
+    !pixGenerating &&
+    !pixError &&
+    total > 0 &&
+    customerName.trim().length >= 2 &&
+    customerPhone.replace(/\D/g, "").length >= 10 &&
+    street.trim().length > 0 &&
+    addressNumber.trim().length > 0;
+
   useEffect(() => {
-    if (
-      !(
-        cartOpen &&
-        paymentMethod === "PIX" &&
-        isMercadoPagoConfigured &&
-        !pendingPixPayment &&
-        !pixGenerating &&
-        !pixError &&
-        total > 0 &&
-        customerName.trim().length >= 2 &&
-        customerPhone.replace(/\D/g, "").length >= 10 &&
-        street.trim().length > 0 &&
-        addressNumber.trim().length > 0
-      )
-    ) {
-      return;
-    }
+    if (!canAutoStartPix) return;
+    const delayMs = paymentMethod === "PIX" ? 120 : 250;
     const timer = window.setTimeout(() => {
       void handleStartPixPayment();
-    }, 650);
+    }, delayMs);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    cartOpen,
+    canAutoStartPix,
     paymentMethod,
-    pendingPixPayment,
-    pixGenerating,
-    pixError,
     total,
     customerName,
     customerPhone,
@@ -2320,6 +2410,17 @@ function Index() {
 
             {/* Right Actions */}
             <div className="flex items-center gap-2">
+              {!isAppInstalled && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallAppClick()}
+                  title="Baixar App da Adega da Vila no celular"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary shadow-sm transition hover:bg-primary/25 active:scale-95"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden xs:inline sm:inline">Baixar App</span>
+                </button>
+              )}
               {latestOrder && (
                 <button
                   onClick={() => setOrdersOpen(true)}
@@ -2408,6 +2509,50 @@ function Index() {
       )}
 
       <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
+        {/* Card de incentivo para instalar o App no celular (só aparece no navegador quando ainda não instalado) */}
+        {!isAppInstalled && !installBannerDismissed && (
+          <div className="mb-3.5 flex items-center justify-between gap-3 rounded-2xl border border-primary/45 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] px-3.5 py-2.5 shadow-lg">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="relative h-10 w-10 shrink-0">
+                <img
+                  src="/logo.png"
+                  alt="App Adega da Vila"
+                  className="h-10 w-10 rounded-xl border border-primary/60 object-cover shadow-md"
+                />
+                <span className="absolute -right-1 -bottom-1 grid h-4 w-4 place-items-center rounded-full bg-primary text-[9px] font-black text-black shadow">
+                  <Smartphone className="h-2.5 w-2.5" />
+                </span>
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-black text-white sm:text-sm">
+                  📲 Baixe o App da Adega da Vila no celular!
+                </p>
+                <p className="truncate text-[11px] font-semibold text-amber-200/95">
+                  Peça em 1 toque na tela inicial e receba aviso ao vivo do motoboy.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleInstallAppClick()}
+                className="adega-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black shadow-md"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Baixar App</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissInstallBanner}
+                aria-label="Fechar aviso do app"
+                className="grid h-7 w-7 place-items-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
         <section className="mb-4">
           <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[128px] sm:gap-3">
@@ -3937,32 +4082,42 @@ function Index() {
                           </div>
                         );
                       })()}
-                    <div className="border-t border-white/[0.08] pt-2 text-xs space-y-1">
+                    <div className="border-t border-white/10 pt-2 text-xs space-y-1">
                       {o.itens.map((it, idx) => (
                         <div
                           key={`${o.id}-${it.productId}-${idx}`}
-                          className="flex justify-between text-muted-foreground"
+                          className="flex justify-between font-bold text-white/95"
                         >
                           <span>
                             {it.qty}x {it.name}
                           </span>
-                          <span className="tabular-price">{brl(it.price * it.qty)}</span>
+                          <span className="tabular-price font-extrabold text-white">{brl(it.price * it.qty)}</span>
                         </div>
                       ))}
                     </div>
-                    <div className="flex justify-between border-t border-white/[0.08] pt-2 text-sm font-extrabold">
-                      <span>
-                        Total (
-                        {o.metodoPgto === "PIX"
-                          ? "Pix"
-                          : o.metodoPgto === "PAGAR_NA_ENTREGA"
-                            ? "Pagar na Entrega"
-                            : o.metodoPgto === "CARTAO_DEBITO"
-                              ? "Cartão de Débito"
-                              : "Cartão de Crédito"}
-                        )
-                      </span>
-                      <span className="tabular-price font-display text-primary">{brl(o.total)}</span>
+                    <div className="rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-2 space-y-1 text-xs">
+                      <div className="flex justify-between font-bold text-white/95">
+                        <span>Subtotal</span>
+                        <span className="tabular-price font-extrabold text-white">{brl(o.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between font-bold text-white/95">
+                        <span>Taxa de entrega</span>
+                        <span className="tabular-price font-extrabold text-amber-300">{brl(o.frete)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-white/15 pt-1.5 text-sm font-black text-white">
+                        <span>
+                          Total (
+                          {o.metodoPgto === "PIX"
+                            ? "Pix"
+                            : o.metodoPgto === "PAGAR_NA_ENTREGA"
+                              ? "Pagar na Entrega"
+                              : o.metodoPgto === "CARTAO_DEBITO"
+                                ? "Cartão de Débito"
+                                : "Cartão de Crédito"}
+                          )
+                        </span>
+                        <span className="tabular-price font-display text-primary">{brl(o.total)}</span>
+                      </div>
                     </div>
                     {isAwaitingOnlinePayment(o) && (
                       <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200">
@@ -4408,8 +4563,8 @@ function Index() {
                 </div>
 
                 {/* Payment Method Selector */}
-                <div className="space-y-3 border-t border-white/[0.08] pt-4 text-xs">
-                  <p className="font-extrabold tracking-widest text-muted-foreground uppercase">
+                <div className="space-y-3 border-t border-white/15 pt-4 text-xs">
+                  <p className="font-extrabold tracking-widest text-white uppercase">
                     2. Forma de Pagamento
                   </p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -4418,10 +4573,22 @@ function Index() {
                       onClick={() => {
                         setPaymentMethod("PIX");
                         setPixError(null);
+                        if (
+                          isMercadoPagoConfigured &&
+                          !pendingPixPayment &&
+                          !pixGenerating &&
+                          total > 0 &&
+                          customerName.trim().length >= 2 &&
+                          customerPhone.replace(/\D/g, "").length >= 10 &&
+                          street.trim().length > 0 &&
+                          addressNumber.trim().length > 0
+                        ) {
+                          void handleStartPixPayment();
+                        }
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "PIX"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "PIX"
+                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <QrCode className="h-4 w-4" />
@@ -4435,9 +4602,9 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_CREDITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_CREDITO"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_CREDITO"
+                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <CreditCard className="h-4 w-4" />
@@ -4451,9 +4618,9 @@ function Index() {
                         preloadCardCheckout();
                         setPaymentMethod("CARTAO_DEBITO");
                       }}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "CARTAO_DEBITO"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_DEBITO"
+                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <CreditCard className="h-4 w-4" />
@@ -4462,9 +4629,9 @@ function Index() {
                     <button
                       type="button"
                       onClick={() => setPaymentMethod("PAGAR_NA_ENTREGA")}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:border-white/20 hover:text-foreground"
+                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
+                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <Bike className="h-4 w-4" />
@@ -4473,16 +4640,16 @@ function Index() {
                   </div>
 
                   {paymentMethod === "PIX" && (
-                    <div className="adega-inset space-y-3 rounded-2xl border-primary/35 p-3.5">
+                    <div className="adega-inset space-y-3 rounded-2xl border-primary/45 p-3.5">
                       {isMercadoPagoConfigured ? (
                         pendingPixPayment ? (
                           <div className="flex flex-col items-center gap-3">
                             <div className="text-center space-y-0.5">
-                              <span className="tabular-price inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
+                              <span className="tabular-price inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
                                 <QrCode className="h-3 w-3" />
                                 QR CODE PIX OFICIAL • {brl(pendingPixPayment.amount)}
                               </span>
-                              <p className="text-[11px] text-muted-foreground">
+                              <p className="text-[11px] font-semibold text-white/95">
                                 Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie abaixo
                               </p>
                             </div>
@@ -4524,27 +4691,36 @@ function Index() {
                               <input
                                 readOnly
                                 value={pendingPixPayment.qrCode}
-                                className="w-full truncate rounded-lg border bg-card px-2.5 py-1 text-center font-mono text-[10px] text-muted-foreground"
+                                className="w-full truncate rounded-lg border border-white/15 bg-card px-2.5 py-1 text-center font-mono text-[10px] font-semibold text-white/95"
                               />
                             </div>
 
-                            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
+                            <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
                               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
                               Aguardando pagamento no banco (confirmação 100% automática)...
                             </p>
                           </div>
-                        ) : pixGenerating ? (
-                          <div className="flex flex-col items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
-                            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                            <span className="font-bold text-foreground">
-                              Gerando QR Code Pix oficial...
-                            </span>
-                          </div>
                         ) : (
                           <div className="space-y-2.5">
-                            <p className="text-[11px] text-muted-foreground">
-                              Preencha seus dados de entrega acima e toque em <strong className="text-foreground">Mostrar QR Code Pix</strong> abaixo para gerar o QR Code aqui mesmo.
-                            </p>
+                            <div className="flex items-center justify-between text-xs font-extrabold text-white">
+                              <span className="flex items-center gap-1.5">
+                                <QrCode className="h-4 w-4 text-primary" />
+                                <span>Pagamento Instantâneo via Pix</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                                <Lock className="h-3 w-3" /> Mercado Pago
+                              </span>
+                            </div>
+                            {pixGenerating ? (
+                              <div className="flex items-center gap-2 rounded-xl border border-primary/35 bg-primary/15 px-3 py-2.5 text-xs font-bold text-white">
+                                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                                <span>Gerando seu QR Code Pix oficial de {brl(total)}...</span>
+                              </div>
+                            ) : (
+                              <p className="text-xs font-semibold leading-relaxed text-white/95">
+                                Preencha seu nome, WhatsApp e endereço acima — o <strong className="font-extrabold text-primary">QR Code Pix e o código Copia e Cola</strong> aparecem automaticamente aqui mesmo na tela.
+                              </p>
+                            )}
                           </div>
                         )
                       ) : (
@@ -4651,71 +4827,91 @@ function Index() {
                     </div>
                   )}
 
-                  {isMercadoPagoConfigured && total > 0 && cardFormMounted && (
-                    <div
-                      className={
-                        paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO"
-                          ? "block"
-                          : "hidden"
-                      }
-                    >
-                      <Suspense
-                        fallback={
+                  {isMercadoPagoConfigured && total > 0 && cardBricksReadyToMount && (
+                    <Suspense
+                      fallback={
+                        paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO" ? (
                           <div className="adega-inset flex items-center justify-center gap-2 rounded-2xl py-6 text-xs text-muted-foreground">
                             <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" />
                             <span>Carregando formulário de cartão...</span>
                           </div>
-                        }
-                      >
-                        <MercadoPagoCardForm
-                          amount={total}
-                          cardType={lastCardType}
-                          items={items.map((i) => ({ productId: i.id, qty: i.qty }))}
-                          {...(customerUid ? { customerUid } : {})}
-                          disabled={
-                            customerName.trim().length < 2 ||
-                            customerPhone.replace(/\D/g, "").length < 10 ||
-                            !street.trim() ||
-                            !addressNumber.trim()
-                          }
-                          disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
-                          description={`Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`}
-                          payerName={customerName}
-                          onBeforeSubmit={validateCheckoutAddress}
-                          onPaymentSuccess={(result) => handleFinalizeOrder(result)}
-                        />
-                      </Suspense>
-                    </div>
+                        ) : null
+                      }
+                    >
+                      {(() => {
+                        const cardItemsPayload = items.map((i) => ({ productId: i.id, qty: i.qty }));
+                        const cardDisabled =
+                          customerName.trim().length < 2 ||
+                          customerPhone.replace(/\D/g, "").length < 10 ||
+                          !street.trim() ||
+                          !addressNumber.trim();
+                        const cardDescription = `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`;
+                        return (
+                          <>
+                            <MercadoPagoCardForm
+                              key="mp-brick-credit"
+                              amount={total}
+                              cardType="credit"
+                              active={paymentMethod === "CARTAO_CREDITO"}
+                              items={cardItemsPayload}
+                              {...(customerUid ? { customerUid } : {})}
+                              disabled={cardDisabled}
+                              disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
+                              description={cardDescription}
+                              payerName={customerName}
+                              onBeforeSubmit={validateCheckoutAddress}
+                              onPaymentSuccess={(result) => handleFinalizeOrder(result)}
+                            />
+                            <MercadoPagoCardForm
+                              key="mp-brick-debit"
+                              amount={total}
+                              cardType="debit"
+                              active={paymentMethod === "CARTAO_DEBITO"}
+                              items={cardItemsPayload}
+                              {...(customerUid ? { customerUid } : {})}
+                              disabled={cardDisabled}
+                              disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
+                              description={cardDescription}
+                              payerName={customerName}
+                              onBeforeSubmit={validateCheckoutAddress}
+                              onPaymentSuccess={(result) => handleFinalizeOrder(result)}
+                            />
+                          </>
+                        );
+                      })()}
+                    </Suspense>
                   )}
                 </div>
 
                 {/* Totals & Submit */}
-                <div className="space-y-2 border-t border-white/[0.08] pt-4">
-                  <div className="flex justify-between text-sm text-muted-foreground">
-                    <span>Subtotal ({count} itens)</span>
-                    <span className="tabular-price">{brl(subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-sm text-muted-foreground">
-                    <span>
-                      {(() => {
-                        const kmText = deliveryDistanceInfo.km.toFixed(1).replace(".", ",");
-                        const gpsSuffix = deliveryDistanceInfo.viaGps ? " via GPS" : "";
-                        const surchargeLabel =
-                          isAfterMidnight && isRaining
-                            ? " • Após 00h / Chuva"
-                            : isAfterMidnight
-                              ? " • Após 00h"
-                              : isRaining
-                                ? " • Chuva"
-                                : "";
-                        return `Taxa de entrega (${kmText} km${gpsSuffix}${surchargeLabel})`;
-                      })()}
-                    </span>
-                    <span className="tabular-price">{brl(fee)}</span>
-                  </div>
-                  <div className="flex justify-between pt-1 font-display text-lg font-extrabold">
-                    <span>Total</span>
-                    <span className="tabular-price text-primary">{brl(total)}</span>
+                <div className="space-y-2.5 border-t border-white/15 pt-4">
+                  <div className="rounded-2xl border border-white/15 bg-white/[0.06] px-3.5 py-3 space-y-2 shadow-sm">
+                    <div className="flex items-center justify-between text-sm font-extrabold text-white">
+                      <span>Subtotal ({count} {count === 1 ? "item" : "itens"})</span>
+                      <span className="tabular-price font-black text-white">{brl(subtotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-sm font-extrabold text-white">
+                      <span>
+                        {(() => {
+                          const kmText = deliveryDistanceInfo.km.toFixed(1).replace(".", ",");
+                          const gpsSuffix = deliveryDistanceInfo.viaGps ? " via GPS" : "";
+                          const surchargeLabel =
+                            isAfterMidnight && isRaining
+                              ? " • Após 00h / Chuva"
+                              : isAfterMidnight
+                                ? " • Após 00h"
+                                : isRaining
+                                  ? " • Chuva"
+                                  : "";
+                          return `Taxa de entrega (${kmText} km${gpsSuffix}${surchargeLabel})`;
+                        })()}
+                      </span>
+                      <span className="tabular-price shrink-0 font-black text-amber-300">{brl(fee)}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-white/15 pt-2 font-display text-lg font-black text-white">
+                      <span>Total</span>
+                      <span className="tabular-price text-xl text-primary">{brl(total)}</span>
+                    </div>
                   </div>
 
                   {notifSupported && notifPermission !== "granted" && (
@@ -5050,35 +5246,45 @@ function Index() {
                 </div>
               </div>
 
-              <div className="border-t border-white/[0.08] pt-2 space-y-1">
-                <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+              <div className="border-t border-white/15 pt-2 space-y-1">
+                <p className="text-[10px] font-extrabold tracking-widest text-white/90 uppercase">
                   Itens solicitados:
                 </p>
                 {confirmedOrder.itens.map((it, idx) => (
-                  <div key={`${confirmedOrder.id}-${it.productId}-${idx}`} className="flex justify-between text-muted-foreground">
+                  <div key={`${confirmedOrder.id}-${it.productId}-${idx}`} className="flex justify-between font-bold text-white/95">
                     <span>{it.qty}x {it.name}</span>
-                    <span className="tabular-price font-semibold text-foreground">{brl(it.price * it.qty)}</span>
+                    <span className="tabular-price font-extrabold text-white">{brl(it.price * it.qty)}</span>
                   </div>
                 ))}
               </div>
 
-              <div className="flex justify-between border-t border-white/[0.08] pt-2 text-sm font-black">
-                <span>
-                  Total (
-                  {confirmedOrder.metodoPgto === "PIX"
-                    ? "Pix"
-                    : confirmedOrder.metodoPgto === "PAGAR_NA_ENTREGA"
-                      ? "Pagar na Entrega"
-                      : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
-                        ? confirmedOrder.metodoPgto === "CARTAO_DEBITO"
-                          ? "Débito Online • Mercado Pago"
-                          : "Crédito Online • Mercado Pago"
-                        : confirmedOrder.metodoPgto === "CARTAO_DEBITO"
-                          ? "Débito na Entrega"
-                          : "Crédito na Entrega"}
-                  ):
-                </span>
-                <span className="tabular-price font-display text-primary">{brl(confirmedOrder.total)}</span>
+              <div className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 space-y-1">
+                <div className="flex justify-between text-xs font-bold text-white/95">
+                  <span>Subtotal</span>
+                  <span className="tabular-price font-extrabold text-white">{brl(confirmedOrder.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-xs font-bold text-white/95">
+                  <span>Taxa de entrega</span>
+                  <span className="tabular-price font-extrabold text-amber-300">{brl(confirmedOrder.frete)}</span>
+                </div>
+                <div className="flex justify-between border-t border-white/15 pt-1.5 text-sm font-black text-white">
+                  <span>
+                    Total (
+                    {confirmedOrder.metodoPgto === "PIX"
+                      ? "Pix"
+                      : confirmedOrder.metodoPgto === "PAGAR_NA_ENTREGA"
+                        ? "Pagar na Entrega"
+                        : confirmedOrder.pagamento?.gateway === "MERCADO_PAGO"
+                          ? confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                            ? "Débito Online • Mercado Pago"
+                            : "Crédito Online • Mercado Pago"
+                          : confirmedOrder.metodoPgto === "CARTAO_DEBITO"
+                            ? "Débito na Entrega"
+                            : "Crédito na Entrega"}
+                    ):
+                  </span>
+                  <span className="tabular-price font-display text-primary">{brl(confirmedOrder.total)}</span>
+                </div>
               </div>
             </div>
 
@@ -5103,6 +5309,86 @@ function Index() {
                 Voltar às Compras
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal guia rápido de instalação do App (iPhone / Android fallback) */}
+      {installGuideModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setInstallGuideModalOpen(false)}
+        >
+          <div
+            className="adega-card-premium w-full max-w-sm rounded-3xl border-primary/45 p-6 text-foreground"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/logo.png"
+                  alt="Logo Adega da Vila"
+                  className="h-10 w-10 rounded-xl border border-primary/60 object-cover shadow"
+                />
+                <div>
+                  <h3 className="font-display text-base font-black text-white">
+                    Instalar App Adega da Vila
+                  </h3>
+                  <p className="text-[11px] font-semibold text-primary">
+                    Acesso em 1 toque na tela inicial
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInstallGuideModalOpen(false)}
+                className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/5 text-white/70 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs font-semibold text-white/95">
+              {isIosDevice ? (
+                <>
+                  <p className="text-amber-300 font-bold">No iPhone / Safari:</p>
+                  <ol className="space-y-2 list-decimal pl-4">
+                    <li>
+                      Toque no botão <strong className="text-primary">Compartilhar</strong> (ícone de quadrado com seta para cima na barra do Safari).
+                    </li>
+                    <li>
+                      Role para baixo e toque em <strong className="text-primary">Adicionar à Tela de Início</strong>.
+                    </li>
+                    <li>
+                      Confirme em <strong className="text-primary">Adicionar</strong> no canto superior direito.
+                    </li>
+                  </ol>
+                </>
+              ) : (
+                <>
+                  <p className="text-amber-300 font-bold">No Android / Chrome:</p>
+                  <ol className="space-y-2 list-decimal pl-4">
+                    <li>
+                      Toque nos <strong className="text-primary">3 pontinhos (⋮)</strong> no canto superior direito do navegador.
+                    </li>
+                    <li>
+                      Toque em <strong className="text-primary">Instalar aplicativo</strong> ou <strong className="text-primary">Adicionar à tela inicial</strong>.
+                    </li>
+                    <li>
+                      Confirme em <strong className="text-primary">Instalar</strong> e pronto!
+                    </li>
+                  </ol>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setInstallGuideModalOpen(false)}
+              className="adega-btn-primary mt-5 w-full rounded-2xl py-3 text-xs font-black"
+            >
+              Entendi
+            </button>
           </div>
         </div>
       )}

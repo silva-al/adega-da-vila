@@ -37,4 +37,16 @@ describe("App routing", () => {
     expect(manifest.theme_color).toBe("#0e0b06");
     expect(manifest.background_color).toBe("#0e0b06");
   });
+
+  it("registers fetch handler in public/sw.js and install prompt banner in store home without standalone popup", () => {
+    const swRaw = readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8");
+    expect(swRaw).toContain('addEventListener("fetch"');
+    expect(swRaw).toContain('addEventListener("notificationclick"');
+
+    const indexRaw = readFileSync(resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
+    expect(indexRaw).toContain("beforeinstallprompt");
+    expect(indexRaw).toContain("Baixe o App da Adega da Vila no celular!");
+    expect(indexRaw).toContain("mp-brick-credit");
+    expect(indexRaw).toContain("mp-brick-debit");
+  });
 });

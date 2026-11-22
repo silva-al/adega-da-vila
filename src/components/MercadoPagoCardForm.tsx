@@ -84,6 +84,7 @@ export interface MercadoPagoCardSuccess {
 interface MercadoPagoCardFormProps {
   amount: number;
   cardType?: "credit" | "debit";
+  active?: boolean;
   items?: Array<{ productId: number; qty: number }>;
   disabled?: boolean;
   disabledReason?: string;
@@ -99,6 +100,7 @@ interface MercadoPagoCardFormProps {
 export function MercadoPagoCardForm({
   amount,
   cardType = "credit",
+  active = true,
   items,
   disabled = false,
   disabledReason,
@@ -388,16 +390,42 @@ export function MercadoPagoCardForm({
     }
   }, [amount]);
 
+  useEffect(() => {
+    if (!active) return;
+    const controller = brickControllerRef.current;
+    if (!controller?.update || amountRef.current <= 0) return;
+    try {
+      void Promise.resolve(
+        controller.update({ amount: Number(Math.max(0.5, amountRef.current).toFixed(2)) }),
+      ).catch(() => undefined);
+    } catch {
+      // ignore update errors
+    }
+  }, [active]);
+
   if (!MP_PUBLIC_KEY) {
     return (
-      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+      <div
+        className={
+          active
+            ? "rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200"
+            : "sr-only"
+        }
+      >
         Chave pública do Mercado Pago não configurada (`VITE_MP_PUBLIC_KEY`).
       </div>
     );
   }
 
   return (
-    <div className="adega-inset space-y-2.5 rounded-2xl p-3.5">
+    <div
+      aria-hidden={!active}
+      className={
+        active
+          ? "adega-inset space-y-2.5 rounded-2xl p-3.5"
+          : "pointer-events-none fixed -top-[9999px] -left-[9999px] h-px w-[340px] overflow-hidden opacity-0"
+      }
+    >
       <div className="flex items-center justify-between text-xs font-extrabold text-foreground">
         <span>
           {cardType === "debit"
