@@ -17,6 +17,35 @@ const STREET_PREFIX_RE =
 
 const PT_STOPWORDS = new Set(["de", "da", "do", "das", "dos", "d", "e"]);
 
+const STREET_ABBREVIATIONS: Record<string, string> = {
+  dr: "doutor",
+  dra: "doutora",
+  prof: "professor",
+  profa: "professora",
+  pres: "presidente",
+  dep: "deputado",
+  ver: "vereador",
+  sta: "santa",
+  sto: "santo",
+  pe: "padre",
+  cap: "capitao",
+  cel: "coronel",
+  eng: "engenheiro",
+  gov: "governador",
+  sen: "senador",
+  mal: "marechal",
+  gen: "general",
+  brig: "brigadeiro",
+  ten: "tenente",
+  sgt: "sargento",
+  com: "comendador",
+  cons: "conselheiro",
+  des: "desembargador",
+  min: "ministro",
+  mons: "monsenhor",
+  past: "pastor",
+};
+
 function normalizeText(value: string): string {
   return value
     .normalize("NFD")
@@ -29,7 +58,10 @@ function normalizeText(value: string): string {
 
 export function extractStreetCoreTokens(street: string): string[] {
   const norm = normalizeText(street).replace(STREET_PREFIX_RE, "").trim();
-  const tokens = norm.split(" ").filter((t) => t.length > 0 && !PT_STOPWORDS.has(t));
+  const tokens = norm
+    .split(" ")
+    .map((t) => STREET_ABBREVIATIONS[t] ?? t)
+    .filter((t) => t.length > 0 && !PT_STOPWORDS.has(t));
   return tokens.length > 0 ? tokens : norm.split(" ").filter(Boolean);
 }
 
@@ -228,6 +260,13 @@ function evaluatePhotonFeatures(
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
     if (p.countrycode && p.countrycode.toUpperCase() !== "BR") continue;
     if (!isMatchingCity(city, p.city)) continue;
+    if (
+      !p.city &&
+      normalizeText(city).includes("hortolandia") &&
+      approxMeters(lat, lng, HORTOLANDIA_BIAS.lat, HORTOLANDIA_BIAS.lng) > 25_000
+    ) {
+      continue;
+    }
 
     const candidateStreet = p.street || (p.type === "street" ? p.name : "") || "";
     if (!candidateStreet || !isMatchingStreetName(a.street, candidateStreet)) continue;

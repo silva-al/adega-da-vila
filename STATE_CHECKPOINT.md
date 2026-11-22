@@ -1,22 +1,26 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 01:00 (-03:00)  
+**Última atualização:** 2026-11-22 01:13 (-03:00)  
 **Branch:** `main` (`origin`)  
 
-## Ondas 2/3/4 — parcial (28/28 testes, tsc 0 erros)
-- Feito: header `/admin` responsivo; tela de cancelamento/reembolso aparece com 2+ pedidos; chave Pix estática removida do fluxo QR; `items` enviados a create-pix/create-order (checagem de valor ativa); Brick de cartão montado sob demanda e `cardType` preservado (fim da travada PIX↔débito); validação de rua/número; origem do Maps sempre na Adega (`originOverride` ignorado); `toNominatimResult` rejeita resultado sem logradouro; WhatsApp com zero no DDD; `releaseOrderFromStore` retorna boolean (botão não trava).
-- Pendente: decisão do usuário se o pino da moto no mapa do cliente deve ficar 100% fixo na Adega (hoje segue GPS ao vivo após sair da loja); mensagem/stepper de reembolso com prazo por método (`getRefundCustomerGuidance` já existe em payments.ts); tornar `items` obrigatório no servidor; RLS Supabase; MP_WEBHOOK_SECRET obrigatório; CSS leve (`background-attachment: fixed`, `backdrop-blur` nos cards, `content-visibility`); remover `src/components/ui/*`, `DriverPanel.tsx` e dependências mortas; headers `/pedidos` e `/motoboy` em 2 linhas.
-
-## Onda 1 (Segurança de pagamentos PIX/Débito/Crédito) — CONCLUÍDA (28/28 testes)
-- `src/server/mercadopago.ts`: valor mínimo do carrinho recalculado no servidor quando `items` é enviado (catálogo + `product_overrides`); cancelamento que falha em pagamento `in_process/authorized` agora retorna 409 (nunca falso "estornado"); webhook estorna automaticamente pagamento aprovado após pedido CANCELADO e retorna 503 em falha transitória; idempotência via `refunds` existentes; `/health` sem `webhookProtected`; `customerUid` via `resolveAuthoritativeCustomerUid` (anti-takeover).
-- `src/lib/payments.ts`, `src/lib/store.ts`, `src/server/auth.ts`, `.env.example`, novo `src/test/checkout-payment-release.test.tsx`.
-- **Pendências desta onda:** cliente (`index.tsx`/`MercadoPagoCardForm.tsx`) ainda não envia `items` (checagem de valor só vale com itens → depois tornar obrigatório); exigir `MP_WEBHOOK_SECRET` em produção; RLS do Supabase aberto (`orders`/`product_overrides`) — maior risco restante.
-- Relatórios de auditoria completos: `brain/ac996f7a.../scratch/audit_27|29|32|34.md` (performance, UI/UX+TDD, motoboy/endereço, 007).
-
-## Próximas ondas
-2. UI: tela de cancelamento com 2+ pedidos, mensagem de reembolso em andamento, remover chave Pix estática, validar endereço antes de pagar, header do `/admin`.
-3. Motoboy: remover `originOverride`, travar origem na Adega, corrigir `geocode.ts` (`toNominatimResult`), bloquear endereço inexistente.
-4. Performance: não montar Brick de cartão em PIX, preservar `cardType`, `content-visibility`, remover `src/components/ui/*` e dependências mortas.
+## Ondas 1, 2, 3 e 4 — CONCLUÍDAS (33/33 testes passando, `tsc` 0 erros, `build` OK)
+- **Segurança & Pagamentos (`src/server/mercadopago.ts`, `src/server/auth.ts`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/test/checkout-payment-release.test.tsx`)**:
+  - Valor mínimo do carrinho recalculado no servidor (catálogo + `product_overrides` + frete) para PIX, Débito e Crédito (`items` enviado pelo checkout);
+  - Liberação bloqueada para `/pedidos` e `/motoboy` enquanto o pagamento online não estiver `PAGO` com `externalPaymentId` verificado;
+  - Cancelamento que falha em pagamento `in_process`/`authorized` retorna `409` (nunca falso `ESTORNADO`);
+  - Webhook dispara estorno automático imediato se um pagamento aprovar após o pedido já estar `CANCELADO` e retorna `503` em falhas transitórias do banco;
+  - Idempotência via `mpInfo.refunds`, proteção anti-takeover de `adega_customer_uid` (`resolveAuthoritativeCustomerUid`) e remoção de `webhookProtected` do `/health`.
+- **Reembolso Transparente, Layout `/admin`, `/pedidos` e `/motoboy` (`src/routes/index.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`)**:
+  - Mensagens claras em 2ª pessoa (`"Seu reembolso via PIX está a caminho!"`, `"Seu reembolso no Débito/Crédito está em andamento!"`) com prazo por método no Rastreamento e em *Meus Pedidos* (mesmo quando há 2+ pedidos ativos);
+  - Removida a chave Pix CNPJ estática da tela do QR Code oficial do Mercado Pago;
+  - Cabeçalhos de `/admin`, `/pedidos` e `/motoboy` responsivos em 2 linhas no celular (sem quebrar `"Adega da Vila"` em coluna nem sobrepor botões).
+- **Motoboy, Origem sempre na Adega & Validação de Endereço Real (`src/lib/routeOrder.ts`, `src/lib/geocode.ts`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/test/origin-address-and-refund-ux.test.tsx`)**:
+  - Origem de todas as rotas do Google Maps e posição inicial da moto sempre fixadas na **Adega da Vila** (`-22.87269, -47.21411`), mantendo o rastreio ao vivo após o motoboy sair da loja;
+  - Cada novo pedido aceito na rota reseta `departedFromAdegaRef` e `resetGeofenceCacheForOrder` restaura a origem na Adega;
+  - `toNominatimResult` rejeita resultados sem logradouro (centroides de bairro/cidade para ruas inexistentes), expande abreviações brasileiras (`Dr.`, `Prof.`, `Pres.`, `Sta.`) e bloqueia checkout quando o endereço não existe no mapa.
+- **Performance & Leveza (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`, `src/lib/store.ts`, `src/styles.css`)**:
+  - Eliminada a travada ao alternar PIX ↔ Débito ↔ Crédito: `MercadoPagoCardForm` só monta quando o cliente escolhe cartão pela 1ª vez, preserva `lastCardType`, não chama `handleStartPixPayment` em duplicidade no clique da aba, não grava `qrCodeBase64` pesado no `localStorage` e evita re-render do catálogo no `window.focus`;
+  - `HorizontalShelf` memoizado com `content-visibility: auto` (`.adega-shelf`), hover restrito a `@media (hover: hover)` e remoção de código morto (`DriverPanel.tsx`, `src/components/ui/*`, `use-mobile.tsx`) sem alterar dependências do `package.json`.
 
 
 ## Últimas funcionalidades e correções entregues

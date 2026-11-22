@@ -71,11 +71,11 @@ import {
   ADEGA_ORIGIN,
   haversineMeters,
   isAdegaFallbackCoords,
-  sortOrdersNearestToFarthest,
 } from "@/lib/routeOrder";
 import {
   PIX_KEY,
   generatePixPayload,
+  getRefundCustomerGuidance,
   isAwaitingOnlinePayment,
   isMercadoPagoConfigured,
   saveOrderRefundToken,
@@ -307,7 +307,7 @@ const ProductCard = memo(function ProductCard({
           ) : (
             <span />
           )}
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 ring-1 ring-white/15 backdrop-blur-md">
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 ring-1 ring-white/15">
             <ThermometerSnowflake className="h-2.5 w-2.5" />
             {p.temp}
           </span>
@@ -401,7 +401,7 @@ const ProductCard = memo(function ProductCard({
   );
 });
 
-function HorizontalShelf({
+const HorizontalShelf = memo(function HorizontalShelf({
   title,
   products,
   cart,
@@ -425,7 +425,7 @@ function HorizontalShelf({
   };
 
   return (
-    <section>
+    <section className="adega-shelf">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="h-3.5 w-1 rounded-full bg-primary/85 shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_60%,transparent)]" />
@@ -475,7 +475,7 @@ function HorizontalShelf({
       </div>
     </section>
   );
-}
+});
 
 function Index() {
   const { orders, routeQueueStops, products: catalogProducts } = useStore("customer");
@@ -1009,7 +1009,11 @@ function Index() {
     if (!didHydrateNavRef.current) return;
     try {
       if (pendingPixPayment) {
-        window.localStorage.setItem(PENDING_PIX_STORAGE_KEY, JSON.stringify(pendingPixPayment));
+        const { qrCodeBase64: _omitHeavyBase64, ...lightPix } = pendingPixPayment;
+        window.localStorage.setItem(
+          PENDING_PIX_STORAGE_KEY,
+          JSON.stringify({ ...lightPix, qrCodeBase64: "" }),
+        );
       } else {
         window.localStorage.removeItem(PENDING_PIX_STORAGE_KEY);
       }
@@ -1232,10 +1236,14 @@ function Index() {
     };
   }, []);
 
+  const [addressGeoFailed, setAddressGeoFailed] = useState<string | null>(null);
+  const pixStartingRef = useRef(false);
+
   useEffect(() => {
     if (!cartOpen && !addressModalOpen) return;
     if (!street.trim() || !addressNumber.trim()) {
       setGeocodedAddressCoords(null);
+      setAddressGeoFailed(null);
       return;
     }
     const targetAddress = customAddress.trim();
@@ -1247,6 +1255,10 @@ function Index() {
         if (cancelled) return;
         if (geo) {
           setGeocodedAddressCoords({ address: targetAddress, lat: geo.lat, lng: geo.lng });
+          setAddressGeoFailed(null);
+        } else {
+          setGeocodedAddressCoords(null);
+          setAddressGeoFailed(targetAddress);
         }
       });
     }, 600);
@@ -1584,6 +1596,17 @@ function Index() {
       setTimeout(() => numberInputRef.current?.focus(), 50);
       return false;
     }
+    const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
+    if (
+      addressGeoFailed &&
+      addressGeoFailed === customAddress.trim() &&
+      !hasPreciseGpsNow
+    ) {
+      setCheckoutError(
+        "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
+      );
+      return false;
+    }
 
     setCheckoutError(null);
     return true;
@@ -1625,6 +1648,7 @@ function Index() {
       : selectedZone.distanciaKm;
 
     if (
+      !(pixOverride && !pixOverride.paid) &&
       typeof window !== "undefined" &&
       "Notification" in window &&
       window.Notification.permission === "default"
@@ -1756,9 +1780,10 @@ function Index() {
   };
 
   async function handleStartPixPayment() {
-    if (pixGenerating) return;
+    if (pixGenerating || pixStartingRef.current) return;
     if (!validateCheckoutAddress()) return;
 
+    pixStartingRef.current = true;
     setPixError(null);
     setPixGenerating(true);
     try {
@@ -1824,6 +1849,7 @@ function Index() {
     } catch {
       setPixError("Erro de conexão ao gerar o Pix. Verifique sua internet e tente novamente.");
     } finally {
+      pixStartingRef.current = false;
       setPixGenerating(false);
     }
   }
@@ -1886,6 +1912,7 @@ function Index() {
       pendingPixPayment.mpPaymentId,
     );
     if (result === "failed") {
+      setPendingPixPayment(null);
       setPixError("Este Pix expirou ou foi recusado. Gere um novo abaixo.");
     }
   }
@@ -3376,22 +3403,23 @@ function Index() {
                     </div>
                     <p className="text-base font-black text-foreground">
                       {cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
-                        ? cancelledTrackingOrder.metodoPgto === "PIX"
-                          ? "PIX devolvido na hora!"
-                          : cancelledTrackingOrder.metodoPgto === "CARTAO_DEBITO"
-                            ? "Estorno no Débito confirmado na hora!"
-                            : "Estorno no Crédito confirmado na hora!"
+                        ? getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).completedTitle
                         : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
                           ? "Não foi possível concluir o estorno automático"
                           : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
                             ? "Cancelado sem cobrança"
-                            : "Processando estorno na hora no Mercado Pago..."}
+                            : getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).inProgressTitle}
                     </p>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      {cancelledTrackingOrder.pagamento?.refundMessage ||
-                        (cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
-                          ? cancelledTrackingOrder.pagamento.refundError
-                          : "Aguarde alguns segundos pela confirmação da operadora.")}
+                      {cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
+                        ? getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).completedTimeline
+                        : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
+                          ? cancelledTrackingOrder.pagamento.refundError ||
+                            "Toque abaixo para tentar estornar novamente."
+                          : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
+                            ? cancelledTrackingOrder.pagamento?.refundMessage ||
+                              "Nenhuma cobrança foi realizada."
+                            : getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).inProgressSubtitle}
                     </p>
                     {cancelledTrackingOrder.pagamento?.refundId && (
                       <p className="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-300">
@@ -3960,20 +3988,12 @@ function Index() {
                         >
                           <p>
                             {o.pagamento?.status === "ESTORNADO"
-                              ? o.metodoPgto === "PIX"
-                                ? `✅ PIX devolvido na hora para o seu banco${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
-                                : o.metodoPgto === "CARTAO_DEBITO"
-                                  ? `✅ Estorno no cartão de débito confirmado na hora${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
-                                  : `✅ Estorno no cartão de crédito confirmado na hora${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : "."}`
+                              ? `✅ ${getRefundCustomerGuidance(o.metodoPgto).completedTitle}${o.pagamento.refundId ? ` (#${o.pagamento.refundId})` : ""} — ${getRefundCustomerGuidance(o.metodoPgto).completedTimeline}`
                               : o.pagamento?.status === "NAO_APLICAVEL"
                                 ? "Pedido cancelado antes da confirmação do pagamento (sem cobrança)."
                                 : o.pagamento?.status === "FALHA_ESTORNO"
                                   ? `⚠️ Não foi possível concluir o estorno automático${o.pagamento.refundError ? `: ${o.pagamento.refundError}` : "."}`
-                                  : o.metodoPgto === "PIX"
-                                    ? "💸 Devolução automática do PIX em andamento na hora..."
-                                    : o.metodoPgto === "CARTAO_DEBITO"
-                                      ? "💳 Estorno automático no cartão de débito em andamento na hora..."
-                                      : "💳 Estorno automático no cartão de crédito em andamento na hora..."}
+                                  : `💸 ${getRefundCustomerGuidance(o.metodoPgto).inProgressTitle} ${getRefundCustomerGuidance(o.metodoPgto).inProgressSubtitle}`}
                           </p>
                           {o.pagamento?.status === "FALHA_ESTORNO" &&
                             o.pagamento?.externalPaymentId && (
@@ -4398,16 +4418,6 @@ function Index() {
                       onClick={() => {
                         setPaymentMethod("PIX");
                         setPixError(null);
-                        if (
-                          isMercadoPagoConfigured &&
-                          !pendingPixPayment &&
-                          customerName.trim().length >= 2 &&
-                          customerPhone.replace(/\D/g, "").length >= 10 &&
-                          street.trim().length > 0 &&
-                          addressNumber.trim().length > 0
-                        ) {
-                          void handleStartPixPayment();
-                        }
                       }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-bold transition ${paymentMethod === "PIX"
                           ? "border-primary bg-primary/15 text-primary shadow-sm ring-1 ring-primary/35"
@@ -4481,6 +4491,9 @@ function Index() {
                               <img
                                 src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
                                 alt="QR Code Pix"
+                                width={176}
+                                height={176}
+                                decoding="async"
                                 className="h-44 w-44 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/20"
                               />
                             ) : (

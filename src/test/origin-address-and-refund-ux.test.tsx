@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  clearGeocodeCacheForTests,
+  geocodeAppAddress,
+  isMatchingStreetName,
+} from "@/lib/geocode";
+import { getRefundCustomerGuidance } from "@/lib/payments";
+import {
+  ADEGA_ORIGIN,
+  buildMapsDirectionsUrl,
+  buildMapsTextDirectionsUrl,
+  buildMultiStopMapsUrl,
+} from "@/lib/routeOrder";
+import {
+  createNewOrder,
+  releaseOrderFromStore,
+  resetStoreStateForTests,
+  type Pedido,
+} from "@/lib/store";
+import { formatBrazilWhatsAppDigits } from "@/routes/motoboy";
+
+function makeSampleOrder(overrides: Partial<Pedido> = {}): Pedido {
+  return {
+    id: overrides.id ?? "ped-rota-1",
+    codigo: overrides.codigo ?? "#5001",
+    clienteId: "cli-teste-rota",
+    cliente: {
+      id: "cli-teste-rota",
+      nome: "Cliente Rota",
+      email: "cliente.rota@adegadavila19.com.br",
+      telefone: "19999999999",
+      dataNasc: "",
+      endereco: "Rua do Ancis, 182 • Jardim Boa Esperança - Hortolândia/SP • CEP 13183-354",
+      lat: -22.849534,
+      lng: -47.199543,
+      localizacaoPrecisa: true,
+      criadoEm: "2026-11-22T01:00:00.000Z",
+    },
+    status: "EM_ROTA",
+    subtotal: 40,
+    frete: 5,
+    total: 45,
+    metodoPgto: "PIX",
+    itens: [{ productId: 1, name: "Brahma 300ml", price: 4, qty: 10, emoji: "🍺" }],
+    distanciaMetros: 1500,
+    notificadoGeofence: false,
+    criadoEm: "2026-11-22T01:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensagens de Reembolso", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    clearGeocodeCacheForTests();
+    resetStoreStateForTests();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("trava SEMPRE o endereço de saída na Adega da Vila em todas as URLs do Google Maps (mesmo se originOverride for passado)", () => {
+    const order = makeSampleOrder();
+    const adegaCoordParam = `${ADEGA_ORIGIN.lat.toFixed(6)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
+
+    const urlWithAttemptedOverride = buildMapsDirectionsUrl(order, "-22.900000,-47.060000");
+    expect(urlWithAttemptedOverride).toContain(`origin=${adegaCoordParam}`);
+    expect(urlWithAttemptedOverride).not.toContain("-22.900000,-47.060000");
+    expect(urlWithAttemptedOverride).toContain("travelmode=two-wheeler");
+
+    const textUrlWithAttemptedOverride = buildMapsTextDirectionsUrl(order, "Rua Qualquer, 999");
+    expect(textUrlWithAttemptedOverride).toContain(`origin=${adegaCoordParam}`);
+    expect(textUrlWithAttemptedOverride).not.toContain("Rua%20Qualquer");
+
+    const secondOrder = makeSampleOrder({
+      id: "ped-rota-2",
+      codigo: "#5002",
+    });
+    const multiUrl = buildMultiStopMapsUrl([order, secondOrder]);
+    expect(multiUrl).toContain(`origin=${adegaCoordParam}`);
+  });
+
+  it("rejeita endereços inexistentes quando o Nominatim devolve apenas centroide de bairro/cidade sem logradouro", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("photon.komoot.io")) {
+        return new Response(JSON.stringify({ features: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      // Simula Nominatim retornando apenas o centroide da cidade de Hortolândia sem road!
+      return new Response(
+        JSON.stringify([
+          {
+            lat: "-22.8583",
+            lon: "-47.2200",
+            addresstype: "municipality",
+            type: "administrative",
+            address: {
+              city: "Hortolândia",
+            },
+          },
+        ]),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const fakeResult = await geocodeAppAddress(
+      "Rua Totalmente Inexistente Xyz, 9999 • Centro - Hortolândia/SP • CEP 13183-000",
+    );
+    expect(fakeResult).toBeNull();
+  });
+
+  it("casa abreviações brasileiras do ViaCEP (Dr., Prof., Pres., Sta., Pe.) com nomes por extenso no mapa", () => {
+    expect(isMatchingStreetName("Rua Dr. João Silva", "Rua Doutor João Silva")).toBe(true);
+    expect(isMatchingStreetName("Av. Prof. Carlos Alberto", "Avenida Professor Carlos Alberto")).toBe(true);
+    expect(isMatchingStreetName("Rua Pres. Vargas", "Rua Presidente Vargas")).toBe(true);
+    expect(isMatchingStreetName("Rua Sta. Luzia", "Rua Santa Luzia")).toBe(true);
+  });
+
+  it("exibe mensagens claras de reembolso a caminho / em andamento e prazos para PIX, Débito e Crédito", () => {
+    const pixGuide = getRefundCustomerGuidance("PIX");
+    expect(pixGuide.inProgressTitle).toContain("a caminho");
+    expect(pixGuide.completedTimeline).toContain("15 min");
+
+    const debitGuide = getRefundCustomerGuidance("CARTAO_DEBITO");
+    expect(debitGuide.inProgressTitle).toContain("em andamento");
+    expect(debitGuide.completedTimeline).toContain("2 dias úteis");
+
+    const creditGuide = getRefundCustomerGuidance("CARTAO_CREDITO");
+    expect(creditGuide.inProgressTitle).toContain("em andamento");
+    expect(creditGuide.completedTimeline).toContain("fatura");
+  });
+
+  it("formata WhatsApp brasileiro removendo zero inicial no DDD e bloqueia envio ao motoboy sem pagamento aprovado", () => {
+    expect(formatBrazilWhatsAppDigits("019995518980")).toBe("5519995518980");
+    expect(formatBrazilWhatsAppDigits("(19) 99551-8980")).toBe("5519995518980");
+
+    const unpaidOrder = createNewOrder({
+      id: "ped-unpaid-release-test",
+      nome: "Cliente Pix",
+      telefone: "19999999999",
+      endereco: "Rua do Ancis, 182 • Jardim Boa Esperança - Hortolândia/SP",
+      lat: -22.849534,
+      lng: -47.199543,
+      metodoPgto: "PIX",
+      pagamento: {
+        gateway: "MERCADO_PAGO",
+        status: "PENDENTE",
+        externalPaymentId: "1909111222",
+      },
+      subtotal: 20,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 5, qty: 4, emoji: "🍺" }],
+    });
+
+    expect(releaseOrderFromStore(unpaidOrder.id)).toBe(false);
+  });
+});

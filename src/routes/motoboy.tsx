@@ -164,8 +164,8 @@ function MotoboyContent() {
         }
         const geo = await geocodeAppAddress(order.cliente.endereco);
         if (cancelled) break;
+        completedGeocodeRef.current.add(order.id);
         if (geo) {
-          completedGeocodeRef.current.add(order.id);
           setGeocodedCoords((prev) => ({
             ...prev,
             [order.id]: {
@@ -328,8 +328,8 @@ function MotoboyContent() {
     <div className="min-h-screen pb-16 text-foreground">
       {/* Header premium do Motoboy em vidro líquido */}
       <header className="adega-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="mx-auto flex max-w-2xl flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex min-w-0 items-center gap-3 sm:flex-1">
             <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-2xl bg-primary/35 blur-sm" />
               <div className="relative grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/45 shadow-md">
@@ -338,26 +338,34 @@ function MotoboyContent() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
+                <h1 className="font-display text-base font-extrabold tracking-tight whitespace-nowrap sm:text-lg">
                   App do Motoboy
                 </h1>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="truncate text-[11px] text-muted-foreground sm:whitespace-normal">
                 {driver.nome} • {driver.veiculo}
               </p>
             </div>
           </div>
 
-          <Link
-            to="/"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
-          >
-            <Store className="h-3.5 w-3.5 text-primary" />
-            <span>Loja</span>
-          </Link>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
+            <Link
+              to="/pedidos"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+            >
+              <span>Separar Pedidos</span>
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
+            >
+              <Store className="h-3.5 w-3.5 text-primary" />
+              <span>Ver Loja</span>
+            </Link>
+          </div>
         </div>
 
         {/* Abas de status */}
@@ -367,17 +375,15 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "novos"}
             onClick={() => handleTabChange("novos")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
-              tab === "novos"
-                ? "adega-btn-primary border-transparent"
-                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
-            }`}
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "novos"
+              ? "adega-btn-primary border-transparent"
+              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
+              }`}
           >
             <span>Novos</span>
             <span
-              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                tab === "novos" ? "bg-black/20" : "bg-primary/15 text-primary"
-              }`}
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${tab === "novos" ? "bg-black/20" : "bg-primary/15 text-primary"
+                }`}
             >
               {novos.length}
             </span>
@@ -388,17 +394,15 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "em_rota"}
             onClick={() => handleTabChange("em_rota")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
-              tab === "em_rota"
-                ? "adega-btn-primary border-transparent"
-                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
-            }`}
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "em_rota"
+              ? "adega-btn-primary border-transparent"
+              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
+              }`}
           >
             <span>Em Rota</span>
             <span
-              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                tab === "em_rota" ? "bg-black/20" : "bg-amber-500/15 text-amber-400"
-              }`}
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${tab === "em_rota" ? "bg-black/20" : "bg-amber-500/15 text-amber-400"
+                }`}
             >
               {emRota.length}
             </span>
@@ -409,17 +413,15 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "entregues"}
             onClick={() => handleTabChange("entregues")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
-              tab === "entregues"
-                ? "adega-btn-primary border-transparent"
-                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
-            }`}
+            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "entregues"
+              ? "adega-btn-primary border-transparent"
+              : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
+              }`}
           >
             <span>Entregues</span>
             <span
-              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                tab === "entregues" ? "bg-black/20" : "bg-emerald-500/15 text-emerald-400"
-              }`}
+              className={`tabular-price rounded-full px-1.5 py-0.5 text-[10px] font-black ${tab === "entregues" ? "bg-black/20" : "bg-emerald-500/15 text-emerald-400"
+                }`}
             >
               {entregues.length}
             </span>
@@ -439,15 +441,14 @@ function MotoboyContent() {
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
         {hasActiveRoute && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${
-              driverGpsStatus === "active"
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                : driverGpsStatus === "error"
-                  ? "border-destructive/40 bg-destructive/10 text-destructive"
-                  : driverGpsStatus === "standby_far"
-                    ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                    : "border-sky-500/35 bg-sky-500/10 text-sky-300"
-            }`}
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${driverGpsStatus === "active"
+              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+              : driverGpsStatus === "error"
+                ? "border-destructive/40 bg-destructive/10 text-destructive"
+                : driverGpsStatus === "standby_far"
+                  ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                  : "border-sky-500/35 bg-sky-500/10 text-sky-300"
+              }`}
           >
             <span className="min-w-0 flex-1">
               {driverGpsStatus === "active"
@@ -528,19 +529,17 @@ function MotoboyContent() {
                 return (
                   <div
                     key={`overview-${stop.id}`}
-                    className={`flex items-start justify-between gap-2 rounded-xl border px-2.5 py-2 ${
-                      stopIdx === 0
-                        ? "border-emerald-500/40 bg-emerald-500/15"
-                        : "border-red-500/40 bg-red-500/15"
-                    }`}
+                    className={`flex items-start justify-between gap-2 rounded-xl border px-2.5 py-2 ${stopIdx === 0
+                      ? "border-emerald-500/40 bg-emerald-500/15"
+                      : "border-red-500/40 bg-red-500/15"
+                      }`}
                   >
                     <div className="flex min-w-0 items-start gap-2">
                       <span
-                        className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${
-                          stopIdx === 0
-                            ? "bg-emerald-500 text-black"
-                            : "bg-red-500 text-white"
-                        }`}
+                        className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black ${stopIdx === 0
+                          ? "bg-emerald-500 text-black"
+                          : "bg-red-500 text-white"
+                          }`}
                       >
                         Entrega {getRouteStopLabel(stopIdx)}
                       </span>
@@ -651,15 +650,14 @@ function MotoboyContent() {
             return (
               <article
                 key={order.id}
-                className={`rounded-3xl p-4 transition sm:p-5 ${
-                  isNew
-                    ? "adega-card-premium border-primary/55 ring-1 ring-primary/20"
-                    : isActive && index === 0
-                      ? "adega-card-premium border-emerald-500/60 ring-1 ring-emerald-500/20"
-                      : isActive
-                        ? "adega-card-premium border-red-500/50 ring-1 ring-red-500/15"
-                        : "adega-card opacity-90"
-                }`}
+                className={`rounded-3xl p-4 transition sm:p-5 ${isNew
+                  ? "adega-card-premium border-primary/55 ring-1 ring-primary/20"
+                  : isActive && index === 0
+                    ? "adega-card-premium border-emerald-500/60 ring-1 ring-emerald-500/20"
+                    : isActive
+                      ? "adega-card-premium border-red-500/50 ring-1 ring-red-500/15"
+                      : "adega-card opacity-90"
+                  }`}
               >
                 {/* Cabeçalho do pedido */}
                 <div className="flex items-start justify-between gap-2 border-b border-white/[0.08] pb-3.5">
@@ -670,11 +668,10 @@ function MotoboyContent() {
                       </span>
                       {tab === "em_rota" && (
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                            index === 0
-                              ? "bg-emerald-500 text-black"
-                              : "bg-red-500 text-white"
-                          }`}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${index === 0
+                            ? "bg-emerald-500 text-black"
+                            : "bg-red-500 text-white"
+                            }`}
                         >
                           {index === 0
                             ? `Entrega ${getRouteStopLabel(index)} • Próxima`
@@ -682,17 +679,16 @@ function MotoboyContent() {
                         </span>
                       )}
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                          isNew
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : order.status === "PROXIMO_500M"
-                              ? "bg-amber-500/20 text-amber-300"
-                              : isActive
-                                ? "bg-sky-500/15 text-sky-300"
-                                : isCancelled
-                                  ? "bg-destructive/15 text-destructive"
-                                  : "bg-emerald-500/15 text-emerald-400"
-                        }`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${isNew
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : order.status === "PROXIMO_500M"
+                            ? "bg-amber-500/20 text-amber-300"
+                            : isActive
+                              ? "bg-sky-500/15 text-sky-300"
+                              : isCancelled
+                                ? "bg-destructive/15 text-destructive"
+                                : "bg-emerald-500/15 text-emerald-400"
+                          }`}
                       >
                         <Clock className="h-3 w-3" />
                         {isNew
@@ -995,7 +991,7 @@ function MotoboyContent() {
                                 reason: "Cancelado pelo motoboy",
                               });
                               setConfirmCancelId(null);
-                              if (remainingActive.length === 0) {
+                              if (isActive && remainingActive.length === 0) {
                                 handleTabChange("entregues");
                               }
                               notify(`Entrega ${order.codigo} cancelada.`);
@@ -1020,16 +1016,14 @@ function MotoboyContent() {
 
                   {(isDelivered || isCancelled) && (
                     <div
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-                        isCancelled
-                          ? "border-destructive/30 bg-destructive/10"
-                          : "border-emerald-500/30 bg-emerald-500/10"
-                      }`}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${isCancelled
+                        ? "border-destructive/30 bg-destructive/10"
+                        : "border-emerald-500/30 bg-emerald-500/10"
+                        }`}
                     >
                       <span
-                        className={`inline-flex items-center gap-1.5 font-bold ${
-                          isCancelled ? "text-destructive" : "text-emerald-400"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 font-bold ${isCancelled ? "text-destructive" : "text-emerald-400"
+                          }`}
                       >
                         {isCancelled ? (
                           <>
@@ -1094,13 +1088,12 @@ function MotoboyContent() {
                     order.pagamento?.gateway === "MERCADO_PAGO" &&
                     order.pagamento.status !== "NAO_APLICAVEL" && (
                       <div
-                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold ${
-                          order.pagamento.status === "ESTORNADO"
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                            : order.pagamento.status === "FALHA_ESTORNO"
-                              ? "border-destructive/35 bg-destructive/10 text-destructive"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                        }`}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold ${order.pagamento.status === "ESTORNADO"
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                          : order.pagamento.status === "FALHA_ESTORNO"
+                            ? "border-destructive/35 bg-destructive/10 text-destructive"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                          }`}
                       >
                         <span>
                           {order.pagamento.status === "ESTORNADO"

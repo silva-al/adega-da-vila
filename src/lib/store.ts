@@ -3417,6 +3417,9 @@ export function fetchProductOverridesFromSupabase() {
             ...(safeImg ? { image: safeImg } : {}),
           };
         }
+        if (JSON.stringify(remoteOverrides) === JSON.stringify(memoryState.productOverrides)) {
+          return;
+        }
         saveProductOverridesToStorage(remoteOverrides);
         setState((prev) => ({
           ...prev,
@@ -3584,8 +3587,9 @@ export function useStore(scope: StoreScope = "staff") {
     if (scopeChanged) {
       memoryState = loadInitialState();
     }
+    const wasRealtimeInit = realtimeInitialized;
     initSupabaseRealtime();
-    if (scopeChanged) {
+    if (scopeChanged && wasRealtimeInit) {
       fetchAndReconcileSupabaseOrders(true);
     }
     setLocalState(memoryState);

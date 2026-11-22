@@ -124,8 +124,8 @@ function SepararPedidosContent() {
     <div className="min-h-screen pb-16 text-foreground">
       {/* Header premium em vidro fosco */}
       <header className="adega-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2.5 px-4 py-3.5 sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="mx-auto flex max-w-2xl flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex min-w-0 items-center gap-3 sm:flex-1">
             <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
               <img
@@ -136,20 +136,20 @@ function SepararPedidosContent() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h1 className="font-display text-base font-extrabold leading-tight tracking-tight sm:text-lg">
+                <h1 className="font-display text-base font-extrabold leading-tight tracking-tight whitespace-nowrap sm:text-lg">
                   Separar Pedidos
                 </h1>
                 <span className="tabular-price inline-flex shrink-0 items-center rounded-full bg-primary px-2 py-0.5 text-[11px] font-black text-primary-foreground shadow-sm">
                   {paraSeparar.length}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+              <p className="mt-0.5 truncate text-[11px] leading-snug text-muted-foreground sm:whitespace-normal">
                 Confira itens e endereço e libere direto para o motoboy
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
             <Link
               to="/motoboy"
               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20 sm:px-3.5"
@@ -159,10 +159,11 @@ function SepararPedidosContent() {
             </Link>
             <Link
               to="/"
+              aria-label="Voltar para a Loja"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08] sm:px-3.5"
             >
               <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span className="hidden sm:inline">Loja</span>
+              <span>Ver Loja</span>
             </Link>
           </div>
         </div>
