@@ -223,6 +223,19 @@ function MotoboyContent() {
   const geocodedCoordsRef = useRef(geocodedCoords);
   geocodedCoordsRef.current = geocodedCoords;
 
+  // Cada novo pedido que entra na rota SEMPRE parte da Adega: a flag de "já saiu da loja" é zerada
+  // para o GPS de outra entrega (ou de casa) nunca sobrescrever a origem do pedido novo.
+  const knownRouteIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = new Set(emRota.map((o) => o.id));
+    let added = false;
+    ids.forEach((id) => {
+      if (!knownRouteIdsRef.current.has(id)) added = true;
+    });
+    if (added) departedFromAdegaRef.current = false;
+    knownRouteIdsRef.current = ids;
+  }, [emRota]);
+
   useEffect(() => {
     if (
       typeof navigator === "undefined" ||

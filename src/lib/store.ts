@@ -3500,6 +3500,7 @@ export function resetGeofenceCacheForOrder(orderId: string) {
   });
   const updatedOrder: Pedido = {
     ...existing,
+    entregador: { ...DEFAULT_DRIVER },
     notificadoGeofence: false,
     distanciaMetros: 1200,
     status: "EM_ROTA",
@@ -3514,6 +3515,7 @@ export function resetGeofenceCacheForOrder(orderId: string) {
         o.id === orderId
           ? {
               ...o,
+              entregador: { ...DEFAULT_DRIVER },
               notificadoGeofence: false,
               distanciaMetros: 1200,
               status: "EM_ROTA",

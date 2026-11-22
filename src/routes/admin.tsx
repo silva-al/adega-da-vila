@@ -144,7 +144,7 @@ function AdminContent() {
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
             : p.cat === cat ||
-              (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+            (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesSearch =
         !search.trim() ||
         p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -338,11 +338,10 @@ function AdminContent() {
             <button
               type="button"
               onClick={() => setOnlyEdited((v) => !v)}
-              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-extrabold transition ${
-                onlyEdited
-                  ? "adega-btn-primary border-transparent"
-                  : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
-              }`}
+              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-extrabold transition ${onlyEdited
+                ? "adega-btn-primary border-transparent"
+                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                }`}
             >
               Somente editados ({editedCount})
             </button>
@@ -357,11 +356,10 @@ function AdminContent() {
                   key={c.id}
                   type="button"
                   onClick={() => setCat(c.id)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                    active
-                      ? "adega-btn-primary border-transparent"
-                      : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                  }`}
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${active
+                    ? "adega-btn-primary border-transparent"
+                    : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    }`}
                 >
                   {c.label}
                 </button>
@@ -410,9 +408,8 @@ function AdminContent() {
                       openEditor(p);
                     }
                   }}
-                  className={`adega-card adega-card-hover group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${
-                    isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
-                  }`}
+                  className={`adega-card adega-card-hover group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
+                    }`}
                 >
                   {isEdited && (
                     <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-black text-primary-foreground shadow">
