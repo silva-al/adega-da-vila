@@ -3587,7 +3587,7 @@ export function useStore(scope: StoreScope = "staff") {
     if (scopeChanged) {
       memoryState = loadInitialState();
     }
-    const wasRealtimeInit = realtimeInitialized;
+    const wasRealtimeInit = supabaseInitialized;
     initSupabaseRealtime();
     if (scopeChanged && wasRealtimeInit) {
       fetchAndReconcileSupabaseOrders(true);
