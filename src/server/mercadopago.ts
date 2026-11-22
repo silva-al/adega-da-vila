@@ -92,7 +92,7 @@ const MIN_DELIVERY_FEE = 5;
  */
 async function computeMinimumCartTotal(
   env: EnvLike,
-  items: Array<{ productId: number; qty: number; isCombo?: boolean }> | null | undefined,
+  items: Array<{ productId: number; qty: number; isCombo?: boolean | undefined }> | null | undefined,
 ): Promise<number | null | "unknown_product"> {
   if (!items || items.length === 0) return null;
   const overrides: Record<number, number> = {};

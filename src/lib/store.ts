@@ -2019,21 +2019,20 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
     const ov = overrides[p.id];
     if (!ov) return p;
     const safeImg = typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null;
-    const nextPrice =
-      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
-        ? ov.price
-        : p.price;
-    const recalculatedDiscount =
-      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
-        ? p.originalPrice && ov.price < p.originalPrice
-          ? Math.max(1, Math.round(((p.originalPrice - ov.price) / p.originalPrice) * 100))
-          : undefined
-        : p.discountPct;
+    const hasPriceOverride =
+      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0;
+    const nextPrice = hasPriceOverride ? ov.price! : p.price;
+    const recalculatedDiscount = hasPriceOverride
+      ? p.originalPrice && nextPrice < p.originalPrice
+        ? Math.max(1, Math.round(((p.originalPrice - nextPrice) / p.originalPrice) * 100))
+        : undefined
+      : p.discountPct;
+    const { discountPct: _oldDisc, ...baseWithoutDiscount } = p;
     return {
-      ...p,
+      ...baseWithoutDiscount,
       ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
       price: nextPrice,
-      discountPct: recalculatedDiscount,
+      ...(recalculatedDiscount !== undefined ? { discountPct: recalculatedDiscount } : {}),
       ...(safeImg ? { image: safeImg } : {}),
     };
   });

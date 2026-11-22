@@ -542,8 +542,8 @@ describe("Wave 1 — Segurança Máxima de Compra, Liberação e Estorno (PIX, D
       throw new Error(`Unexpected fetch: ${url}`);
     }) as typeof fetch;
 
-    // 1) Carrinho só de Combo (ex.: Red Label productId 17 tem comboPrice = 155.00 vs garrafa 95.00):
-    // tentar pagar R$ 100,00 marcando isCombo: true deve ser bloqueado (400)!
+    // 1) Carrinho só de Combo (ex.: Red Label productId 56 tem comboPrice = 130.00 vs garrafa 100.00):
+    // tentar pagar R$ 105,00 marcando isCombo: true deve ser bloqueado (400)!
     const comboTampered = await handleMercadoPagoApi(
       new Request("https://adegadavila19.com.br/api/mercadopago/create-pix", {
         method: "POST",
@@ -553,8 +553,8 @@ describe("Wave 1 — Segurança Máxima de Compra, Liberação e Estorno (PIX, D
         },
         body: JSON.stringify({
           orderId: "ped-combo-tamper-1",
-          amount: 100.0,
-          items: [{ productId: 17, qty: 1, isCombo: true }],
+          amount: 105.0,
+          items: [{ productId: 56, qty: 1, isCombo: true }],
           payerName: "Atacante Combo",
         }),
       }),
