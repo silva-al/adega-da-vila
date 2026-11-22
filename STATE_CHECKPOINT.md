@@ -1,19 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 01:33 (-03:00)  
+**Última atualização:** 2026-11-22 01:42 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Ondas 1, 2, 3 e 4 + Melhorias Pós-Revisão — CONCLUÍDAS (34/34 testes passando, `tsc` 0 erros, `build` OK)
-- **Abertura instantânea (0ms) de PIX, Crédito e Débito + Contraste Forte nos Valores + Incentivo para Baixar o App sem aviso chato (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`, `public/sw.js`, `public/manifest.json`, `src/test/app-routing.test.tsx`)**:
+- **Abertura instantânea (0ms) de PIX, Crédito e Débito + Contraste Forte nos Valores + Notificação Flutuante para Baixar o App sem sobrepor o `+18` no cabeçalho (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`, `public/sw.js`, `public/manifest.json`, `src/test/app-routing.test.tsx`)**:
   - **Troca 100% instantânea entre Pix, Crédito, Débito e Pagar na Entrega**:
     - Os dois Bricks do Mercado Pago (`cardType="credit"` e `cardType="debit"`) agora são pré-inicializados em segundo plano assim que a sacola abre e mantidos vivos no DOM (alternando visibilidade com `active`), eliminando o `unmount()` / `create()` de 2–3 segundos ao alternar entre Crédito e Débito.
     - O QR Code PIX oficial do Mercado Pago também é pré-gerado automaticamente em segundo plano na sacola assim que os dados de entrega estão preenchidos (e disparado sem espera no clique em **Pix**), abrindo imediatamente igual ao **Pagar na entrega**.
   - **Valores de pagamento com cor forte e alta visibilidade**:
     - O bloco de **Subtotal**, **Taxa de entrega (km via GPS • Após 00h / Chuva)** e **Total** na sacola, em *Meus Pedidos* e em *Pedido Confirmado* agora usa um cartão destacado (`border-white/15 bg-white/[0.06]`) com texto branco puro de alto contraste (`font-extrabold text-white`), taxa de entrega em dourado forte (`font-black text-amber-300`) e Total em destaque (`text-xl font-black text-primary`), eliminando a aparência fraca/transparente (`text-muted-foreground`).
-  - **Incentivo para Baixar o App na loja (sem a mensagem chata de copiar URL / abrir no navegador)**:
-    - Adicionado banner premium **"📲 Baixe o App da Adega da Vila no celular!"** no topo da loja + botão **"Baixar App"** no cabeçalho quando o cliente acessa pelo navegador (`!isAppInstalled`).
+  - **Notificação Flutuante e Banner para Baixar o App na loja (sem encavalar com `+18` e sem a mensagem chata de abrir no navegador)**:
+    - Removido o ícone espremido do cabeçalho mobile que encavalava com o selo `+18` ao lado do botão da Sacola (`hidden md:inline-flex`).
+    - Adicionada **notificação flutuante de convite** (`Instalar App Adega da Vila?` com botão **"Baixar agora"** e opção `"Agora não"`) que desliza no topo assim que o cliente entra na loja pelo navegador, além do card fixo **"📲 Baixe o App da Adega da Vila no celular!"** abaixo da busca.
     - Registrado `/sw.js` com handler `fetch` para acionar o prompt nativo `beforeinstallprompt` de 1 toque no Android/Chrome e modal passo a passo automático para iPhone/Safari.
-    - Assim que o cliente instala e abre o app, o banner desaparece automaticamente (`matchMedia("(display-mode: minimal-ui)")` / `standalone`) e o `"display": "minimal-ui"` em `public/manifest.json` garante que o Chrome Android/Xiaomi nunca mostre o banner flutuante *"Toque para copiar o URL desse app / Abrir no navegador"*.
+    - Assim que o cliente instala e abre o app, o convite desaparece automaticamente (`matchMedia("(display-mode: minimal-ui)")` / `standalone`) e o `"display": "minimal-ui"` em `public/manifest.json` garante que o Chrome Android/Xiaomi nunca mostre o banner flutuante *"Toque para copiar o URL desse app / Abrir no navegador"*.
 - **Segurança & Pagamentos (`src/server/mercadopago.ts`, `src/server/auth.ts`, `src/lib/payments.ts`, `src/lib/store.ts`, `src/test/checkout-payment-release.test.tsx`)**:
   - Valor mínimo do carrinho recalculado no servidor (catálogo + `product_overrides` + frete) para PIX, Débito e Crédito (`items` enviado pelo checkout);
   - Liberação bloqueada para `/pedidos` e `/motoboy` enquanto o pagamento online não estiver `PAGO` com `externalPaymentId` verificado;

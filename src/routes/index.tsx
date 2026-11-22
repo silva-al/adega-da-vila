@@ -720,6 +720,7 @@ function Index() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [installPromptToastOpen, setInstallPromptToastOpen] = useState(false);
   const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
   const [isIosDevice, setIsIosDevice] = useState(false);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
@@ -754,47 +755,58 @@ function Index() {
     }
 
     // Detecta se já está rodando como App instalado (minimal-ui / standalone / iOS standalone)
-    const checkInstalled = () => {
-      const standaloneMq =
-        window.matchMedia?.("(display-mode: standalone)").matches ||
-        window.matchMedia?.("(display-mode: minimal-ui)").matches ||
-        window.matchMedia?.("(display-mode: fullscreen)").matches ||
-        Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
-      setIsAppInstalled(Boolean(standaloneMq));
-    };
-    checkInstalled();
+    const isInstalledNow =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.matchMedia?.("(display-mode: minimal-ui)").matches ||
+      window.matchMedia?.("(display-mode: fullscreen)").matches ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
+    setIsAppInstalled(Boolean(isInstalledNow));
 
     const ua = window.navigator.userAgent || "";
     setIsIosDevice(/iPad|iPhone|iPod/i.test(ua));
 
+    let dismissedInSession = false;
     try {
       if (window.sessionStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === "1") {
+        dismissedInSession = true;
         setInstallBannerDismissed(true);
       }
     } catch {
       // ignore
     }
 
+    // Abre a notificação de convite para baixar o App assim que o cliente entra na loja pelo navegador
+    let promptTimer: number | null = null;
+    if (!isInstalledNow && !dismissedInSession) {
+      promptTimer = window.setTimeout(() => {
+        setInstallPromptToastOpen(true);
+      }, 600);
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
       setInstallBannerDismissed(false);
+      setInstallPromptToastOpen(true);
     };
     const handleAppInstalled = () => {
       setIsAppInstalled(true);
       setDeferredInstallPrompt(null);
+      setInstallPromptToastOpen(false);
       setInstallGuideModalOpen(false);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     return () => {
+      if (promptTimer !== null) window.clearTimeout(promptTimer);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
 
   const handleInstallAppClick = async () => {
+    setInstallPromptToastOpen(false);
     if (deferredInstallPrompt) {
       try {
         await deferredInstallPrompt.prompt();
@@ -813,6 +825,7 @@ function Index() {
 
   const handleDismissInstallBanner = () => {
     setInstallBannerDismissed(true);
+    setInstallPromptToastOpen(false);
     try {
       window.sessionStorage.setItem(PWA_INSTALL_DISMISSED_KEY, "1");
     } catch {
@@ -2334,6 +2347,63 @@ function Index() {
     <div className="min-h-screen pb-28 md:pb-16">
       {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
 
+      {/* Notificação Flutuante de Convite para Baixar o App ao entrar na loja (sem sobrepor o topo) */}
+      {ageLoaded &&
+        isAdultConfirmed &&
+        !isAppInstalled &&
+        installPromptToastOpen &&
+        !cartOpen &&
+        !ordersOpen &&
+        !addressModalOpen &&
+        !trackingSheetOpen &&
+        !confirmedOrder && (
+          <div className="fixed right-3 left-3 top-[116px] z-40 mx-auto max-w-md animate-in fade-in slide-in-from-top-3 duration-300 sm:top-20">
+            <div className="adega-card-premium flex items-center justify-between gap-3 rounded-2xl border-2 border-primary/70 bg-[#141008]/95 p-3.5 shadow-[0_14px_38px_rgba(0,0,0,0.85)] backdrop-blur-xl">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="relative h-11 w-11 shrink-0">
+                  <img
+                    src="/logo.png"
+                    alt="App Adega da Vila"
+                    className="h-11 w-11 rounded-xl border border-primary/70 object-cover shadow-md"
+                  />
+                  <span className="absolute -right-1 -bottom-1 grid h-5 w-5 place-items-center rounded-full bg-primary text-black shadow">
+                    <Download className="h-3 w-3" />
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full bg-primary/20 px-2 py-0.5 text-[9px] font-black tracking-wider text-primary uppercase">
+                    App Oficial • Grátis
+                  </span>
+                  <p className="mt-0.5 truncate text-xs font-black text-white sm:text-sm">
+                    Instalar App Adega da Vila?
+                  </p>
+                  <p className="line-clamp-2 text-[11px] font-semibold leading-tight text-amber-200/95">
+                    Tenha a loja na tela do seu celular com 1 toque e rastreio ao vivo!
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleInstallAppClick()}
+                  className="adega-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black shadow-lg"
+                >
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                  <span>Baixar agora</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallPromptToastOpen(false)}
+                  className="px-1.5 py-0.5 text-[10px] font-bold text-white/70 transition hover:text-white"
+                >
+                  Agora não
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
       {proximityAlertOrder && (
         <div className="adega-card-premium fixed top-3 right-3 left-3 z-50 mx-auto max-w-xl animate-bounce rounded-2xl border-amber-400/70 p-3.5 shadow-2xl backdrop-blur-xl">
           <div className="flex items-start justify-between gap-3">
@@ -2409,16 +2479,16 @@ function Index() {
             </div>
 
             {/* Right Actions */}
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {!isAppInstalled && (
                 <button
                   type="button"
                   onClick={() => void handleInstallAppClick()}
                   title="Baixar App da Adega da Vila no celular"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary shadow-sm transition hover:bg-primary/25 active:scale-95"
+                  className="hidden items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3.5 py-2 text-xs font-extrabold text-primary shadow-sm transition hover:bg-primary/25 active:scale-95 md:inline-flex"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden xs:inline sm:inline">Baixar App</span>
+                  <span>Baixar App</span>
                 </button>
               )}
               {latestOrder && (
@@ -2511,8 +2581,8 @@ function Index() {
       <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
         {/* Card de incentivo para instalar o App no celular (só aparece no navegador quando ainda não instalado) */}
         {!isAppInstalled && !installBannerDismissed && (
-          <div className="mb-3.5 flex items-center justify-between gap-3 rounded-2xl border border-primary/45 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] px-3.5 py-2.5 shadow-lg">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-primary/50 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] p-3 shadow-lg">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <div className="relative h-10 w-10 shrink-0">
                 <img
                   src="/logo.png"
@@ -2523,11 +2593,11 @@ function Index() {
                   <Smartphone className="h-2.5 w-2.5" />
                 </span>
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-black text-white sm:text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black leading-tight text-white sm:text-sm">
                   📲 Baixe o App da Adega da Vila no celular!
                 </p>
-                <p className="truncate text-[11px] font-semibold text-amber-200/95">
+                <p className="mt-0.5 text-[11px] font-semibold leading-tight text-amber-200/95">
                   Peça em 1 toque na tela inicial e receba aviso ao vivo do motoboy.
                 </p>
               </div>
@@ -2536,16 +2606,16 @@ function Index() {
               <button
                 type="button"
                 onClick={() => void handleInstallAppClick()}
-                className="adega-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black shadow-md"
+                className="adega-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black shadow-md"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>Baixar App</span>
               </button>
               <button
                 type="button"
                 onClick={handleDismissInstallBanner}
                 aria-label="Fechar aviso do app"
-                className="grid h-7 w-7 place-items-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
