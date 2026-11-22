@@ -720,6 +720,7 @@ function Index() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [installPromptToastOpen, setInstallPromptToastOpen] = useState(false);
   const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
   const [isIosDevice, setIsIosDevice] = useState(false);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
@@ -764,34 +765,48 @@ function Index() {
     const ua = window.navigator.userAgent || "";
     setIsIosDevice(/iPad|iPhone|iPod/i.test(ua));
 
+    let dismissedInSession = false;
     try {
       if (window.sessionStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === "1") {
+        dismissedInSession = true;
         setInstallBannerDismissed(true);
       }
     } catch {
       // ignore
     }
 
+    // Abre a notificação flutuante de convite para baixar o App assim que o cliente entra na loja pelo navegador
+    let promptTimer: number | null = null;
+    if (!isInstalledNow && !dismissedInSession) {
+      promptTimer = window.setTimeout(() => {
+        setInstallPromptToastOpen(true);
+      }, 600);
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
       setInstallBannerDismissed(false);
+      setInstallPromptToastOpen(true);
     };
     const handleAppInstalled = () => {
       setIsAppInstalled(true);
       setDeferredInstallPrompt(null);
+      setInstallPromptToastOpen(false);
       setInstallGuideModalOpen(false);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     return () => {
+      if (promptTimer !== null) window.clearTimeout(promptTimer);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
 
   const handleInstallAppClick = async () => {
+    setInstallPromptToastOpen(false);
     if (deferredInstallPrompt) {
       try {
         await deferredInstallPrompt.prompt();
@@ -810,6 +825,7 @@ function Index() {
 
   const handleDismissInstallBanner = () => {
     setInstallBannerDismissed(true);
+    setInstallPromptToastOpen(false);
     try {
       window.sessionStorage.setItem(PWA_INSTALL_DISMISSED_KEY, "1");
     } catch {
@@ -2330,6 +2346,56 @@ function Index() {
   return (
     <div className="min-h-screen pb-28 md:pb-16">
       {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
+
+      {/* Notificação Flutuante Compacta de Convite para Baixar o App ao entrar na loja */}
+      {ageLoaded &&
+        isAdultConfirmed &&
+        !isAppInstalled &&
+        installPromptToastOpen &&
+        !cartOpen &&
+        !ordersOpen &&
+        !addressModalOpen &&
+        !trackingSheetOpen &&
+        !confirmedOrder && (
+          <div className="fixed right-3 left-3 top-[116px] z-40 mx-auto max-w-md animate-in fade-in slide-in-from-top-3 duration-300 sm:top-20">
+            <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-primary/70 bg-gradient-to-r from-[#2c210e] via-[#1d160b] to-[#141008] px-3 py-2 shadow-[0_14px_38px_rgba(0,0,0,0.85)] backdrop-blur-xl">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="relative h-9 w-9 shrink-0">
+                  <img
+                    src="/logo.png"
+                    alt="App Adega da Vila"
+                    className="h-9 w-9 rounded-full border border-primary/60 object-cover shadow-md"
+                  />
+                  <span className="absolute -right-0.5 -bottom-0.5 grid h-4 w-4 place-items-center rounded-full bg-primary text-black shadow">
+                    <Smartphone className="h-2.5 w-2.5" />
+                  </span>
+                </div>
+                <p className="min-w-0 flex-1 text-[11px] font-black leading-tight text-white sm:text-xs">
+                  📲 Baixe o App da Adega da Vila no celular!
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handleInstallAppClick()}
+                  className="adega-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-black shadow-md"
+                >
+                  <Download className="h-3 w-3 shrink-0" />
+                  <span>Baixar App</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallPromptToastOpen(false)}
+                  aria-label="Fechar notificação do app"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
       {proximityAlertOrder && (
         <div className="adega-card-premium fixed top-3 right-3 left-3 z-50 mx-auto max-w-xl animate-bounce rounded-2xl border-amber-400/70 p-3.5 shadow-2xl backdrop-blur-xl">
