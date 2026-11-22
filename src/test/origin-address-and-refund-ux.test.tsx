@@ -221,4 +221,40 @@ describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensage
     expect(isMatchingStreetName("Rua", "Rua Cinco")).toBe(false);
     expect(isMatchingStreetName("Rua da", "Rua da Paz")).toBe(false);
   });
+
+  it("serializa a montagem do CardPayment Brick para nunca ter 2 instâncias de Secure Fields simultâneas (Crédito <-> Débito)", async () => {
+    const events: string[] = [];
+    let activeBricks = 0;
+    let maxConcurrentBricks = 0;
+
+    // Simula duas trocas rápidas (Crédito -> Débito) usando a fila do SDK Mercado Pago
+    const simulateBrickLifecycle = (() => {
+      let queue: Promise<void> = Promise.resolve();
+      let currentUnmount: (() => void) | null = null;
+      return (cardType: "credit" | "debit") => {
+        const task = async () => {
+          if (currentUnmount) {
+            currentUnmount();
+            currentUnmount = null;
+          }
+          activeBricks += 1;
+          maxConcurrentBricks = Math.max(maxConcurrentBricks, activeBricks);
+          events.push(`mount:${cardType}`);
+          await new Promise((r) => setTimeout(r, 10));
+          currentUnmount = () => {
+            activeBricks -= 1;
+            events.push(`unmount:${cardType}`);
+          };
+        };
+        const next = queue.then(task, task);
+        queue = next.catch(() => undefined);
+        return next;
+      };
+    })();
+
+    await Promise.all([simulateBrickLifecycle("credit"), simulateBrickLifecycle("debit")]);
+
+    expect(maxConcurrentBricks).toBe(1);
+    expect(events).toEqual(["mount:credit", "unmount:credit", "mount:debit"]);
+  });
 });

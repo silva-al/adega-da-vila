@@ -46,7 +46,8 @@ describe("App routing", () => {
     const indexRaw = readFileSync(resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
     expect(indexRaw).toContain("beforeinstallprompt");
     expect(indexRaw).toContain("Baixe o App da Adega da Vila no celular!");
-    expect(indexRaw).toContain("mp-brick-credit");
-    expect(indexRaw).toContain("mp-brick-debit");
+    expect(indexRaw).toContain('cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}');
+    expect(indexRaw).not.toContain('key="mp-brick-credit"');
+    expect(indexRaw).not.toContain('key="mp-brick-debit"');
   });
 });

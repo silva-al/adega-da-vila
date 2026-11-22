@@ -48,12 +48,12 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://sdk.mercadopago.com https://http2.mlstatic.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.mlstatic.com https://*.mercadopago.com",
+  "script-src 'self' 'unsafe-inline' https://sdk.mercadopago.com https://http2.mlstatic.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mercadolivre.com.br https://*.mercadolibre.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.mlstatic.com https://*.mercadopago.com https://*.mercadopago.com.br",
   "font-src 'self' data: https://fonts.gstatic.com https://*.mlstatic.com",
-  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://*.mlstatic.com https://*.mercadopago.com https://*.supabase.co https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.mercadopago.com https://sdk.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mlstatic.com https://viacep.com.br https://brasilapi.com.br https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.open-meteo.com",
-  "frame-src 'self' https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mlstatic.com",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://*.mlstatic.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.supabase.co https:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.mercadopago.com https://sdk.mercadopago.com https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mercadolivre.com.br https://*.mercadolibre.com https://*.mlstatic.com https://viacep.com.br https://brasilapi.com.br https://photon.komoot.io https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.open-meteo.com",
+  "frame-src 'self' https://*.mercadopago.com https://*.mercadopago.com.br https://*.mercadolivre.com https://*.mercadolivre.com.br https://*.mercadolibre.com https://*.mlstatic.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",

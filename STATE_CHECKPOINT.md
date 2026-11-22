@@ -1,9 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 02:26 (-03:00)  
+**Última atualização:** 2026-11-22 02:48 (-03:00)  
 **Branch:** `main` (`origin`)  
 
-## Ondas 1, 2, 3, 4 e Varredura Final Multi-Agentes (`007` + `api-security-best-practices` + `react-best-practices` + `test-driven-development`) — CONCLUÍDAS (37/37 testes passando, `tsc` 0 erros, `build` OK)
+## Correção Definitiva do Cartão de Débito / Crédito (`"The integration with Secure Fields failed"`) — CONCLUÍDA
+- **Causa raiz identificada (`src/routes/index.tsx` e `src/components/MercadoPagoCardForm.tsx`)**:
+  - Ao abrir a sacola, o checkout estava montando **duas instâncias simultâneas** do `CardPayment Brick` do Mercado Pago (`key="mp-brick-credit"` e `key="mp-brick-debit"`) ocultas fora da tela (`fixed -top-[9999px] -left-[9999px] h-px`).
+  - O SDK v2 do Mercado Pago (`https://sdk.mercadopago.com/js/v2`) utiliza iframes **Secure Fields** singletons por página e permite apenas **1 `cardPayment` Brick ativo por vez**. Como `mp-brick-credit` era o 1º no JSX, ele capturava a instância global do Secure Fields, fazendo o 2º (`mp-brick-debit`) falhar imediatamente com `"The integration with Secure Fields failed"` (`Ocorreu um erro / Por favor, tente novamente mais tarde`).
+- **Correção aplicada (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`, `src/server.ts`)**:
+  - **1 único Brick montado sob demanda**: `src/routes/index.tsx` continua pré-carregando o script do SDK em segundo plano (`preloadCardCheckout()`), mas renderiza apenas **uma** instância visível de `<MercadoPagoCardForm>` quando `paymentMethod === "CARTAO_CREDITO"` ou `paymentMethod === "CARTAO_DEBITO"`.
+  - **Fila serializada (`brickLifecycleQueue`) + Container DOM exclusivo por modo (`mp-card-brick-${id}-${cardType}-${retrySeed}`)**: em `src/components/MercadoPagoCardForm.tsx`, toda criação e desmontagem do Brick passa por uma fila assíncrona que garante `unmount()` completo do Brick anterior + limpeza do DOM antes de iniciar o próximo `bricksBuilder.create("cardPayment", ...)`, além de auto-retry silencioso e botão **"Recarregar"** caso a conexão oscile.
+  - **Débito aceitando cartões de débito e pré-pagos/fintechs**: em `cardType === "debit"`, `paymentMethods.types.excluded` exclui apenas `["credit_card"]` (permitindo cartões de débito de bancos digitais como Nubank, Mercado Pago, PicPay, C6, PagBank).
+  - **CSP ampliada (`src/server.ts`)**: incluídos `https://*.mercadolivre.com.br` e `https://*.mercadolibre.com` em `script-src`, `connect-src` e `frame-src`.
+
+## Ondas 1, 2, 3, 4 e Varredura Final Multi-Agentes (`007` + `api-security-best-practices` + `react-best-practices` + `test-driven-development`) — CONCLUÍDAS (38/38 testes passando, `tsc` 0 erros, `build` OK)
 - **Varredura Final Profunda Multi-Skills & Multi-Agentes (`src/server/mercadopago.ts`, `src/lib/store.ts`, `src/lib/routeOrder.ts`, `src/lib/geocode.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
   - **1. Segurança Máxima de Compra & Estorno (`007` + `api-security-best-practices`)**:
     - **Validação de Combos (`isCombo`) e bloqueio de `items: []`**: `cartItemsSchema` agora exige `.min(1)` quando enviado e suporta `isCombo: true`; `computeMinimumCartTotal` exige `product.comboPrice` para combos; checkout (`handleStartPixPayment` e `MercadoPagoCardForm`) envia tanto `items` quanto `comboCart`.
