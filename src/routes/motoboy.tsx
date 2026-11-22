@@ -316,19 +316,19 @@ function MotoboyContent() {
       {/* Header premium do Motoboy em vidro líquido */}
       <header className="adega-glass-header sticky top-0 z-30">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-2xl bg-primary/35 blur-sm" />
               <div className="relative grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/45 shadow-md">
                 <Bike className="h-5 w-5" />
               </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
                   App do Motoboy
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
                 </span>
               </div>
@@ -340,7 +340,7 @@ function MotoboyContent() {
 
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
           >
             <Store className="h-3.5 w-3.5 text-primary" />
             <span>Loja</span>

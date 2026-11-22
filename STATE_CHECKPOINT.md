@@ -1,9 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-21 23:58 (-03:00)  
+**Última atualização:** 2026-11-22 00:12 (-03:00)  
 **Branch:** `main` (`origin`)  
 
 ## Últimas funcionalidades e correções entregues
+- **Correção da logo achatada/oval no cabeçalho mobile de `/pedidos` e blindagem nos demais cabeçalhos (`src/routes/pedidos.tsx`, `src/routes/admin.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`)**:
+  - **Causa raiz**: o contêiner `<div className="relative">` da logo não tinha `h-10 w-10 shrink-0` e o bloco de texto/botões vizinhos no cabeçalho flex não usava `min-w-0 flex-1` / `shrink-0`, fazendo o Flexbox espremer a largura da imagem no celular e achatar o círculo em um oval estreito.
+  - **Correção**: travada a dimensão circular exata (`h-10 w-10 shrink-0` no contêiner e na imagem), ajustado o alinhamento de `Separar Pedidos` + badge contador + botões no cabeçalho de `/pedidos`, e aplicada a mesma blindagem preventiva de `shrink-0` / `min-w-0` nos cabeçalhos de `/admin`, `/motoboy` e `/` (header e footer).
 - **Remoção do aviso flutuante `"Toque para copiar o URL desse app"` no app instalado (PWA Android/Xiaomi) (`public/manifest.json`, `src/test/app-routing.test.tsx`)**:
   - **Causa raiz confirmada no código do Chromium (`WebappActionsNotificationManager.java`)**: o modo `"display": "standalone"` dispara automaticamente a notificação persistente `WEBAPP_ACTIONS` (`"Toque para copiar o URL desse app"` / `Compartilhar` / `Abrir no navegador Chrome`) a cada retomada do app — e em celulares Xiaomi (HyperOS/MIUI) ela abre como banner flutuante no topo da tela toda hora.
   - **Correção definitiva**: alterado `"display": "minimal-ui"` em `public/manifest.json` (condição nativa em que o Chromium pula `WebappActionsNotificationManager` mantendo 100% da instalação como app PWA e das notificações de entrega), adicionados `"id": "/"` e `"scope": "/"` e alinhado `"theme_color": "#0e0b06"` ao fundo escuro da loja para a barra superior se integrar ao tema sem destacar.
@@ -241,8 +244,10 @@
 
 ## Arquivos alterados nesta etapa
 - `STATE_CHECKPOINT.md`
-- `public/manifest.json`
-- `src/test/app-routing.test.tsx`
+- `src/routes/pedidos.tsx`
+- `src/routes/admin.tsx`
+- `src/routes/motoboy.tsx`
+- `src/routes/index.tsx`
 
 ## Próximos passos / pendências
-- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com `display: "minimal-ui"` no PWA (para testar imediatamente em celulares que já instalaram a versão antiga, basta desinstalar o atalho/app e instalar de novo após o deploy).
+- Deploy automático na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com a logo circular fixa sem achatamento no cabeçalho de `/pedidos` e demais páginas.

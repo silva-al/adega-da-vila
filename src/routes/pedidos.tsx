@@ -115,44 +115,44 @@ function SepararPedidosContent() {
     <div className="min-h-screen pb-16 text-foreground">
       {/* Header premium em vidro fosco */}
       <header className="adega-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2.5 px-4 py-3.5 sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
               <img
                 src="/logo.png"
                 alt="Adega da Vila"
-                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+                className="relative h-10 w-10 shrink-0 rounded-full border border-primary/50 object-cover shadow-md"
               />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h1 className="font-display text-base font-extrabold leading-tight tracking-tight sm:text-lg">
                   Separar Pedidos
                 </h1>
-                <span className="tabular-price inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-black text-primary-foreground shadow-sm">
+                <span className="tabular-price inline-flex shrink-0 items-center rounded-full bg-primary px-2 py-0.5 text-[11px] font-black text-primary-foreground shadow-sm">
                   {paraSeparar.length}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
                 Confira itens e endereço e libere direto para o motoboy
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               to="/motoboy"
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20 sm:px-3.5"
             >
-              <Bike className="h-3.5 w-3.5" />
+              <Bike className="h-3.5 w-3.5 shrink-0" />
               <span>Motoboy</span>
             </Link>
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08] sm:px-3.5"
             >
-              <Store className="h-3.5 w-3.5 text-primary" />
+              <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span className="hidden sm:inline">Loja</span>
             </Link>
           </div>

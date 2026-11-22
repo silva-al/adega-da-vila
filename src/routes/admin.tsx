@@ -230,19 +230,21 @@ function AdminContent() {
       {/* Header premium em vidro líquido */}
       <header className="adega-glass-header sticky top-0 z-30">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="relative">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
               <img
                 src="/logo.png"
                 alt="Logo Adega da Vila"
-                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+                className="relative h-10 w-10 shrink-0 rounded-full border border-primary/50 object-cover shadow-md"
               />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight sm:text-lg">Adega da Vila</h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-primary">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-base font-extrabold tracking-tight sm:text-lg">
+                  Adega da Vila
+                </h1>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-primary">
                   <Sparkles className="h-3 w-3" />
                   ADMIN EDITÁVEL
                 </span>

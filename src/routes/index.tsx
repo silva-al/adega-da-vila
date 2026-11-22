@@ -2230,12 +2230,12 @@ function Index() {
             {/* Brand + Address */}
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className="flex shrink-0 items-center gap-2.5">
-                <div className="relative">
+                <div className="relative h-9 w-9 shrink-0 sm:h-10 sm:w-10">
                   <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
                   <img
                     src="/logo.png"
                     alt="Logo Adega da Vila"
-                    className="relative h-9 w-9 rounded-full border border-primary/55 object-cover shadow-md sm:h-10 sm:w-10"
+                    className="relative h-9 w-9 shrink-0 rounded-full border border-primary/55 object-cover shadow-md sm:h-10 sm:w-10"
                   />
                 </div>
                 <span className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
@@ -3119,12 +3119,12 @@ function Index() {
       <footer className="mx-auto mt-10 max-w-6xl border-t border-white/[0.08] px-4 py-7 text-xs text-muted-foreground sm:px-5">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <div className="relative">
+            <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/30 blur-sm" />
               <img
                 src="/logo.png"
                 alt="Adega da Vila"
-                className="relative h-10 w-10 rounded-full border border-primary/50 object-cover shadow-md"
+                className="relative h-10 w-10 shrink-0 rounded-full border border-primary/50 object-cover shadow-md"
               />
             </div>
             <div>
