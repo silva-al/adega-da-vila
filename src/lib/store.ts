@@ -3234,11 +3234,6 @@ function dispatchAutomaticRefundForCancelledOrder(
   void waitForSync
     .then(() => requestAutomaticRefund(orderSnapshot, options))
     .then((res) => {
-      // Se o pedido era PENDENTE (ex.: Pix abandonado) e houve falha transitória ao cancelar
-      // a cobrança no gateway, mantém NAO_APLICAVEL sem exibir falso erro de estorno.
-      if (options?.checkPendingGateway && !res.ok && orderSnapshot.pagamento?.status === "NAO_APLICAVEL") {
-        return;
-      }
       const latestOrder = memoryState.orders.find((o) => o.id === orderId) ?? orderSnapshot;
       const { refundError: _prevErr, ...cleanPrevPagamento } = latestOrder.pagamento ?? {
         gateway: res.gateway,
@@ -3315,6 +3310,7 @@ export function retryOrderRefund(orderId: string, options?: RefundRequestOptions
     existing.status !== "CANCELADO" ||
     !existing.pagamento?.externalPaymentId ||
     existing.pagamento.status === "ESTORNADO" ||
+    existing.pagamento.status === "ESTORNO_SOLICITADO" ||
     existing.pagamento.status === "NAO_APLICAVEL"
   ) {
     return;

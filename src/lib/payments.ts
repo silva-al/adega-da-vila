@@ -186,16 +186,68 @@ export function createInitialPaymentMetadata(
 
 /**
  * Indica se o pedido exige confirmação online via API (Mercado Pago) antes de ir para a loja/motoboy
- * e ainda está aguardando a aprovação do pagamento.
+ * e ainda está aguardando a aprovação REAL do pagamento.
+ * Segurança nos dois lados: nenhum pedido PIX/Crédito/Débito online entra em preparação sem
+ * status === "PAGO" E externalPaymentId válido registrado pelo gateway.
  */
 export function isAwaitingOnlinePayment(order: Pedido): boolean {
   if (order.status === "CANCELADO" || order.status === "ENTREGUE") return false;
-  if (order.status === "EM_ROTA" || order.status === "PROXIMO_500M") return false;
 
-  const requiresOnlineConfirmation = order.pagamento?.gateway === "MERCADO_PAGO";
+  const isOnlineMethod =
+    order.metodoPgto === "PIX" ||
+    order.metodoPgto === "CARTAO_CREDITO" ||
+    order.metodoPgto === "CARTAO_DEBITO";
+
+  const requiresOnlineConfirmation =
+    order.pagamento?.gateway === "MERCADO_PAGO" || (isMercadoPagoConfigured && isOnlineMethod);
   if (!requiresOnlineConfirmation) return false;
 
-  return order.pagamento?.status !== "PAGO";
+  const hasVerifiedExternalId = Boolean(order.pagamento?.externalPaymentId?.trim());
+  return order.pagamento?.status !== "PAGO" || !hasVerifiedExternalId;
+}
+
+/**
+ * Texto transparente e tranquilizador exibido ao cliente sobre o andamento/prazo do reembolso
+ * em cada forma de pagamento (PIX, Cartão de Débito e Cartão de Crédito).
+ */
+export function getRefundCustomerGuidance(metodoPgto: PaymentMethod): {
+  methodLabel: string;
+  inProgressTitle: string;
+  inProgressSubtitle: string;
+  completedTitle: string;
+  completedTimeline: string;
+} {
+  if (metodoPgto === "PIX") {
+    return {
+      methodLabel: "PIX",
+      inProgressTitle: "Seu reembolso via PIX está a caminho!",
+      inProgressSubtitle:
+        "Estamos devolvendo o valor automaticamente para a mesma conta bancária usada no pagamento.",
+      completedTitle: "Reembolso via PIX enviado!",
+      completedTimeline:
+        "O valor foi devolvido pelo Mercado Pago para sua conta bancária — geralmente cai em instantes (até 15 min).",
+    };
+  }
+  if (metodoPgto === "CARTAO_DEBITO") {
+    return {
+      methodLabel: "Cartão de Débito",
+      inProgressTitle: "Seu reembolso no Débito está em andamento!",
+      inProgressSubtitle:
+        "Estamos solicitando o estorno imediato junto ao Mercado Pago e ao seu banco.",
+      completedTitle: "Reembolso no Cartão de Débito confirmado!",
+      completedTimeline:
+        "Estorno enviado na hora pelo Mercado Pago — seu banco devolve o saldo na conta na hora ou em até 2 dias úteis.",
+    };
+  }
+  return {
+    methodLabel: "Cartão de Crédito",
+    inProgressTitle: "Seu reembolso no Crédito está em andamento!",
+    inProgressSubtitle:
+      "Estamos solicitando o estorno imediato junto ao Mercado Pago e à operadora do seu cartão.",
+    completedTitle: "Reembolso no Cartão de Crédito confirmado!",
+    completedTimeline:
+      "Estorno confirmado na hora pelo Mercado Pago — aparecerá como crédito na sua fatura conforme o fechamento do cartão.",
+  };
 }
 
 /**
@@ -247,6 +299,26 @@ export function prepareCancellationPaymentState(
   }
 
   if (prev?.gateway === "MERCADO_PAGO" && prev?.status !== "PAGO") {
+    // Se já existe cobrança criada no Mercado Pago (externalPaymentId), mantemos em
+    // ESTORNO_SOLICITADO até o servidor confirmar cancelamento sem cobrança ou estorno real
+    // (evita mascarar race-condition de pagamento aprovado no segundo anterior).
+    if (prev.externalPaymentId && prev.status === "PENDENTE") {
+      return {
+        ...prev,
+        gateway: "MERCADO_PAGO",
+        status: "ESTORNO_SOLICITADO",
+        refundMethod,
+        ...(options?.reason ? { refundReason: options.reason } : {}),
+        cancelledBy: options?.cancelledBy ?? "CLIENTE",
+        refundRequestedAt: now,
+        refundMessage:
+          order.metodoPgto === "PIX"
+            ? "Cancelando cobrança e verificando seu reembolso via PIX em andamento..."
+            : order.metodoPgto === "CARTAO_DEBITO"
+              ? "Cancelando cobrança e verificando seu reembolso no cartão de débito..."
+              : "Cancelando cobrança e verificando seu reembolso no cartão de crédito...",
+      };
+    }
     return {
       ...prev,
       gateway: "MERCADO_PAGO",
@@ -263,10 +335,10 @@ export function prepareCancellationPaymentState(
   const defaultMessage = isManualGateway
     ? "Pedido cancelado. Caso já tenha transferido via Pix manual, fale com a Adega no WhatsApp para devolução."
     : order.metodoPgto === "PIX"
-      ? "PIX: devolução automática para o banco do cliente solicitada."
+      ? "Seu reembolso via PIX está em andamento — devolução automática para sua conta bancária."
       : order.metodoPgto === "CARTAO_DEBITO"
-        ? "Cartão de Débito: estorno automático solicitado para a operadora."
-        : "Cartão: estorno automático na fatura solicitado.";
+        ? "Seu reembolso no cartão de débito está em andamento — estorno automático solicitado."
+        : "Seu reembolso no cartão de crédito está em andamento — estorno automático solicitado.";
 
   return {
     ...prev,
@@ -369,7 +441,7 @@ export function createMercadoPagoProxyAdapter(
 
       const refundToken = options?.refundToken ?? getOrderRefundToken(order.id);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25_000);
+      const timer = setTimeout(() => controller.abort(), 35_000);
       const payload = JSON.stringify({
         orderId: order.id,
         orderCode: order.codigo,
@@ -452,10 +524,10 @@ export function createMercadoPagoProxyAdapter(
         refundedAt,
         message:
           order.metodoPgto === "PIX"
-            ? "PIX devolvido na hora para a conta bancária do cliente."
+            ? "Seu PIX foi devolvido na hora para sua conta bancária."
             : order.metodoPgto === "CARTAO_DEBITO"
-              ? "Estorno no cartão de débito confirmado na hora pelo Mercado Pago."
-              : "Estorno no cartão de crédito confirmado na hora pelo Mercado Pago.",
+              ? "Seu estorno no cartão de débito foi confirmado na hora pelo Mercado Pago."
+              : "Seu estorno no cartão de crédito foi confirmado na hora pelo Mercado Pago.",
       };
     },
   };

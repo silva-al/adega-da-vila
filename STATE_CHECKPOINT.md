@@ -1,7 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 00:12 (-03:00)  
+**Última atualização:** 2026-11-22 01:00 (-03:00)  
 **Branch:** `main` (`origin`)  
+
+## Onda 1 (Segurança de pagamentos PIX/Débito/Crédito) — CONCLUÍDA (28/28 testes)
+- `src/server/mercadopago.ts`: valor mínimo do carrinho recalculado no servidor quando `items` é enviado (catálogo + `product_overrides`); cancelamento que falha em pagamento `in_process/authorized` agora retorna 409 (nunca falso "estornado"); webhook estorna automaticamente pagamento aprovado após pedido CANCELADO e retorna 503 em falha transitória; idempotência via `refunds` existentes; `/health` sem `webhookProtected`; `customerUid` via `resolveAuthoritativeCustomerUid` (anti-takeover).
+- `src/lib/payments.ts`, `src/lib/store.ts`, `src/server/auth.ts`, `.env.example`, novo `src/test/checkout-payment-release.test.tsx`.
+- **Pendências desta onda:** cliente (`index.tsx`/`MercadoPagoCardForm.tsx`) ainda não envia `items` (checagem de valor só vale com itens → depois tornar obrigatório); exigir `MP_WEBHOOK_SECRET` em produção; RLS do Supabase aberto (`orders`/`product_overrides`) — maior risco restante.
+- Relatórios de auditoria completos: `brain/ac996f7a.../scratch/audit_27|29|32|34.md` (performance, UI/UX+TDD, motoboy/endereço, 007).
+
+## Próximas ondas
+2. UI: tela de cancelamento com 2+ pedidos, mensagem de reembolso em andamento, remover chave Pix estática, validar endereço antes de pagar, header do `/admin`.
+3. Motoboy: remover `originOverride`, travar origem na Adega, corrigir `geocode.ts` (`toNominatimResult`), bloquear endereço inexistente.
+4. Performance: não montar Brick de cartão em PIX, preservar `cardType`, `content-visibility`, remover `src/components/ui/*` e dependências mortas.
+
 
 ## Últimas funcionalidades e correções entregues
 - **Correção da logo achatada/oval no cabeçalho mobile de `/pedidos` e blindagem nos demais cabeçalhos (`src/routes/pedidos.tsx`, `src/routes/admin.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`)**:

@@ -337,6 +337,33 @@ export async function verifyCustomerUidCookie(
   return uid;
 }
 
+/**
+ * Resolve o customerUid autoritativo no servidor impedindo sobrescrita/takeover do cookie:
+ * - Se o navegador já tem um cookie adega_customer_uid assinado e válido, mantém esse UID e
+ *   NUNCA assina um UID arbitrário enviado no body (previne roubo de estorno de terceiros).
+ * - Se ainda não há cookie assinado, valida o UID inicial ou gera um novo cli-<uuid> no servidor.
+ */
+export async function resolveAuthoritativeCustomerUid(
+  request: Request,
+  env: EnvLike,
+  requestedUid?: string | null,
+): Promise<{ customerUid: string; setCookieHeader: string | null }> {
+  const existingVerified = await verifyCustomerUidCookie(request, env);
+  if (existingVerified) {
+    return { customerUid: existingVerified, setCookieHeader: null };
+  }
+  const cleanRequested = (requestedUid ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "")
+    .slice(0, 64);
+  const validInitial =
+    cleanRequested.length >= 10 && cleanRequested.startsWith("cli-")
+      ? cleanRequested
+      : `cli-${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
+  const setCookieHeader = await buildCustomerUidSetCookie(request, env, validInitial);
+  return { customerUid: validInitial, setCookieHeader };
+}
+
 export function validateSameOrigin(request: Request, env: EnvLike): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true; // requisições server-to-server ou same-origin sem header Origin
@@ -360,8 +387,9 @@ export function validateSameOrigin(request: Request, env: EnvLike): boolean {
   }
 }
 
-function checkLoginRateLimit(request: Request, role: StaffRole): boolean {
-  const key = `${getTrustedClientIp(request)}:login:${role}`;
+function checkLoginRateLimit(request: Request): boolean {
+  // Chave unificada por IP impede multiplicador de tentativas alternando roles (admin/pedidos/motoboy)
+  const key = `${getTrustedClientIp(request)}:login`;
   const now = Date.now();
   const entry = loginAttempts.get(key);
   if (!entry || now >= entry.resetAt) {
@@ -464,7 +492,7 @@ export async function handleAuthApi(request: Request, env: EnvLike): Promise<Res
     const role: StaffRole = isValidRole(body.role) ? body.role : "admin";
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
 
-    if (!checkLoginRateLimit(request, role)) {
+    if (!checkLoginRateLimit(request)) {
       return jsonResponse(
         { ok: false, error: "Muitas tentativas incorretas. Aguarde 15 minutos e tente novamente." },
         429,
@@ -506,6 +534,10 @@ export async function handleAuthApi(request: Request, env: EnvLike): Promise<Res
   if (path === "/api/auth/logout" && request.method === "POST") {
     if (!validateSameOrigin(request, env)) {
       return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+    }
+    const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+    if (contentType && !contentType.includes("application/json")) {
+      return jsonResponse({ ok: false, error: "Content-Type inválido." }, 415);
     }
     return jsonResponse(
       { ok: true, authenticated: false },

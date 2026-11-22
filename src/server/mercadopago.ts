@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { PRODUCTS } from "@/lib/store";
 import {
   buildCustomerRefundSetCookie,
-  buildCustomerUidSetCookie,
   createRefundToken,
+  resolveAuthoritativeCustomerUid,
   getTrustedClientIp,
   hasCustomerRefundCookie,
   hmacSha256Hex,
@@ -68,7 +69,66 @@ function fetchWithTimeout(
 
 const optionalShortString = (max: number) => z.string().max(max).nullish();
 
+const cartItemsSchema = z
+  .array(
+    z.object({
+      productId: z.number().int().positive(),
+      qty: z.number().int().min(1).max(100),
+    }),
+  )
+  .max(100)
+  .nullish();
+
+/** Menor frete possível (horário normal, até 2 km). */
+const MIN_DELIVERY_FEE = 5;
+
+/**
+ * Valor mínimo legítimo do carrinho calculado no servidor (catálogo + overrides do /admin).
+ * Usa o MENOR preço possível por item (unitário ou combo) e o menor frete, então nunca rejeita
+ * um pedido legítimo, mas impede pagar centavos por um carrinho caro.
+ * Retorna null se não houver itens enviados ou se algum productId for desconhecido.
+ */
+async function computeMinimumCartTotal(
+  env: EnvLike,
+  items: Array<{ productId: number; qty: number }> | null | undefined,
+): Promise<number | null | "unknown_product"> {
+  if (!items || items.length === 0) return null;
+  const overrides: Record<number, number> = {};
+  const sb = getSupabaseServerConfig(env);
+  if (sb) {
+    try {
+      const res = await fetchWithTimeout(
+        `${sb.url}/rest/v1/product_overrides?select=product_id,price`,
+        { headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` } },
+        6_000,
+      );
+      if (res.ok) {
+        const rows = (await res.json().catch(() => [])) as Array<{
+          product_id?: number;
+          price?: number | string | null;
+        }>;
+        for (const r of rows) {
+          const p = Number(r.price);
+          if (r.product_id != null && Number.isFinite(p) && p > 0) overrides[r.product_id] = p;
+        }
+      }
+    } catch {
+      // sem overrides: usa preço de catálogo
+    }
+  }
+  let subtotal = 0;
+  for (const it of items) {
+    const product = PRODUCTS.find((p) => p.id === it.productId);
+    if (!product) return "unknown_product";
+    const unit = overrides[product.id] ?? product.price;
+    const lowest = Math.min(unit, product.comboPrice ?? unit);
+    subtotal += lowest * it.qty;
+  }
+  return Number((subtotal + MIN_DELIVERY_FEE).toFixed(2));
+}
+
 const createOrderSchema = z.object({
+  items: cartItemsSchema,
   orderId: optionalShortString(80),
   orderCode: optionalShortString(32),
   customerUid: optionalShortString(80),
@@ -86,6 +146,7 @@ const createOrderSchema = z.object({
 });
 
 const createPixSchema = z.object({
+  items: cartItemsSchema,
   orderId: optionalShortString(80),
   orderCode: optionalShortString(32),
   customerUid: optionalShortString(80),
@@ -303,6 +364,14 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
+  const minTotal = await computeMinimumCartTotal(env, body.items);
+  if (minTotal === "unknown_product" || (minTotal !== null && amount + 0.02 < minTotal)) {
+    return jsonResponse(
+      { ok: false, error: "Valor do pedido não confere com os itens do carrinho." },
+      400,
+    );
+  }
+
   const payerEmail =
     (body.payerEmail ?? "").trim() || buildUniqueFallbackPayerEmail(body.customerUid, orderId);
   const nameParts = (body.payerName ?? "").trim().split(/\s+/).filter(Boolean);
@@ -414,9 +483,11 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
 
   const refundToken = await createRefundToken(env, orderId, paymentId);
   const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, paymentId);
-  const uidCookie = body.customerUid
-    ? await buildCustomerUidSetCookie(request, env, body.customerUid)
-    : null;
+  const { setCookieHeader: uidCookie } = await resolveAuthoritativeCustomerUid(
+    request,
+    env,
+    body.customerUid,
+  );
 
   return jsonResponse(
     {
@@ -577,8 +648,11 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         mpInfo.transactions?.payments?.[0]?.status ??
         ""
       ).toLowerCase();
-      if (mpInfo.refunds?.[0]?.id) {
-        existingRefundId = String(mpInfo.refunds[0].id);
+      if (mpInfo.refunds?.length) {
+        const live = mpInfo.refunds.find(
+          (r) => r?.id && !["rejected", "cancelled"].includes(String(r.status ?? "").toLowerCase()),
+        );
+        if (live?.id) existingRefundId = String(live.id);
       }
     }
   } catch {
@@ -601,6 +675,19 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       },
       401,
     );
+  }
+
+  // Já existe estorno ativo no MP (idempotência real, mesmo após a chave de idempotência expirar)
+  if (existingRefundId && existingMpStatus !== "refunded" && existingMpStatus !== "charged_back") {
+    if (orderId) {
+      await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded", undefined, existingRefundId);
+    }
+    return jsonResponse({
+      ok: true,
+      alreadyRefunded: true,
+      refundId: existingRefundId,
+      status: "refunded",
+    });
   }
 
   // Se já foi estornado no Mercado Pago, sincroniza Supabase e responde sucesso idempotente
@@ -687,14 +774,27 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       // Se erro de rede ao cancelar pagamento pendente, não assume estorno sem confirmar
     }
     if (!turnedApproved) {
-      if (cancelledUnpaid && orderId) {
+      if (!cancelledUnpaid) {
+        // Nunca mascarar falha de cancelamento como "estornado/sem cobrança": o pagamento ainda
+        // pode ser aprovado depois. O webhook estorna automaticamente se isso acontecer.
+        return jsonResponse(
+          {
+            ok: false,
+            error:
+              "Não foi possível cancelar a cobrança agora. Tentaremos novamente automaticamente.",
+            status: existingMpStatus,
+          },
+          409,
+        );
+      }
+      if (orderId) {
         await syncOrderPaymentToSupabase(env, orderId, externalId, "cancelled");
       }
       return jsonResponse({
         ok: true,
         notCharged: true,
         cancelledBeforeCapture: existingMpStatus !== "pending",
-        status: cancelledUnpaid ? "cancelled" : existingMpStatus,
+        status: "cancelled",
       });
     }
   }
@@ -790,8 +890,9 @@ async function syncOrderPaymentToSupabase(
   mpOrderId: string,
   mpStatus: string,
   mpTransactionAmount?: number,
-  refundId?: string,
+  refundIdParam?: string,
 ): Promise<{ ok: boolean; reason?: string }> {
+  let refundId = refundIdParam;
   const sb = getSupabaseServerConfig(env);
   if (!sb || !externalReference) return { ok: false, reason: "not_configured" };
 
@@ -853,6 +954,30 @@ async function syncOrderPaymentToSupabase(
   const existingCliente = (row.cliente ?? {}) as Record<string, unknown>;
   const existingPagamento = (existingCliente["pagamento"] ?? {}) as Record<string, unknown>;
   const currentStatus = String(existingPagamento["status"] ?? "");
+
+  // Pagamento aprovado DEPOIS de o pedido já estar CANCELADO (Pix pago tarde / cartão em análise):
+  // devolve o dinheiro na hora, sem depender de ação do cliente.
+  if (paymentStatus === "PAGO" && row.status === "CANCELADO" && currentStatus !== "ESTORNADO") {
+    const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
+    if (!accessToken || !/^\d+$/.test(mpOrderId)) return { ok: false, reason: "auto_refund_unavailable" };
+    const refundRes = await fetchWithTimeout(
+      `https://api.mercadopago.com/v1/payments/${encodeURIComponent(mpOrderId)}/refunds`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": `refund-${mpOrderId}`,
+        },
+        body: JSON.stringify({}),
+      },
+      10_000,
+    );
+    const refundData = (await refundRes.json().catch(() => ({}))) as { id?: string | number };
+    if (!refundRes.ok) return { ok: false, reason: `auto_refund_http_${refundRes.status}` };
+    paymentStatus = "ESTORNADO";
+    refundId = refundData.id ? String(refundData.id) : refundId;
+  }
 
   // Nunca regredir status já confirmado/em estorno/estornado
   if (currentStatus === "ESTORNADO") {
@@ -1023,17 +1148,26 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
           ? mpData.transaction_amount
           : mpData.transactions?.payments?.[0]?.amount;
       if (extRef && status) {
-        await syncOrderPaymentToSupabase(
+        const syncRes = await syncOrderPaymentToSupabase(
           env,
           extRef,
           String(mpData.id ?? resourceId),
           status,
           txAmount,
         );
+        // Falha transitória: responde 503 para o Mercado Pago reenviar o webhook (não perder pagamento)
+        if (
+          !syncRes.ok &&
+          syncRes.reason !== "amount_mismatch" &&
+          syncRes.reason !== "not_configured"
+        ) {
+          return jsonResponse({ received: false, retry: true }, 503);
+        }
       }
     }
   } catch (err) {
     console.error("[MP Webhook]", err);
+    return jsonResponse({ received: false, retry: true }, 503);
   }
 
   return jsonResponse({ received: true });
@@ -1093,6 +1227,14 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
       .slice(0, 64) || `ped-${Date.now()}`;
   if (!Number.isFinite(amount) || amount < 0.5 || amount > 50000) {
     return jsonResponse({ ok: false, error: "Valor do Pix inválido." }, 400);
+  }
+
+  const minTotalPix = await computeMinimumCartTotal(env, body.items);
+  if (minTotalPix === "unknown_product" || (minTotalPix !== null && amount + 0.02 < minTotalPix)) {
+    return jsonResponse(
+      { ok: false, error: "Valor do pedido não confere com os itens do carrinho." },
+      400,
+    );
   }
 
   const payerEmail =
@@ -1170,9 +1312,11 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   const mpPaymentId = String(mpData.id);
   const refundToken = await createRefundToken(env, orderId, mpPaymentId);
   const refundCookie = await buildCustomerRefundSetCookie(request, env, orderId, mpPaymentId);
-  const uidCookie = body.customerUid
-    ? await buildCustomerUidSetCookie(request, env, body.customerUid)
-    : null;
+  const { setCookieHeader: uidCookie } = await resolveAuthoritativeCustomerUid(
+    request,
+    env,
+    body.customerUid,
+  );
 
   return jsonResponse(
     {
@@ -1308,7 +1452,6 @@ export async function handleMercadoPagoApi(request: Request, env: EnvLike): Prom
       return jsonResponse({
         ok: true,
         configured: Boolean(readServerEnv(env, "MP_ACCESS_TOKEN")),
-        webhookProtected: Boolean(readServerEnv(env, "MP_WEBHOOK_SECRET")),
       });
     }
 
