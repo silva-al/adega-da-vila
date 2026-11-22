@@ -199,6 +199,7 @@ const ADDRESS_STORAGE_KEY = "adega_address_v2";
 const LEGACY_ADDRESS_STORAGE_KEY = "adega_address_v1";
 const PENDING_PIX_STORAGE_KEY = "adega_pending_pix_v1";
 const PWA_INSTALL_DISMISSED_KEY = "adega_pwa_banner_dismissed_v1";
+const PWA_INSTALLED_STORAGE_KEY = "adega_pwa_app_installed_v1";
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -718,11 +719,13 @@ function Index() {
   const [nowTickMs, setNowTickMs] = useState(0);
   const [deferredInstallPrompt, setDeferredInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [isAppInstalled, setIsAppInstalled] = useState(true);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [installPromptToastOpen, setInstallPromptToastOpen] = useState(false);
+  const [isTopInstallBannerInView, setIsTopInstallBannerInView] = useState(true);
   const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
   const [isIosDevice, setIsIosDevice] = useState(false);
+  const topInstallBannerRef = useRef<HTMLDivElement | null>(null);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
   const didInitProximityRef = useRef(false);
   const catalogProductsRef = useRef(catalogProducts);
@@ -754,13 +757,50 @@ function Index() {
       void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
 
-    // Detecta se já está rodando como App instalado (minimal-ui / standalone / iOS standalone)
-    const isInstalledNow =
+    // Detecta se já está rodando como App instalado (minimal-ui / standalone / iOS standalone / Android TWA)
+    // ou se o cliente já instalou o app neste aparelho (localStorage + getInstalledRelatedApps)
+    const isRunningInAppWindow =
       window.matchMedia?.("(display-mode: standalone)").matches ||
       window.matchMedia?.("(display-mode: minimal-ui)").matches ||
       window.matchMedia?.("(display-mode: fullscreen)").matches ||
-      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);
-    setIsAppInstalled(Boolean(isInstalledNow));
+      window.matchMedia?.("(display-mode: window-controls-overlay)").matches ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone) ||
+      document.referrer.includes("android-app://");
+
+    let persistedInstalled = false;
+    try {
+      persistedInstalled = window.localStorage.getItem(PWA_INSTALLED_STORAGE_KEY) === "1";
+      if (isRunningInAppWindow && !persistedInstalled) {
+        window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
+        persistedInstalled = true;
+      }
+    } catch {
+      // ignore
+    }
+
+    const isInstalledNow = Boolean(isRunningInAppWindow || persistedInstalled);
+    setIsAppInstalled(isInstalledNow);
+
+    // Verifica também via API nativa do Chrome Android se o PWA já está instalado no celular
+    const navWithRelated = window.navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ id?: string; platform?: string; url?: string }>>;
+    };
+    if (!isInstalledNow && typeof navWithRelated.getInstalledRelatedApps === "function") {
+      void navWithRelated
+        .getInstalledRelatedApps()
+        .then((apps) => {
+          if (Array.isArray(apps) && apps.length > 0) {
+            setIsAppInstalled(true);
+            setInstallPromptToastOpen(false);
+            try {
+              window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
+            } catch {
+              // ignore
+            }
+          }
+        })
+        .catch(() => undefined);
+    }
 
     const ua = window.navigator.userAgent || "";
     setIsIosDevice(/iPad|iPhone|iPod/i.test(ua));
@@ -775,21 +815,31 @@ function Index() {
       // ignore
     }
 
-    // Abre a notificação flutuante de convite para baixar o App assim que o cliente entra na loja pelo navegador
-    let promptTimer: number | null = null;
     if (!isInstalledNow && !dismissedInSession) {
-      promptTimer = window.setTimeout(() => {
-        setInstallPromptToastOpen(true);
-      }, 600);
+      setInstallPromptToastOpen(true);
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      // Se o navegador disparou beforeinstallprompt, confirma que o app ainda NÃO está instalado
+      try {
+        window.localStorage.removeItem(PWA_INSTALLED_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setIsAppInstalled(false);
       setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
-      setInstallBannerDismissed(false);
-      setInstallPromptToastOpen(true);
+      if (!dismissedInSession) {
+        setInstallBannerDismissed(false);
+        setInstallPromptToastOpen(true);
+      }
     };
     const handleAppInstalled = () => {
+      try {
+        window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
+      } catch {
+        // ignore
+      }
       setIsAppInstalled(true);
       setDeferredInstallPrompt(null);
       setInstallPromptToastOpen(false);
@@ -799,11 +849,37 @@ function Index() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
     return () => {
-      if (promptTimer !== null) window.clearTimeout(promptTimer);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
+
+  // Monitora se o card fixo do topo está visível na tela: a mensagem flutuante só aparece
+  // quando o cliente rola mais para baixo (longe do card fixo) ou quando está em outras telas (Sacola, Meus Pedidos, Produto),
+  // nunca ficando uma mensagem em cima da outra!
+  useEffect(() => {
+    if (typeof window === "undefined" || isAppInstalled) return;
+
+    const updateTopBannerVisibility = () => {
+      const el = topInstallBannerRef.current;
+      if (!el) {
+        setIsTopInstallBannerInView(window.scrollY < 220);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      // Considera visível/perto enquanto o card fixo do topo ainda estiver na metade superior da tela
+      const inOrNearTopArea = rect.bottom > 56 && window.scrollY < 260;
+      setIsTopInstallBannerInView(inOrNearTopArea);
+    };
+
+    updateTopBannerVisibility();
+    window.addEventListener("scroll", updateTopBannerVisibility, { passive: true });
+    window.addEventListener("resize", updateTopBannerVisibility, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", updateTopBannerVisibility);
+      window.removeEventListener("resize", updateTopBannerVisibility);
+    };
+  }, [isAppInstalled, installBannerDismissed]);
 
   const handleInstallAppClick = async () => {
     setInstallPromptToastOpen(false);
@@ -812,6 +888,11 @@ function Index() {
         await deferredInstallPrompt.prompt();
         const choice = await deferredInstallPrompt.userChoice;
         if (choice.outcome === "accepted") {
+          try {
+            window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
+          } catch {
+            // ignore
+          }
           setIsAppInstalled(true);
           setDeferredInstallPrompt(null);
         }
@@ -2347,17 +2428,24 @@ function Index() {
     <div className="min-h-screen pb-28 md:pb-16">
       {ageLoaded && !isAdultConfirmed && <AgeVerificationModal onConfirm={handleConfirmAge} />}
 
-      {/* Notificação Flutuante Compacta de Convite para Baixar o App ao entrar na loja */}
+      {/* Notificação Flutuante Compacta para Baixar o App:
+          - Só aparece se o cliente AINDA NÃO baixou o app (!isAppInstalled)
+          - Na tela inicial no topo (onde já existe o card fixo), fica oculta para NUNCA ficar uma mensagem em cima da outra
+          - Aparece automaticamente quando o cliente rola mais para baixo (longe do card fixo) ou quando abre outras telas (Sacola, Meus Pedidos, Produto, Endereço) */}
       {ageLoaded &&
         isAdultConfirmed &&
         !isAppInstalled &&
         installPromptToastOpen &&
-        !cartOpen &&
-        !ordersOpen &&
-        !addressModalOpen &&
+        !installGuideModalOpen &&
+        (!isTopInstallBannerInView ||
+          installBannerDismissed ||
+          cartOpen ||
+          ordersOpen ||
+          addressModalOpen ||
+          Boolean(selectedProduct)) &&
         !trackingSheetOpen &&
         !confirmedOrder && (
-          <div className="fixed right-3 left-3 top-[116px] z-40 mx-auto max-w-md animate-in fade-in slide-in-from-top-3 duration-300 sm:top-20">
+          <div className="fixed right-3 left-3 top-3 z-[45] mx-auto max-w-md animate-in fade-in slide-in-from-top-3 duration-300">
             <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-primary/70 bg-gradient-to-r from-[#2c210e] via-[#1d160b] to-[#141008] px-3 py-2 shadow-[0_14px_38px_rgba(0,0,0,0.85)] backdrop-blur-xl">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="relative h-9 w-9 shrink-0">
@@ -2386,7 +2474,7 @@ function Index() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setInstallPromptToastOpen(false)}
+                  onClick={handleDismissInstallBanner}
                   aria-label="Fechar notificação do app"
                   className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
                 >
@@ -2574,7 +2662,10 @@ function Index() {
       <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
         {/* Card compacto de incentivo para instalar o App no celular (tamanho fino igual à Imagem 2, apenas o texto branco) */}
         {!isAppInstalled && !installBannerDismissed && (
-          <div className="mb-3.5 flex items-center justify-between gap-2.5 rounded-2xl border border-primary/50 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] px-3 py-2 shadow-lg">
+          <div
+            ref={topInstallBannerRef}
+            className="mb-3.5 flex items-center justify-between gap-2.5 rounded-2xl border border-primary/50 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] px-3 py-2 shadow-lg"
+          >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <div className="relative h-9 w-9 shrink-0">
                 <img
