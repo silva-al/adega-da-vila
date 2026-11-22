@@ -413,18 +413,22 @@ const ProductCard = memo(function ProductCard({
 
 const HorizontalShelf = memo(function HorizontalShelf({
   title,
+  catId,
   products,
   cart,
   onChange,
   onSelect,
   onViewAll,
+  onViewAllCat,
 }: {
   title: string;
+  catId?: string;
   products: Product[];
   cart: Record<number, number>;
   onChange: (id: number, delta: number) => void;
   onSelect: (p: Product) => void;
   onViewAll?: () => void;
+  onViewAllCat?: (catId: string) => void;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -444,10 +448,13 @@ const HorizontalShelf = memo(function HorizontalShelf({
           </h2>
         </div>
         <div className="flex items-center gap-1.5">
-          {onViewAll && (
+          {(onViewAll || (catId && onViewAllCat)) && (
             <button
               type="button"
-              onClick={onViewAll}
+              onClick={() => {
+                if (catId && onViewAllCat) onViewAllCat(catId);
+                else onViewAll?.();
+              }}
               className="mr-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary transition hover:border-primary/50 hover:bg-primary/20"
             >
               Ver todas →
@@ -1140,39 +1147,42 @@ function Index() {
 
   useEffect(() => {
     if (!didHydrateNavRef.current) return;
-    try {
-      const hasAnyData = Boolean(
-        customerName.trim() ||
-        customerPhone.trim() ||
-        cep.trim() ||
-        street.trim() ||
-        addressNumber.trim() ||
-        complement.trim() ||
-        neighborhood.trim() ||
-        cityUf.trim() ||
-        customAddress.trim(),
-      );
-      if (hasAnyData) {
-        window.localStorage.setItem(
-          ADDRESS_STORAGE_KEY,
-          JSON.stringify({
-            customerName,
-            customerPhone,
-            cep,
-            street,
-            addressNumber,
-            complement,
-            neighborhood,
-            cityUf,
-            customAddress,
-          }),
+    const timer = window.setTimeout(() => {
+      try {
+        const hasAnyData = Boolean(
+          customerName.trim() ||
+          customerPhone.trim() ||
+          cep.trim() ||
+          street.trim() ||
+          addressNumber.trim() ||
+          complement.trim() ||
+          neighborhood.trim() ||
+          cityUf.trim() ||
+          customAddress.trim(),
         );
-      } else {
-        window.localStorage.removeItem(ADDRESS_STORAGE_KEY);
+        if (hasAnyData) {
+          window.localStorage.setItem(
+            ADDRESS_STORAGE_KEY,
+            JSON.stringify({
+              customerName,
+              customerPhone,
+              cep,
+              street,
+              addressNumber,
+              complement,
+              neighborhood,
+              cityUf,
+              customAddress,
+            }),
+          );
+        } else {
+          window.localStorage.removeItem(ADDRESS_STORAGE_KEY);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [
     customerName,
     customerPhone,
@@ -1533,10 +1543,15 @@ function Index() {
     if (!current) return;
     pendingPixPaymentRef.current = null;
     setPendingPixPayment(null);
-    cancelOrderDelivery(current.orderId, {
-      cancelledBy: "CLIENTE",
-      reason: "Itens da sacola alterados antes do pagamento do Pix.",
-    });
+    // Remove o pedido PIX rascunho não pago da lista para nunca deixar pedido fantasma em Meus Pedidos
+    deleteOrder(current.orderId);
+    setMyOrderIds(removeMyOrderId(current.orderId));
+  }, []);
+
+  const handleViewAllSection = useCallback((targetCatId: string) => {
+    setSelectedBrand(null);
+    setCat(targetCatId);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const change = useCallback(
@@ -1733,7 +1748,8 @@ function Index() {
   };
 
   // Pré-carrega o SDK do Mercado Pago assim que o cliente tem itens na sacola ou abre a sacola,
-  // para que ao tocar em Crédito ou Débito o formulário já esteja 100% pronto (0ms de espera, igual Pagar na Entrega).
+  // e pré-monta os Bricks em horario ocioso (280ms após abrir a sacola) para não travar a animação da gaveta
+  // e abrir Crédito ou Débito em 0ms ao clicar.
   const [cardBricksReadyToMount, setCardBricksReadyToMount] = useState(false);
   useEffect(() => {
     if (!isMercadoPagoConfigured) return;
@@ -1741,8 +1757,12 @@ function Index() {
       preloadCardCheckout();
     }
     if (cartOpen && !cardBricksReadyToMount) {
-      setCardBricksReadyToMount(true);
+      const timer = window.setTimeout(() => {
+        setCardBricksReadyToMount(true);
+      }, 280);
+      return () => window.clearTimeout(timer);
     }
+    return undefined;
   }, [cartOpen, count, cardBricksReadyToMount]);
   if (
     (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
@@ -1751,38 +1771,49 @@ function Index() {
     setCardBricksReadyToMount(true);
   }
 
-  const validateCheckoutAddress = () => {
+  const validateCheckoutAddress = (options?: { silentFocus?: boolean }) => {
+    const silentFocus = Boolean(options?.silentFocus);
     if (items.length === 0 && comboCart.length === 0) return false;
 
     if (customerName.trim().length < 2) {
-      setCheckoutError("Informe seu nome para o motoboy identificar sua entrega.");
-      setTimeout(() => nameInputRef.current?.focus(), 50);
+      if (!silentFocus) {
+        setCheckoutError("Informe seu nome para o motoboy identificar sua entrega.");
+        setTimeout(() => nameInputRef.current?.focus(), 50);
+      }
       return false;
     }
 
     if (customerPhone.replace(/\D/g, "").length < 10) {
-      setCheckoutError("Informe seu WhatsApp com DDD (ex: 19 99999-9999).");
-      setTimeout(() => phoneInputRef.current?.focus(), 50);
+      if (!silentFocus) {
+        setCheckoutError("Informe seu WhatsApp com DDD (ex: 19 99999-9999).");
+        setTimeout(() => phoneInputRef.current?.focus(), 50);
+      }
       return false;
     }
 
     if (!street.trim() || !addressNumber.trim()) {
-      setCheckoutError(
-        "Informe a rua e o número da casa para o motoboy encontrar o endereço certinho.",
-      );
-      if (street.trim() && !addressNumber.trim()) {
-        setTimeout(() => numberInputRef.current?.focus(), 50);
+      if (!silentFocus) {
+        setCheckoutError(
+          "Informe a rua e o número da casa para o motoboy encontrar o endereço certinho.",
+        );
+        if (street.trim() && !addressNumber.trim()) {
+          setTimeout(() => numberInputRef.current?.focus(), 50);
+        }
       }
       return false;
     }
 
     if ((street.match(/\p{L}/gu) ?? []).length < 3) {
-      setCheckoutError("Confira o nome da rua: ele parece incompleto.");
+      if (!silentFocus) {
+        setCheckoutError("Confira o nome da rua: ele parece incompleto.");
+      }
       return false;
     }
     if (!/\d/.test(addressNumber) && !/^s\s*\/?\s*n$/i.test(addressNumber.trim())) {
-      setCheckoutError('Informe o número da casa (ou "S/N" se não houver).');
-      setTimeout(() => numberInputRef.current?.focus(), 50);
+      if (!silentFocus) {
+        setCheckoutError('Informe o número da casa (ou "S/N" se não houver).');
+        setTimeout(() => numberInputRef.current?.focus(), 50);
+      }
       return false;
     }
     const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
@@ -1791,9 +1822,11 @@ function Index() {
       addressGeoFailed === customAddress.trim() &&
       !hasPreciseGpsNow
     ) {
-      setCheckoutError(
-        "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
-      );
+      if (!silentFocus) {
+        setCheckoutError(
+          "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
+        );
+      }
       return false;
     }
 
@@ -1801,18 +1834,73 @@ function Index() {
     return true;
   };
 
+  const verifyCheckoutAddressAsync = async (options?: {
+    silentFocus?: boolean;
+  }): Promise<{ lat: number; lng: number; address: string } | "ok_gps" | null> => {
+    if (!validateCheckoutAddress(options)) return null;
+    const targetAddress = customAddress.trim();
+    const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
+    if (geocodedAddressCoords && geocodedAddressCoords.address === targetAddress) {
+      return geocodedAddressCoords;
+    }
+    if (!targetAddress) {
+      return hasPreciseGpsNow ? "ok_gps" : null;
+    }
+    const geo = await geocodeAppAddress(targetAddress);
+    if (geo) {
+      const resolved = { address: targetAddress, lat: geo.lat, lng: geo.lng };
+      setGeocodedAddressCoords(resolved);
+      setAddressGeoFailed(null);
+      return resolved;
+    }
+    setGeocodedAddressCoords(null);
+    setAddressGeoFailed(targetAddress);
+    if (hasPreciseGpsNow) {
+      return "ok_gps";
+    }
+    if (!options?.silentFocus) {
+      setCheckoutError(
+        "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
+      );
+    }
+    return null;
+  };
+
   const handleFinalizeOrder = (
     mpPayment?: MercadoPagoCardSuccess,
-    pixOverride?: { orderId: string; mpPaymentId: string; paid: boolean },
+    pixOverride?: {
+      orderId: string;
+      mpPaymentId: string;
+      paid: boolean;
+      verifiedCoords?: { lat: number; lng: number; address: string } | null;
+      amountOverride?: number;
+      feeOverride?: number;
+      distanceKmOverride?: number;
+    },
   ): Pedido | null => {
-    if (!validateCheckoutAddress()) return null;
+    if (!validateCheckoutAddress({ silentFocus: Boolean(pixOverride && !pixOverride.paid) })) {
+      return null;
+    }
+
+    // Se o cliente tinha um rascunho de Pix não pago aberto e finalizou por Cartão ou Pagar na Entrega,
+    // remove o rascunho de Pix para nunca sobrar pedido fantasma em Meus Pedidos
+    if (!pixOverride && pendingPixPaymentRef.current) {
+      const stalePixId = pendingPixPaymentRef.current.orderId;
+      pendingPixPaymentRef.current = null;
+      setPendingPixPayment(null);
+      if (stalePixId !== mpPayment?.orderId) {
+        deleteOrder(stalePixId);
+        setMyOrderIds(removeMyOrderId(stalePixId));
+      }
+    }
 
     const preciseGps =
       useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
     const matchingGeo =
-      geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
+      pixOverride?.verifiedCoords ??
+      (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
         ? geocodedAddressCoords
-        : null;
+        : null);
     const validatedGps =
       preciseGps &&
       (!matchingGeo ||
@@ -1821,20 +1909,23 @@ function Index() {
         : null;
     const initialCoords = validatedGps ?? matchingGeo;
 
-    const realDistanceKm = initialCoords
-      ? Number(
-        (
-          (haversineMeters(
-            ADEGA_ORIGIN.lat,
-            ADEGA_ORIGIN.lng,
-            initialCoords.lat,
-            initialCoords.lng,
-          ) *
-            1.25) /
-          1000
-        ).toFixed(1),
-      )
-      : selectedZone.distanciaKm;
+    const realDistanceKm =
+      pixOverride?.distanceKmOverride ??
+      (initialCoords
+        ? Number(
+            (
+              (haversineMeters(
+                ADEGA_ORIGIN.lat,
+                ADEGA_ORIGIN.lng,
+                initialCoords.lat,
+                initialCoords.lng,
+              ) *
+                1.25) /
+              1000
+            ).toFixed(1),
+          )
+        : selectedZone.distanciaKm);
+    const resolvedFee = pixOverride?.feeOverride ?? fee;
 
     if (
       !(pixOverride && !pixOverride.paid) &&
@@ -1875,7 +1966,7 @@ function Index() {
       lng: initialCoords ? initialCoords.lng : selectedZone.lng,
       localizacaoPrecisa: Boolean(validatedGps),
       ...(validatedGps ? { accuracyMetros: validatedGps.accuracy } : {}),
-      metodoPgto: paymentMethod,
+      metodoPgto: pixOverride ? "PIX" : paymentMethod,
       ...(mpPayment
         ? {
           pagamento: {
@@ -1902,7 +1993,7 @@ function Index() {
           }
           : {}),
       subtotal,
-      frete: fee,
+      frete: resolvedFee,
       distanciaKm: realDistanceKm,
       itens: allOrderItems,
     });
@@ -1968,19 +2059,64 @@ function Index() {
     return newOrder;
   };
 
-  async function handleStartPixPayment() {
+  async function handleStartPixPayment(options?: { silentFocus?: boolean }) {
     if (pixGenerating || pixStartingRef.current) return;
-    if (!validateCheckoutAddress()) return;
+    if (!validateCheckoutAddress(options)) return;
 
     pixStartingRef.current = true;
     setPixError(null);
     setPixGenerating(true);
     try {
+      const verifiedGeo = await verifyCheckoutAddressAsync(options);
+      if (!verifiedGeo) return;
+
+      const resolvedCoords = verifiedGeo === "ok_gps" ? null : verifiedGeo;
+      const preciseGps =
+        useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
+      const useGps =
+        preciseGps &&
+        (!resolvedCoords ||
+          haversineMeters(
+            resolvedCoords.lat,
+            resolvedCoords.lng,
+            preciseGps.lat,
+            preciseGps.lng,
+          ) <= 1000)
+          ? preciseGps
+          : null;
+      const activeCoords = useGps ?? resolvedCoords;
+      const resolvedKm = activeCoords
+        ? Math.max(
+            0.2,
+            Number(
+              (
+                (haversineMeters(
+                  ADEGA_ORIGIN.lat,
+                  ADEGA_ORIGIN.lng,
+                  activeCoords.lat,
+                  activeCoords.lng,
+                ) *
+                  1.25) /
+                1000
+              ).toFixed(1),
+            ),
+          )
+        : deliveryDistanceInfo.km;
+      const resolvedFee = calculateDeliveryFeeByKm(resolvedKm, {
+        isAfterMidnight,
+        isRaining,
+      });
+      const resolvedTotal = count > 0 ? Number((subtotal + resolvedFee).toFixed(2)) : 0;
+
       const rand =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID().slice(0, 6)
           : Math.random().toString(36).slice(2, 8);
       const orderId = `ped-${Date.now()}-${rand}`;
+      const combinedItemsPayload = [
+        ...items.map((i) => ({ productId: i.id, qty: i.qty })),
+        ...comboCart.map((c) => ({ productId: c.productId, qty: c.qty, isCombo: true })),
+      ];
       const res = await fetch("/api/mercadopago/create-pix", {
         method: "POST",
         credentials: "same-origin",
@@ -1988,8 +2124,8 @@ function Index() {
         body: JSON.stringify({
           orderId,
           customerUid: customerUid || getOrCreateCustomerUid(),
-          amount: total,
-          items: items.map((i) => ({ productId: i.id, qty: i.qty })),
+          amount: resolvedTotal,
+          items: combinedItemsPayload,
           payerName: customerName,
           description: `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`,
         }),
@@ -2016,6 +2152,10 @@ function Index() {
         orderId,
         mpPaymentId: data.mpPaymentId,
         paid: Boolean(data.paid),
+        verifiedCoords: resolvedCoords,
+        amountOverride: resolvedTotal,
+        feeOverride: resolvedFee,
+        distanceKmOverride: resolvedKm,
       });
       if (!createdOrder) return;
 
@@ -2033,7 +2173,7 @@ function Index() {
         mpPaymentId: data.mpPaymentId,
         qrCode: data.qrCode,
         qrCodeBase64: data.qrCodeBase64 ?? "",
-        amount: total,
+        amount: resolvedTotal,
       });
     } catch {
       setPixError("Erro de conexão ao gerar o Pix. Verifique sua internet e tente novamente.");
@@ -2058,14 +2198,18 @@ function Index() {
         ok?: boolean;
         paid?: boolean;
         failed?: boolean;
+        refunded?: boolean;
         status?: string;
       };
-      if (data.ok && data.paid) {
+      if (data.ok && data.paid && !data.refunded) {
         const paidOrder = updateOrderPaymentStatus(orderId, {
           status: "PAGO",
           paidAt: new Date().toISOString(),
           refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
         });
+        if (paidOrder?.status === "CANCELADO" || paidOrder?.pagamento?.status !== "PAGO") {
+          return "failed";
+        }
         setPinnedOrderId(orderId);
         if (pendingPixPayment?.orderId === orderId) {
           setCart({});
@@ -2085,7 +2229,7 @@ function Index() {
         }
         return "paid";
       }
-      if (data.ok && data.failed) {
+      if (data.ok && (data.failed || data.refunded)) {
         return "failed";
       }
       return "pending";
@@ -2133,10 +2277,15 @@ function Index() {
     }
   }, [pendingPixPayment, orders]);
 
-  // Auto-gera o QR Code Pix inline em segundo plano na sacola assim que os dados estão preenchidos
-  // (independente da aba ativa e com resposta imediata ao clicar em PIX, para abrir sem atraso)
+  // Auto-gera o QR Code Pix inline na sacola quando a aba PIX está ativa e o endereço foi validado,
+  // sem roubar foco enquanto o cliente digita e sem criar pedidos fantasmas em outras abas
+  const hasVerifiedAddressForAutoPix = Boolean(
+    (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()) ||
+      (useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150),
+  );
   const canAutoStartPix =
     cartOpen &&
+    paymentMethod === "PIX" &&
     isMercadoPagoConfigured &&
     !pendingPixPayment &&
     !pixGenerating &&
@@ -2144,15 +2293,16 @@ function Index() {
     total > 0 &&
     customerName.trim().length >= 2 &&
     customerPhone.replace(/\D/g, "").length >= 10 &&
-    street.trim().length > 0 &&
-    addressNumber.trim().length > 0;
+    street.trim().length >= 3 &&
+    addressNumber.trim().length > 0 &&
+    !addressGeoFailed &&
+    hasVerifiedAddressForAutoPix;
 
   useEffect(() => {
     if (!canAutoStartPix) return;
-    const delayMs = paymentMethod === "PIX" ? 120 : 250;
     const timer = window.setTimeout(() => {
-      void handleStartPixPayment();
-    }, delayMs);
+      void handleStartPixPayment({ silentFocus: true });
+    }, 350);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -2166,15 +2316,15 @@ function Index() {
   ]);
 
   // Se o cliente alterar a sacola enquanto um Pix ainda não pago estava aberto inline,
-  // cancela o Pix antigo para gerar um novo com o valor atualizado
+  // remove o rascunho de Pix antigo para gerar um novo com o valor atualizado
   useEffect(() => {
     if (!pendingPixPayment) return;
     if (Math.abs(pendingPixPayment.amount - total) > 0.009) {
-      cancelOrderDelivery(pendingPixPayment.orderId, {
-        cancelledBy: "CLIENTE",
-        reason: "Valor da sacola alterado antes de pagar o Pix.",
-      });
+      const oldPixOrderId = pendingPixPayment.orderId;
+      pendingPixPaymentRef.current = null;
       setPendingPixPayment(null);
+      deleteOrder(oldPixOrderId);
+      setMyOrderIds(removeMyOrderId(oldPixOrderId));
     }
   }, [total, pendingPixPayment]);
 
@@ -3187,15 +3337,12 @@ function Index() {
               <HorizontalShelf
                 key={sec.id}
                 title={sec.title}
+                catId={sec.catId}
                 products={secItems}
                 cart={cart}
                 onChange={change}
                 onSelect={setSelectedProduct}
-                onViewAll={() => {
-                  setSelectedBrand(null);
-                  setCat(sec.catId);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
+                onViewAllCat={handleViewAllSection}
               />
             );
           })}
@@ -4140,11 +4287,15 @@ function Index() {
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${o.status === "CANCELADO"
                             ? "bg-destructive/15 text-destructive"
-                            : "bg-accent/15 text-accent"
+                            : isAwaitingOnlinePayment(o)
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-accent/15 text-accent"
                           }`}
                       >
                         {o.status === "CANCELADO" ? (
                           <XCircle className="h-3 w-3" />
+                        ) : isAwaitingOnlinePayment(o) ? (
+                          <Clock className="h-3 w-3" />
                         ) : (
                           <CheckCircle2 className="h-3 w-3" />
                         )}
@@ -4166,9 +4317,11 @@ function Index() {
                               ? "Entregue"
                               : o.status === "CANCELADO"
                                 ? "Pedido cancelado"
-                                : o.status === "PENDENTE"
-                                  ? "Separando na Adega"
-                                  : "Separado • Enviado ao motoboy"}
+                                : isAwaitingOnlinePayment(o)
+                                  ? "Aguardando pagamento"
+                                  : o.status === "PENDENTE"
+                                    ? "Separando na Adega"
+                                    : "Separado • Enviado ao motoboy"}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -4179,6 +4332,7 @@ function Index() {
                     </p>
                     {o.status !== "ENTREGUE" &&
                       o.status !== "CANCELADO" &&
+                      !isAwaitingOnlinePayment(o) &&
                       (() => {
                         const routeIdx = activeRouteOrders.findIndex((ro) => ro.id === o.id);
                         const isOrderInRoute = o.status === "EM_ROTA" || o.status === "PROXIMO_500M";
@@ -4749,6 +4903,7 @@ function Index() {
                       onFocus={preloadCardCheckout}
                       onClick={() => {
                         preloadCardCheckout();
+                        cancelPendingPixOnExplicitEdit();
                         setPaymentMethod("CARTAO_CREDITO");
                       }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_CREDITO"
@@ -4765,6 +4920,7 @@ function Index() {
                       onFocus={preloadCardCheckout}
                       onClick={() => {
                         preloadCardCheckout();
+                        cancelPendingPixOnExplicitEdit();
                         setPaymentMethod("CARTAO_DEBITO");
                       }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_DEBITO"
@@ -4777,7 +4933,10 @@ function Index() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod("PAGAR_NA_ENTREGA")}
+                      onClick={() => {
+                        cancelPendingPixOnExplicitEdit();
+                        setPaymentMethod("PAGAR_NA_ENTREGA");
+                      }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
                           ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
                           : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
@@ -4988,13 +5147,22 @@ function Index() {
                       }
                     >
                       {(() => {
-                        const cardItemsPayload = items.map((i) => ({ productId: i.id, qty: i.qty }));
+                        const cardItemsPayload = [
+                          ...items.map((i) => ({ productId: i.id, qty: i.qty })),
+                          ...comboCart.map((c) => ({
+                            productId: c.productId,
+                            qty: c.qty,
+                            isCombo: true,
+                          })),
+                        ];
                         const cardDisabled =
                           customerName.trim().length < 2 ||
                           customerPhone.replace(/\D/g, "").length < 10 ||
                           !street.trim() ||
                           !addressNumber.trim();
                         const cardDescription = `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`;
+                        const checkCardAddressBeforeSubmit = async () =>
+                          Boolean(await verifyCheckoutAddressAsync());
                         return (
                           <>
                             <MercadoPagoCardForm
@@ -5008,7 +5176,7 @@ function Index() {
                               disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
                               description={cardDescription}
                               payerName={customerName}
-                              onBeforeSubmit={validateCheckoutAddress}
+                              onBeforeSubmit={checkCardAddressBeforeSubmit}
                               onPaymentSuccess={(result) => handleFinalizeOrder(result)}
                             />
                             <MercadoPagoCardForm
@@ -5022,7 +5190,7 @@ function Index() {
                               disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
                               description={cardDescription}
                               payerName={customerName}
-                              onBeforeSubmit={validateCheckoutAddress}
+                              onBeforeSubmit={checkCardAddressBeforeSubmit}
                               onPaymentSuccess={(result) => handleFinalizeOrder(result)}
                             />
                           </>
@@ -5109,7 +5277,10 @@ function Index() {
                           if (paymentMethod === "PIX" && isMercadoPagoConfigured) {
                             void handleStartPixPayment();
                           } else {
-                            handleFinalizeOrder();
+                            void verifyCheckoutAddressAsync().then((verified) => {
+                              if (!verified) return;
+                              handleFinalizeOrder();
+                            });
                           }
                         }}
                         className="adega-btn-primary tabular-price mt-2 w-full rounded-full py-3.5 text-sm font-extrabold disabled:opacity-40"

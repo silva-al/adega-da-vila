@@ -2019,12 +2019,21 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
     const ov = overrides[p.id];
     if (!ov) return p;
     const safeImg = typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null;
+    const nextPrice =
+      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
+        ? ov.price
+        : p.price;
+    const recalculatedDiscount =
+      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
+        ? p.originalPrice && ov.price < p.originalPrice
+          ? Math.max(1, Math.round(((p.originalPrice - ov.price) / p.originalPrice) * 100))
+          : undefined
+        : p.discountPct;
     return {
       ...p,
       ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
-      ...(typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0
-        ? { price: ov.price }
-        : {}),
+      price: nextPrice,
+      discountPct: recalculatedDiscount,
       ...(safeImg ? { image: safeImg } : {}),
     };
   });
@@ -3001,23 +3010,39 @@ export function updateOrderPaymentStatus(
   patch: Partial<PaymentMetadata>,
 ): Pedido | undefined {
   let updatedOrder: Pedido | undefined;
+  let didModify = false;
   setState((prev) => ({
     ...prev,
     orders: prev.orders.map((o) => {
       if (o.id !== orderId) return o;
+      // Blindagem anti-race: se o pedido já está CANCELADO, um polling atrasado nunca pode
+      // sobrescrever ESTORNO_SOLICITADO / ESTORNADO de volta para PAGO ou PENDENTE.
+      if (o.status === "CANCELADO" && (patch.status === "PAGO" || patch.status === "PENDENTE")) {
+        updatedOrder = o;
+        return o;
+      }
+      const currentStatus = o.pagamento?.status ?? "PENDENTE";
+      if (
+        patch.status &&
+        (PAYMENT_STATUS_RANK[patch.status] ?? 0) < (PAYMENT_STATUS_RANK[currentStatus] ?? 0)
+      ) {
+        updatedOrder = o;
+        return o;
+      }
       const mergedPagamento: PaymentMetadata = {
         gateway: o.pagamento?.gateway ?? "MERCADO_PAGO",
-        status: o.pagamento?.status ?? "PENDENTE",
+        status: currentStatus,
         ...o.pagamento,
         ...patch,
       };
       updatedOrder = { ...o, pagamento: mergedPagamento };
+      didModify = true;
       return updatedOrder;
     }),
   }));
 
   const client = supabase;
-  if (!updatedOrder || !client || isOrderDeleted(orderId)) return updatedOrder;
+  if (!didModify || !updatedOrder || !client || isOrderDeleted(orderId)) return updatedOrder;
   const orderToSave = updatedOrder;
   enqueueOrderWrite(orderId, async () => {
     if (isOrderDeleted(orderId)) return;
@@ -3368,6 +3393,8 @@ export function clearCancelledOrders() {
   syncClearCancelledInSupabase(cancelledIds);
 }
 
+let pendingOverrideWrites: Record<number, number> = {};
+
 function syncProductOverrideToSupabase(productId: number, override: ProductOverride | null) {
   if (!isSupabaseConfigured || !supabase) return;
   if (!override) {
@@ -3417,6 +3444,21 @@ export function fetchProductOverridesFromSupabase() {
             ...(safeImg ? { image: safeImg } : {}),
           };
         }
+        // Preserva edições feitas no /admin nos últimos 15s (evita race de window.focus antes do upsert terminar)
+        const now = Date.now();
+        for (const [idStr, writtenAt] of Object.entries(pendingOverrideWrites)) {
+          const id = Number(idStr);
+          if (now - writtenAt < 15_000) {
+            const localOv = memoryState.productOverrides[id];
+            if (localOv) {
+              remoteOverrides[id] = localOv;
+            } else {
+              delete remoteOverrides[id];
+            }
+          } else {
+            delete pendingOverrideWrites[id];
+          }
+        }
         if (JSON.stringify(remoteOverrides) === JSON.stringify(memoryState.productOverrides)) {
           return;
         }
@@ -3432,6 +3474,7 @@ export function fetchProductOverridesFromSupabase() {
 }
 
 export function updateProductOverride(productId: number, patch: ProductOverride) {
+  pendingOverrideWrites[productId] = Date.now();
   const current = memoryState.productOverrides[productId] ?? {};
   const sanitizedPatch: ProductOverride = {
     ...(typeof patch.name === "string" && patch.name.trim() ? { name: patch.name.trim() } : {}),
@@ -3463,6 +3506,7 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
 }
 
 export function resetProductOverride(productId: number) {
+  pendingOverrideWrites[productId] = Date.now();
   const nextOverrides = { ...memoryState.productOverrides };
   delete nextOverrides[productId];
   saveProductOverridesToStorage(nextOverrides);
@@ -3475,6 +3519,7 @@ export function resetProductOverride(productId: number) {
 }
 
 export function resetAllProductOverrides() {
+  pendingOverrideWrites = {};
   saveProductOverridesToStorage({});
   setState((prev) => ({
     ...prev,
@@ -3501,9 +3546,14 @@ export function resetGeofenceCacheForOrder(orderId: string) {
     distanciaMetros: 1200,
     notificadoGeofence: false,
   });
+  const freshDriver: Entregador = {
+    ...DEFAULT_DRIVER,
+    lat: DEFAULT_DRIVER.lat,
+    lng: DEFAULT_DRIVER.lng,
+  };
   const updatedOrder: Pedido = {
     ...existing,
-    entregador: { ...DEFAULT_DRIVER },
+    entregador: freshDriver,
     notificadoGeofence: false,
     distanciaMetros: 1200,
     status: "EM_ROTA",
@@ -3518,7 +3568,7 @@ export function resetGeofenceCacheForOrder(orderId: string) {
         o.id === orderId
           ? {
               ...o,
-              entregador: { ...DEFAULT_DRIVER },
+              entregador: freshDriver,
               notificadoGeofence: false,
               distanciaMetros: 1200,
               status: "EM_ROTA",
@@ -3533,6 +3583,7 @@ export function resetGeofenceCacheForOrder(orderId: string) {
       notificado_geofence: false,
       distancia_metros: 1200,
       status: "EM_ROTA",
+      entregador: freshDriver,
     },
     updatedOrder,
   );
@@ -3542,6 +3593,7 @@ export function resetStoreStateForTests() {
   pendingMutations = {};
   pendingDeletes = {};
   pendingInserts = {};
+  pendingOverrideWrites = {};
   lastDriverSyncAt = 0;
   lastDriverSyncLat = null;
   lastDriverSyncLng = null;

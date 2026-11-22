@@ -74,8 +74,10 @@ const cartItemsSchema = z
     z.object({
       productId: z.number().int().positive(),
       qty: z.number().int().min(1).max(100),
+      isCombo: z.boolean().optional(),
     }),
   )
+  .min(1)
   .max(100)
   .nullish();
 
@@ -84,13 +86,13 @@ const MIN_DELIVERY_FEE = 5;
 
 /**
  * Valor mínimo legítimo do carrinho calculado no servidor (catálogo + overrides do /admin).
- * Usa o MENOR preço possível por item (unitário ou combo) e o menor frete, então nunca rejeita
- * um pedido legítimo, mas impede pagar centavos por um carrinho caro.
+ * Usa o preço oficial por item (combo quando isCombo=true, ou unitário) e o menor frete,
+ * então nunca rejeita um pedido legítimo, mas impede pagar centavos por um carrinho caro.
  * Retorna null se não houver itens enviados ou se algum productId for desconhecido.
  */
 async function computeMinimumCartTotal(
   env: EnvLike,
-  items: Array<{ productId: number; qty: number }> | null | undefined,
+  items: Array<{ productId: number; qty: number; isCombo?: boolean }> | null | undefined,
 ): Promise<number | null | "unknown_product"> {
   if (!items || items.length === 0) return null;
   const overrides: Record<number, number> = {};
@@ -121,8 +123,11 @@ async function computeMinimumCartTotal(
     const product = PRODUCTS.find((p) => p.id === it.productId);
     if (!product) return "unknown_product";
     const unit = overrides[product.id] ?? product.price;
-    const lowest = Math.min(unit, product.comboPrice ?? unit);
-    subtotal += lowest * it.qty;
+    const itemMinPrice =
+      it.isCombo && typeof product.comboPrice === "number"
+        ? product.comboPrice
+        : Math.min(unit, product.comboPrice ?? unit);
+    subtotal += itemMinPrice * it.qty;
   }
   return Number((subtotal + MIN_DELIVERY_FEE).toFixed(2));
 }
@@ -788,7 +793,12 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         );
       }
       if (orderId) {
-        await syncOrderPaymentToSupabase(env, orderId, externalId, "cancelled");
+        await syncOrderPaymentToSupabase(
+          env,
+          orderId,
+          externalId,
+          existingMpStatus !== "pending" ? "refunded" : "cancelled",
+        );
       }
       return jsonResponse({
         ok: true,
@@ -891,8 +901,14 @@ async function syncOrderPaymentToSupabase(
   mpStatus: string,
   mpTransactionAmount?: number,
   refundIdParam?: string,
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<{
+  ok: boolean;
+  reason?: string;
+  paymentStatus?: "PAGO" | "ESTORNADO" | "NAO_APLICAVEL" | "PENDENTE";
+  autoRefunded?: boolean;
+}> {
   let refundId = refundIdParam;
+  let autoRefunded = false;
   const sb = getSupabaseServerConfig(env);
   if (!sb || !externalReference) return { ok: false, reason: "not_configured" };
 
@@ -957,9 +973,14 @@ async function syncOrderPaymentToSupabase(
 
   // Pagamento aprovado DEPOIS de o pedido já estar CANCELADO (Pix pago tarde / cartão em análise):
   // devolve o dinheiro na hora, sem depender de ação do cliente.
-  if (paymentStatus === "PAGO" && row.status === "CANCELADO" && currentStatus !== "ESTORNADO") {
+  if (paymentStatus === "PAGO" && row.status === "CANCELADO") {
+    if (currentStatus === "ESTORNADO") {
+      return { ok: true, paymentStatus: "ESTORNADO", autoRefunded: true };
+    }
     const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
-    if (!accessToken || !/^\d+$/.test(mpOrderId)) return { ok: false, reason: "auto_refund_unavailable" };
+    if (!accessToken || !/^\d+$/.test(mpOrderId)) {
+      return { ok: false, reason: "auto_refund_unavailable" };
+    }
     const refundRes = await fetchWithTimeout(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(mpOrderId)}/refunds`,
       {
@@ -973,15 +994,30 @@ async function syncOrderPaymentToSupabase(
       },
       10_000,
     );
-    const refundData = (await refundRes.json().catch(() => ({}))) as { id?: string | number };
-    if (!refundRes.ok) return { ok: false, reason: `auto_refund_http_${refundRes.status}` };
+    const refundData = (await refundRes.json().catch(() => ({}))) as {
+      id?: string | number;
+      message?: string;
+      cause?: Array<{ code?: string | number; description?: string }>;
+    };
+    const refundErrMsg = [
+      refundData.message ?? "",
+      ...(refundData.cause ?? []).map((c) => `${c.code ?? ""} ${c.description ?? ""}`),
+    ]
+      .join(" ")
+      .toLowerCase();
+    const alreadyRefunded =
+      refundErrMsg.includes("already refunded") || refundErrMsg.includes("total_amount_refunded");
+    if (!refundRes.ok && !alreadyRefunded) {
+      return { ok: false, reason: `auto_refund_http_${refundRes.status}` };
+    }
     paymentStatus = "ESTORNADO";
+    autoRefunded = true;
     refundId = refundData.id ? String(refundData.id) : refundId;
   }
 
   // Nunca regredir status já confirmado/em estorno/estornado
   if (currentStatus === "ESTORNADO") {
-    return { ok: true };
+    return { ok: true, paymentStatus: "ESTORNADO" };
   }
   if (
     (currentStatus === "PAGO" ||
@@ -989,7 +1025,10 @@ async function syncOrderPaymentToSupabase(
       currentStatus === "FALHA_ESTORNO") &&
     paymentStatus !== "ESTORNADO"
   ) {
-    return { ok: true };
+    return {
+      ok: true,
+      paymentStatus: currentStatus === "PAGO" ? "PAGO" : "PENDENTE",
+    };
   }
 
   const { refundError: _staleRefundError, ...cleanExistingPagamento } = existingPagamento;
@@ -1038,7 +1077,12 @@ async function syncOrderPaymentToSupabase(
     10_000,
   );
 
-  return { ok: patchRes.ok, ...(patchRes.ok ? {} : { reason: `patch_http_${patchRes.status}` }) };
+  return {
+    ok: patchRes.ok,
+    paymentStatus,
+    autoRefunded,
+    ...(patchRes.ok ? {} : { reason: `patch_http_${patchRes.status}` }),
+  };
 }
 
 async function verifyMercadoPagoWebhookSignature(
@@ -1385,8 +1429,9 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
   };
   const externalRef = (mpData.external_reference ?? "").trim();
 
-  // Anti-Payment-Hijacking: NUNCA aceitar orderId da query que diverja de external_reference do MP
-  if (requestedOrderId && externalRef && requestedOrderId !== externalRef) {
+  // Anti-Payment-Hijacking: NUNCA aceitar orderId da query se o pagamento não tiver external_reference
+  // ou se divergir de external_reference do MP
+  if (requestedOrderId && (!externalRef || requestedOrderId !== externalRef)) {
     return jsonResponse(
       { ok: false, error: "Pagamento não pertence ao pedido informado." },
       403,
@@ -1413,6 +1458,7 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     rawStatus === "failed";
 
   let amountMismatch = false;
+  let autoRefundedOrCancelled = false;
   if (externalRef && (paid || rawStatus === "refunded" || rawStatus === "charged_back")) {
     const syncRes = await syncOrderPaymentToSupabase(
       env,
@@ -1424,6 +1470,9 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     if (syncRes.reason === "amount_mismatch") {
       amountMismatch = true;
     }
+    if (syncRes.autoRefunded || syncRes.paymentStatus === "ESTORNADO") {
+      autoRefundedOrCancelled = true;
+    }
   }
 
   if (amountMismatch) {
@@ -1431,6 +1480,18 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
       { ok: false, paid: false, error: "Valor pago diverge do valor do pedido." },
       409,
     );
+  }
+
+  if (autoRefundedOrCancelled) {
+    return jsonResponse({
+      ok: true,
+      paid: false,
+      failed: true,
+      refunded: true,
+      status: "refunded",
+      statusDetail,
+      mpPaymentId: String(mpData.id ?? paymentId),
+    });
   }
 
   return jsonResponse({

@@ -10,11 +10,15 @@ import {
   buildMapsDirectionsUrl,
   buildMapsTextDirectionsUrl,
   buildMultiStopMapsUrl,
+  isAdegaFallbackCoords,
 } from "@/lib/routeOrder";
 import {
+  cancelOrderDelivery,
   createNewOrder,
   releaseOrderFromStore,
   resetStoreStateForTests,
+  updateOrderPaymentStatus,
+  useStore,
   type Pedido,
 } from "@/lib/store";
 import { formatBrazilWhatsAppDigits } from "@/routes/motoboy";
@@ -160,5 +164,61 @@ describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensage
     });
 
     expect(releaseOrderFromStore(unpaidOrder.id)).toBe(false);
+  });
+
+  it("impede que updateOrderPaymentStatus sobrescreva pedido já CANCELADO/ESTORNO_SOLICITADO de volta para PAGO e detecta fallback na mesma rua quando nº != 550", () => {
+    const order = createNewOrder({
+      id: "ped-race-cancel-1",
+      nome: "Cliente Cancelou",
+      telefone: "19999999999",
+      endereco: "Rua do Ancis, 182 • Jardim Boa Esperança - Hortolândia/SP",
+      lat: -22.849534,
+      lng: -47.199543,
+      metodoPgto: "PIX",
+      pagamento: {
+        gateway: "MERCADO_PAGO",
+        status: "PENDENTE",
+        externalPaymentId: "1909333444",
+      },
+      subtotal: 30,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 5, qty: 6, emoji: "🍺" }],
+    });
+
+    cancelOrderDelivery(order.id, {
+      cancelledBy: "CLIENTE",
+      reason: "Cliente desistiu antes do polling voltar",
+    });
+
+    // Simula resposta atrasada do polling tentando marcar PAGO após o cancelamento
+    const afterLatePoll = updateOrderPaymentStatus(order.id, {
+      status: "PAGO",
+      paidAt: new Date().toISOString(),
+    });
+
+    expect(afterLatePoll?.status).toBe("CANCELADO");
+    expect(afterLatePoll?.pagamento?.status).not.toBe("PAGO");
+
+    // Vizinho na mesma rua da Adega (nº 120 != 550) que caiu com coordenadas da Adega DEVE ser detectado como fallback
+    expect(
+      isAdegaFallbackCoords(
+        ADEGA_ORIGIN.lat,
+        ADEGA_ORIGIN.lng,
+        "Rua Agnaldo Roberto Zanre, 120 • Parque São Miguel - Hortolândia/SP",
+      ),
+    ).toBe(true);
+    // Já o endereço da própria loja (nº 550) não é fallback
+    expect(
+      isAdegaFallbackCoords(
+        ADEGA_ORIGIN.lat,
+        ADEGA_ORIGIN.lng,
+        "Rua Agnaldo Roberto Zanre, 550 • Parque São Miguel - Hortolândia/SP",
+      ),
+    ).toBe(false);
+
+    // Prefixos vazios sem nome de rua não devem casar com nenhuma rua
+    expect(isMatchingStreetName("Rua", "Rua Cinco")).toBe(false);
+    expect(isMatchingStreetName("Rua da", "Rua da Paz")).toBe(false);
   });
 });

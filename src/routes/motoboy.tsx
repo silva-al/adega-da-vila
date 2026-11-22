@@ -111,13 +111,17 @@ function MotoboyContent() {
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
   const departedFromAdegaRef = useRef(false);
   const completedGeocodeRef = useRef<Set<string>>(new Set());
+  const inFlightGeocodeRef = useRef<Set<string>>(new Set());
+  const unmountedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const autoNotifiedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    unmountedRef.current = false;
     const initial = getInitialMotoboyTab();
     setTab(initial);
     return () => {
+      unmountedRef.current = true;
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -149,21 +153,26 @@ function MotoboyContent() {
         o.status !== "ENTREGUE" &&
         o.status !== "CANCELADO" &&
         !completedGeocodeRef.current.has(o.id) &&
+        !inFlightGeocodeRef.current.has(o.id) &&
         Boolean(o.cliente.endereco?.trim()),
     );
     if (pendingToGeocode.length === 0) return;
 
-    let cancelled = false;
     (async () => {
       for (let idx = 0; idx < pendingToGeocode.length; idx++) {
         const order = pendingToGeocode[idx];
-        if (cancelled || !order) break;
+        if (unmountedRef.current || !order) break;
+        if (completedGeocodeRef.current.has(order.id) || inFlightGeocodeRef.current.has(order.id)) {
+          continue;
+        }
+        inFlightGeocodeRef.current.add(order.id);
         if (idx > 0) {
-          await new Promise((r) => window.setTimeout(r, 250));
-          if (cancelled) break;
+          await new Promise((r) => window.setTimeout(r, 200));
+          if (unmountedRef.current) break;
         }
         const geo = await geocodeAppAddress(order.cliente.endereco);
-        if (cancelled) break;
+        inFlightGeocodeRef.current.delete(order.id);
+        if (unmountedRef.current) break;
         completedGeocodeRef.current.add(order.id);
         if (geo) {
           setGeocodedCoords((prev) => ({
@@ -186,10 +195,6 @@ function MotoboyContent() {
         }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [orders]);
 
   const { novos, emRota, entregues } = useMemo(() => {

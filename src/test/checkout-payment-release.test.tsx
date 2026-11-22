@@ -520,4 +520,147 @@ describe("Wave 1 — Segurança Máxima de Compra, Liberação e Estorno (PIX, D
     const cancelledPending = prepareCancellationPaymentState(pendingWithExt);
     expect(cancelledPending.status).toBe("ESTORNO_SOLICITADO");
   });
+
+  it("valida preço mínimo de combos (isCombo) e rejeita array de itens vazio ou hijack de payment-status sem external_reference", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/rest/v1/product_overrides")) {
+        return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url === "https://api.mercadopago.com/v1/payments/1909555111") {
+        // Simula pagamento aprovado no MP mas SEM external_reference!
+        return new Response(
+          JSON.stringify({
+            id: 1909555111,
+            status: "approved",
+            external_reference: "",
+            transaction_amount: 100,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    // 1) Carrinho só de Combo (ex.: Red Label productId 17 tem comboPrice = 155.00 vs garrafa 95.00):
+    // tentar pagar R$ 100,00 marcando isCombo: true deve ser bloqueado (400)!
+    const comboTampered = await handleMercadoPagoApi(
+      new Request("https://adegadavila19.com.br/api/mercadopago/create-pix", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://adegadavila19.com.br",
+        },
+        body: JSON.stringify({
+          orderId: "ped-combo-tamper-1",
+          amount: 100.0,
+          items: [{ productId: 17, qty: 1, isCombo: true }],
+          payerName: "Atacante Combo",
+        }),
+      }),
+      BASE_ENV,
+    );
+    expect(comboTampered.status).toBe(400);
+
+    // 2) Enviar items: [] vazio explicitamente para tentar pular computeMinimumCartTotal deve ser rejeitado (400)
+    const emptyItemsRes = await handleMercadoPagoApi(
+      new Request("https://adegadavila19.com.br/api/mercadopago/create-pix", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://adegadavila19.com.br",
+        },
+        body: JSON.stringify({
+          orderId: "ped-empty-items-1",
+          amount: 1.0,
+          items: [],
+          payerName: "Atacante Vazio",
+        }),
+      }),
+      BASE_ENV,
+    );
+    expect(emptyItemsRes.status).toBe(400);
+
+    // 3) Tentar usar payment-status passando orderId para um pagamento que não tem external_reference deve retornar 403
+    const hijackStatusRes = await handleMercadoPagoApi(
+      new Request(
+        "https://adegadavila19.com.br/api/mercadopago/payment-status?paymentId=1909555111&orderId=ped-vitima-123",
+        { method: "GET" },
+      ),
+      BASE_ENV,
+    );
+    expect(hijackStatusRes.status).toBe(403);
+  });
+
+  it("payment-status retorna paid: false e refunded: true quando pagamento aprova para pedido já CANCELADO (auto-estorno)", async () => {
+    const orderId = "ped-poll-cancelled-1";
+    const paymentId = "1909777222";
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === `https://api.mercadopago.com/v1/payments/${paymentId}` && !init?.method) {
+        return new Response(
+          JSON.stringify({
+            id: Number(paymentId),
+            status: "approved",
+            external_reference: orderId,
+            transaction_amount: 45,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && !init?.method) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: orderId,
+              total: 45,
+              status: "CANCELADO",
+              cliente: {
+                pagamento: {
+                  gateway: "MERCADO_PAGO",
+                  status: "ESTORNO_SOLICITADO",
+                  externalPaymentId: paymentId,
+                },
+              },
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (
+        url === `https://api.mercadopago.com/v1/payments/${paymentId}/refunds` &&
+        init?.method === "POST"
+      ) {
+        return new Response(
+          JSON.stringify({ id: 998877, status: "approved", amount: 45 }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.startsWith("https://example.supabase.co/rest/v1/orders?id=eq.") && init?.method === "PATCH") {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    }) as typeof fetch;
+
+    const statusRes = await handleMercadoPagoApi(
+      new Request(
+        `https://adegadavila19.com.br/api/mercadopago/payment-status?paymentId=${paymentId}&orderId=${orderId}`,
+        { method: "GET" },
+      ),
+      BASE_ENV,
+    );
+    expect(statusRes.status).toBe(200);
+    const statusBody = (await statusRes.json()) as {
+      ok: boolean;
+      paid: boolean;
+      failed: boolean;
+      refunded?: boolean;
+      status: string;
+    };
+    expect(statusBody.ok).toBe(true);
+    expect(statusBody.paid).toBe(false);
+    expect(statusBody.failed).toBe(true);
+    expect(statusBody.refunded).toBe(true);
+    expect(statusBody.status).toBe("refunded");
+  });
 });

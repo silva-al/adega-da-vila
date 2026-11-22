@@ -503,6 +503,11 @@ function AdminContent() {
                   <img
                     src={sanitizeImageUrl(editImage) || editingProduct.image}
                     alt={editName || editingProduct.name}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== editingProduct.image) {
+                        e.currentTarget.src = editingProduct.image;
+                      }
+                    }}
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>

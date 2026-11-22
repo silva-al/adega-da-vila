@@ -1,9 +1,24 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 01:42 (-03:00)  
+**Última atualização:** 2026-11-22 02:26 (-03:00)  
 **Branch:** `main` (`origin`)  
 
-## Ondas 1, 2, 3 e 4 + Melhorias Pós-Revisão — CONCLUÍDAS (34/34 testes passando, `tsc` 0 erros, `build` OK)
+## Ondas 1, 2, 3, 4 e Varredura Final Multi-Agentes (`007` + `api-security-best-practices` + `react-best-practices` + `test-driven-development`) — CONCLUÍDAS (37/37 testes passando, `tsc` 0 erros, `build` OK)
+- **Varredura Final Profunda Multi-Skills & Multi-Agentes (`src/server/mercadopago.ts`, `src/lib/store.ts`, `src/lib/routeOrder.ts`, `src/lib/geocode.ts`, `src/routes/index.tsx`, `src/routes/motoboy.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/components/MercadoPagoCardForm.tsx`)**:
+  - **1. Segurança Máxima de Compra & Estorno (`007` + `api-security-best-practices`)**:
+    - **Validação de Combos (`isCombo`) e bloqueio de `items: []`**: `cartItemsSchema` agora exige `.min(1)` quando enviado e suporta `isCombo: true`; `computeMinimumCartTotal` exige `product.comboPrice` para combos; checkout (`handleStartPixPayment` e `MercadoPagoCardForm`) envia tanto `items` quanto `comboCart`.
+    - **Anti-Hijacking em `GET /api/mercadopago/payment-status`**: bloqueia (`403`) qualquer consulta com `orderId` quando o pagamento no Mercado Pago não possui `external_reference` ou diverge do pedido informado.
+    - **Blindagem contra Race Condition (Polling vs. Cancelamento)**: `updateOrderPaymentStatus` nunca permite que uma resposta atrasada do polling sobrescreva um pedido `CANCELADO` (`ESTORNO_SOLICITADO`/`ESTORNADO`) de volta para `PAGO`; `payment-status` retorna `paid: false, failed: true, refunded: true` quando um pagamento é auto-estornado por já estar cancelado; e `handleRefund` sincroniza `"refunded"` (`ESTORNADO`) quando uma cobrança de cartão em `in_process`/`authorized` é revertida antes da captura.
+  - **2. Fim de Pedidos PIX Fantasmas, Zero Roubo de Foco & Performance (`react-best-practices`)**:
+    - `canAutoStartPix` só roda quando `paymentMethod === "PIX"` e o endereço já foi validado (`hasVerifiedAddressForAutoPix`), com `silentFocus: true` para nunca roubar o foco do input enquanto o cliente digita.
+    - Ao trocar de `PIX` para `Crédito`, `Débito` ou `Pagar na Entrega` (ou editar itens da sacola antes de pagar o Pix), o rascunho de Pix não pago é removido (`deleteOrder`), nunca deixando pedidos fantasmas em *Meus Pedidos*.
+    - Em *Meus Pedidos*, pedidos aguardando confirmação online exibem badge âmbar `"Aguardando pagamento"` e ocultam o botão `"Acompanhar no mapa"` até o pagamento ser confirmado.
+    - `HorizontalShelf` agora recebe callback estável `onViewAllCat={handleViewAllSection}` (preservando `React.memo` nas 14 prateleiras da vitrine), escrita de endereço no `localStorage` com debounce de `300ms` e pré-montagem dos Bricks do cartão escalonada em `280ms` após abrir a sacola.
+  - **3. Precisão de Endereço, Motoboy & `/admin` (`database-architect` + `tailwind-design-system`)**:
+    - `verifyCheckoutAddressAsync` garante geocodificação assíncrona antes de finalizar qualquer pedido (PIX, Crédito, Débito ou Pagar na Entrega) caso o cliente clique antes do debounce de 600ms terminar, bloqueando ruas inexistentes; `geocodeAppAddress` deduplica chamadas concorrentes (`inflightGeocode`), rejeita prefixos vazios (`"Rua"`, `"Rua da"`) e aplica trava de 25 km de Hortolândia também no Nominatim.
+    - `isAdegaFallbackCoords` detecta corretamente vizinhos na mesma rua da Adega (`Rua Agnaldo Roberto Zanre` com número diferente de `550`) para geocodificar o número real do cliente.
+    - Em `/motoboy`, a geocodificação em segundo plano usa `inFlightGeocodeRef` por pedido (sem cancelar quando o GPS do motoboy atualiza `orders` a cada 5s) e `resetGeofenceCacheForOrder` (`"Reabrir rota"`) também reseta `entregador: DEFAULT_DRIVER` (origem na Adega) no Supabase.
+    - Em `/admin`, `pendingOverrideWrites` protege edições recentes por 15s contra race condition de `window.focus` e `applyProductOverrides` recalcula `discountPct` automaticamente ao alterar o preço.
 - **Abertura instantânea (0ms) de PIX, Crédito e Débito + Contraste Forte nos Valores + Notificação Flutuante para Baixar o App sem sobrepor o `+18` no cabeçalho (`src/routes/index.tsx`, `src/components/MercadoPagoCardForm.tsx`, `public/sw.js`, `public/manifest.json`, `src/test/app-routing.test.tsx`)**:
   - **Troca 100% instantânea entre Pix, Crédito, Débito e Pagar na Entrega**:
     - Os dois Bricks do Mercado Pago (`cardType="credit"` e `cardType="debit"`) agora são pré-inicializados em segundo plano assim que a sacola abre e mantidos vivos no DOM (alternando visibilidade com `active`), eliminando o `unmount()` / `create()` de 2–3 segundos ao alternar entre Crédito e Débito.

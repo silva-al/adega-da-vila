@@ -85,14 +85,14 @@ interface MercadoPagoCardFormProps {
   amount: number;
   cardType?: "credit" | "debit";
   active?: boolean;
-  items?: Array<{ productId: number; qty: number }>;
+  items?: Array<{ productId: number; qty: number; isCombo?: boolean }>;
   disabled?: boolean;
   disabledReason?: string;
   description: string;
   customerUid?: string;
   payerName?: string;
   payerEmail?: string;
-  onBeforeSubmit?: () => boolean;
+  onBeforeSubmit?: () => boolean | Promise<boolean>;
   onSubmittingChange?: (submitting: boolean) => void;
   onPaymentSuccess: (result: MercadoPagoCardSuccess) => void;
 }
@@ -228,8 +228,9 @@ export function MercadoPagoCardForm({
             }) => {
               // Trava síncrona contra duplo clique / cobrança duplicada
               if (submittingRef.current) return;
-              if (callbacksRef.current.onBeforeSubmit && !callbacksRef.current.onBeforeSubmit()) {
-                return;
+              if (callbacksRef.current.onBeforeSubmit) {
+                const canProceed = await Promise.resolve(callbacksRef.current.onBeforeSubmit());
+                if (!canProceed) return;
               }
 
               submittingRef.current = true;

@@ -35,7 +35,8 @@ export function isAdegaFallbackCoords(lat: number, lng: number, address?: string
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  return !normAddr.includes("agnaldo roberto zanre");
+  // Se o endereço é em outro número da mesma rua (ex.: nº 120 != 550), ainda é fallback da loja!
+  return !/\bagnaldo roberto zanre\b[^•]*\b550\b/i.test(normAddr);
 }
 
 export function stripComplementForMaps(address: string): string {

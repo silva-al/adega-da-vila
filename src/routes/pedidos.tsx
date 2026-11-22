@@ -112,6 +112,11 @@ function SepararPedidosContent() {
       notify(`Pedido ${order.codigo} não pôde ser enviado (pagamento pendente ou já alterado).`);
       return;
     }
+    setReleasingIds((prev) => {
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
