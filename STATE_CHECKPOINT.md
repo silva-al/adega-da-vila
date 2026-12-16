@@ -1,8 +1,22 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 19:16 (-03:00)  
+**Última atualização:** 2026-12-16 19:33 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `e1104d5` (`fix(geocode,checkout): resolve CEP fallback for 13186-606 and allow checkout geo retry`)
+**Último commit antes deste checkpoint:** `95e0074` (`WIP: [auto-checkpoint] verifica CEP 13186-606 em producao e salva estado antes de desligamento`)
+
+## Remoção do Bloco Manual "Chave Pix (CNPJ) 68184839000160 / Copiar CNPJ" (Mantendo Apenas Pix Automático API) — CONCLUÍDA
+- **Causa investigada nos registros reais (15/12)**:
+  - Clientes que copiavam o botão **`Copiar CNPJ` (`68184839000160`)** faziam transferência avulsa fora da cobrança `create-pix` do Mercado Pago (`pendingPixPayment`), deixando a cobrança da API como `expired` sem confirmação automática nem envio para `/pedidos`.
+- **Correção aplicada**:
+  - **`src/routes/index.tsx`**: removido completamente o cartão **`Chave Pix (CNPJ): 68184839000160`** + botão **`Copiar CNPJ`** (e estado/handler `pixKeyCopied` / `handleCopyPixKey`), deixando na aba Pix exclusivamente o **QR Code Pix Oficial** + **`Copiar Código Pix (Confirmação Automática)`** (`000201...` gerado por `/api/mercadopago/create-pix` na conta Mercado Pago).
+  - **`src/test/app-routing.test.tsx`**: adicionada regressão garantindo ausência de `"Copiar CNPJ"` e presença de `"Copiar Código Pix (Confirmação Automática)"`.
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint src/routes/index.tsx src/test/app-routing.test.tsx --rule "prettier/prettier: off"`: **0 erros**.
+  - `npm test` (`vitest run`): **5 arquivos, 45/45 testes passando**.
+  - `npm run build`: validado antes do push.
+- **Próximos passos / pendências**:
+  - Aguardar deploy automático da Vercel a partir de `origin/main` e confirmar teste de pagamento Pix (via botão `Copiar Código Pix (Confirmação Automática)` ou QR Code).
 
 ## Checkpoint de Segurança & Verificação em Produção (CEP `13186-606`) — CONCLUÍDA
 - **Verificação ao vivo do CEP `13186-606` (*Travessa Comendador José Francisco Fernandes, Parque Gabriel, Hortolândia/SP*)**:

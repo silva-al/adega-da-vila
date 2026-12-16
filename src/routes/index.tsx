@@ -77,7 +77,6 @@ import {
   isAdegaFallbackCoords,
 } from "@/lib/routeOrder";
 import {
-  PIX_KEY,
   getRefundCustomerGuidance,
   isAwaitingOnlinePayment,
   isMercadoPagoConfigured,
@@ -494,7 +493,6 @@ function Index() {
   );
   const toastTimerRef = useRef<number | null>(null);
   const pixCopyTimerRef = useRef<number | null>(null);
-  const pixKeyCopyTimerRef = useRef<number | null>(null);
   const notifiedPaidIdsRef = useRef<Set<string>>(new Set());
   const submittingOrderRef = useRef(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -527,13 +525,6 @@ function Index() {
     setPixCopied(true);
     if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
     pixCopyTimerRef.current = window.setTimeout(() => setPixCopied(false), 2500);
-  };
-
-  const handleCopyPixKey = () => {
-    void copyTextToClipboard(PIX_KEY);
-    setPixKeyCopied(true);
-    if (pixKeyCopyTimerRef.current !== null) window.clearTimeout(pixKeyCopyTimerRef.current);
-    pixKeyCopyTimerRef.current = window.setTimeout(() => setPixKeyCopied(false), 2500);
   };
 
   const stopGpsWatch = () => {
@@ -630,10 +621,8 @@ function Index() {
       cepAbortRef.current?.abort();
       const toastTimer = toastTimerRef.current;
       const pixCopyTimer = pixCopyTimerRef.current;
-      const pixKeyCopyTimer = pixKeyCopyTimerRef.current;
       if (toastTimer !== null) window.clearTimeout(toastTimer);
       if (pixCopyTimer !== null) window.clearTimeout(pixCopyTimer);
-      if (pixKeyCopyTimer !== null) window.clearTimeout(pixKeyCopyTimer);
     };
   }, []);
 
@@ -671,7 +660,6 @@ function Index() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
   const [pixCopied, setPixCopied] = useState(false);
-  const [pixKeyCopied, setPixKeyCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
   const [pendingPixPayment, setPendingPixPayment] = useState<{
@@ -5011,35 +4999,6 @@ function Index() {
 
                   {paymentMethod === "PIX" && (
                     <div className="adega-inset space-y-3 rounded-2xl border-primary/45 p-3.5">
-                      {/* Chave Pix CNPJ oficial da empresa sempre visível na aba Pix */}
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/35 bg-card/90 px-3 py-2.5 text-xs shadow-sm">
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-extrabold tracking-wider text-primary uppercase">
-                            Chave Pix (CNPJ)
-                          </span>
-                          <span className="font-mono text-sm font-black text-white">
-                            {PIX_KEY}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyPixKey}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-primary/50 bg-primary/20 px-3 py-1.5 text-[11px] font-black text-primary transition hover:bg-primary/30"
-                        >
-                          {pixKeyCopied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              <span>CNPJ Copiado!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              <span>Copiar CNPJ</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
                       {isMercadoPagoConfigured && (
                         pendingPixPayment ? (
                           <div className="flex flex-col items-center gap-3">

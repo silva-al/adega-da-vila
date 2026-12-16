@@ -50,6 +50,8 @@ describe("App routing", () => {
     expect(indexRaw).not.toContain('key="mp-brick-credit"');
     expect(indexRaw).not.toContain('key="mp-brick-debit"');
     expect(indexRaw).toContain("allowGeoRetry: !options?.silentFocus");
+    expect(indexRaw).not.toContain("Copiar CNPJ");
+    expect(indexRaw).toContain("Copiar Código Pix (Confirmação Automática)");
   });
 
   it("allows all CEP and geocoding providers in server CSP connect-src", () => {
