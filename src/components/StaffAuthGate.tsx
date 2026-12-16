@@ -8,7 +8,6 @@ interface StaffAuthGateProps {
   role: PanelRole;
   title: string;
   subtitle: string;
-  topSlot?: ReactNode;
   children: ReactNode;
 }
 
@@ -16,7 +15,6 @@ export default function StaffAuthGate({
   role,
   title,
   subtitle,
-  topSlot,
   children,
 }: StaffAuthGateProps) {
   const [status, setStatus] = useState<"loading" | "locked" | "open" | "error">("loading");
@@ -148,8 +146,7 @@ export default function StaffAuthGate({
 
   if (status === "locked") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-10 text-foreground">
-        {topSlot && <div className="w-full max-w-sm">{topSlot}</div>}
+      <div className="flex min-h-screen items-center justify-center px-4 py-10 text-foreground">
         <div className="adega-card-premium w-full max-w-sm rounded-3xl p-6">
           <div className="mb-5 text-center">
             <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/40">

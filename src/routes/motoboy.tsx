@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Bell,
   Bike,
@@ -14,7 +14,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import StaffAuthGate from "@/components/StaffAuthGate";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
@@ -411,19 +410,19 @@ function MotoboyContent() {
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
-            <a
-              href="/pedidos"
+            <Link
+              to="/pedidos"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
             >
               <span>Separar Pedidos</span>
-            </a>
-            <a
-              href="/"
+            </Link>
+            <Link
+              to="/"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Ver Loja</span>
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -498,12 +497,6 @@ function MotoboyContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
-        <PwaInstallPrompt
-          appKey="motoboy"
-          bannerText="📲 Baixe o App do Motoboy no celular!"
-          modalTitle="Instalar App do Motoboy"
-          modalSubtitle="Acesso rápido em 1 toque para rotas e GPS"
-        />
         {notifSupported && notifPerm === "default" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-amber-200">
@@ -1230,14 +1223,6 @@ function MotoboyPage() {
       role="motoboy"
       title="App do Motoboy • Adega da Vila"
       subtitle="Acesso restrito aos entregadores cadastrados."
-      topSlot={
-        <PwaInstallPrompt
-          appKey="motoboy"
-          bannerText="📲 Baixe o App do Motoboy no celular!"
-          modalTitle="Instalar App do Motoboy"
-          modalSubtitle="Acesso rápido em 1 toque para rotas e GPS"
-        />
-      }
     >
       <MotoboyContent />
     </StaffAuthGate>

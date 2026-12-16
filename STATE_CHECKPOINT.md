@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 20:38 (-03:00)  
+**Última atualização:** 2026-12-16 20:45 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `e6ecef0` (`feat(motoboy,pwa): live driver GPS from current location and install prompts on /pedidos and /motoboy`)
+**Último commit antes deste checkpoint:** `97666a3` (`fix(pwa): isolate /pedidos and /motoboy scopes, show install banner on PIN screen`)
+
+## Remoção das Mensagens de Baixar App em `/pedidos` e `/motoboy` (A Pedido do Usuário) — CONCLUÍDA
+- **Mudança aplicada**:
+  - Removidos `PwaInstallPrompt.tsx`, `pwaInstall.ts`, `manifest-pedidos.json` e `manifest-motoboy.json`, além do `topSlot` em `StaffAuthGate.tsx`, mantendo os avisos de instalação apenas na loja (`/`) e preservando integralmente o rastreamento GPS dinâmico do motoboy.
+  - **`src/routes/pedidos.tsx` & `src/routes/motoboy.tsx`**: restaurados os `<Link>` SPA e cabeçalhos limpos sem banners de instalação.
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint ... --rule "prettier/prettier: off"`: **0 erros**.
+  - `npm test` (`vitest run`): **6 arquivos, 49/49 testes passando**.
+  - `npm run build`: **client + SSR + Nitro OK**.
 
 ## Correção de Escopo PWA + Exibição na Tela de PIN (`StaffAuthGate`) para Baixar `/pedidos` e `/motoboy` Igual à Loja — CONCLUÍDA
 - **Causas identificadas para o aviso/instalação não aparecer igual à loja**:

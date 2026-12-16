@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Bell,
   Bike,
@@ -9,7 +9,6 @@ import {
   Store,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import StaffAuthGate from "@/components/StaffAuthGate";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
@@ -200,21 +199,21 @@ function SepararPedidosContent() {
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
-            <a
-              href="/motoboy"
+            <Link
+              to="/motoboy"
               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20 sm:px-3.5"
             >
               <Bike className="h-3.5 w-3.5 shrink-0" />
               <span>Motoboy</span>
-            </a>
-            <a
-              href="/"
+            </Link>
+            <Link
+              to="/"
               aria-label="Voltar para a Loja"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08] sm:px-3.5"
             >
               <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span>Ver Loja</span>
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -229,12 +228,6 @@ function SepararPedidosContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
-        <PwaInstallPrompt
-          appKey="pedidos"
-          bannerText="📲 Baixe o App de Pedidos no celular!"
-          modalTitle="Instalar App de Pedidos"
-          modalSubtitle="Acesso rápido em 1 toque para separar pedidos"
-        />
         {notifSupported && notifPerm === "default" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-amber-200">
@@ -407,14 +400,6 @@ function SepararPedidosPage() {
       role="pedidos"
       title="Painel da Adega • Separar Pedidos"
       subtitle="Acesso restrito à equipe da Adega da Vila."
-      topSlot={
-        <PwaInstallPrompt
-          appKey="pedidos"
-          bannerText="📲 Baixe o App de Pedidos no celular!"
-          modalTitle="Instalar App de Pedidos"
-          modalSubtitle="Acesso rápido em 1 toque para separar pedidos"
-        />
-      }
     >
       <SepararPedidosContent />
     </StaffAuthGate>

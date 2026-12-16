@@ -19,57 +19,30 @@ describe("App routing", () => {
     }
   });
 
-  it("configures PWA manifests for store (/), pedidos (/pedidos), and motoboy (/motoboy) with minimal-ui", () => {
-    const cases = [
-      { file: "public/manifest.json", id: "/", startUrl: "/", scope: "/" },
-      {
-        file: "public/manifest-pedidos.json",
-        id: "/pedidos",
-        startUrl: "/pedidos?source=pwa",
-        scope: "/pedidos",
-      },
-      {
-        file: "public/manifest-motoboy.json",
-        id: "/motoboy",
-        startUrl: "/motoboy?source=pwa",
-        scope: "/motoboy",
-      },
-    ];
+  it("configures PWA manifest with minimal-ui to suppress Chrome Android URL copy popup", () => {
+    const raw = readFileSync(resolve(process.cwd(), "public/manifest.json"), "utf8");
+    const manifest = JSON.parse(raw) as {
+      id?: string;
+      start_url?: string;
+      scope?: string;
+      display?: string;
+      theme_color?: string;
+      background_color?: string;
+    };
 
-    for (const c of cases) {
-      const raw = readFileSync(resolve(process.cwd(), c.file), "utf8");
-      const manifest = JSON.parse(raw) as {
-        id?: string;
-        start_url?: string;
-        scope?: string;
-        display?: string;
-        theme_color?: string;
-        background_color?: string;
-      };
-
-      expect(manifest.id).toBe(c.id);
-      expect(manifest.start_url).toBe(c.startUrl);
-      expect(manifest.scope).toBe(c.scope);
-      expect(manifest.display).toBe("minimal-ui");
-      expect(manifest.theme_color).toBe("#0e0b06");
-      expect(manifest.background_color).toBe("#0e0b06");
-    }
-
-    const rootRaw = readFileSync(resolve(process.cwd(), "src/routes/__root.tsx"), "utf8");
-    expect(rootRaw).toContain("/manifest-pedidos.json");
-    expect(rootRaw).toContain("/manifest-motoboy.json");
+    expect(manifest.id).toBe("/");
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.scope).toBe("/");
+    expect(manifest.display).toBe("minimal-ui");
+    expect(manifest.theme_color).toBe("#0e0b06");
+    expect(manifest.background_color).toBe("#0e0b06");
   });
 
-  it("renders PWA install prompt banners in /pedidos and /motoboy and tracks motoboy live GPS", () => {
-    const pedidosRaw = readFileSync(resolve(process.cwd(), "src/routes/pedidos.tsx"), "utf8");
-    expect(pedidosRaw).toContain("<PwaInstallPrompt");
-    expect(pedidosRaw).toContain("Baixe o App de Pedidos no celular!");
-
+  it("tracks motoboy live GPS from current location without fixed origin lock", () => {
     const motoboyRaw = readFileSync(resolve(process.cwd(), "src/routes/motoboy.tsx"), "utf8");
-    expect(motoboyRaw).toContain("<PwaInstallPrompt");
-    expect(motoboyRaw).toContain("Baixe o App do Motoboy no celular!");
     expect(motoboyRaw).toContain("driverOriginParam");
     expect(motoboyRaw).toContain("setDriverLiveSnapshot");
+    expect(motoboyRaw).not.toContain("standby_far");
   });
 
   it("registers fetch handler in public/sw.js and install prompt banner in store home without standalone popup", () => {

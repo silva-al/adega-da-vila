@@ -34,11 +34,6 @@ import {
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import PixQrCode from "@/components/PixQrCode";
-import {
-  clearDeferredInstallPrompt,
-  getDeferredInstallPrompt,
-  type BeforeInstallPromptEvent,
-} from "@/lib/pwaInstall";
 import MercadoPagoCardForm, {
   preloadMercadoPagoSdk,
   type MercadoPagoCardSuccess,
@@ -152,6 +147,12 @@ const LEGACY_ADDRESS_STORAGE_KEY = "adega_address_v1";
 const PENDING_PIX_STORAGE_KEY = "adega_pending_pix_v1";
 const PWA_INSTALL_DISMISSED_KEY = "adega_pwa_banner_dismissed_v1";
 const PWA_INSTALLED_STORAGE_KEY = "adega_pwa_app_installed_v1";
+
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: string[];
+  readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+  prompt(): Promise<void>;
+}
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
 
 interface ComboCartItem {
@@ -741,12 +742,8 @@ function Index() {
       // ignore
     }
 
-    const existingPrompt = getDeferredInstallPrompt();
-    const isInstalledNow = Boolean(isRunningInAppWindow || (persistedInstalled && !existingPrompt));
+    const isInstalledNow = Boolean(isRunningInAppWindow || persistedInstalled);
     setIsAppInstalled(isInstalledNow);
-    if (existingPrompt) {
-      setDeferredInstallPrompt(existingPrompt);
-    }
 
     // Verifica também via API nativa do Chrome Android se o PWA já está instalado no celular
     const navWithRelated = window.navigator as Navigator & {
@@ -850,11 +847,10 @@ function Index() {
 
   const handleInstallAppClick = async () => {
     setInstallPromptToastOpen(false);
-    const promptToUse = deferredInstallPrompt ?? getDeferredInstallPrompt();
-    if (promptToUse) {
+    if (deferredInstallPrompt) {
       try {
-        await promptToUse.prompt();
-        const choice = await promptToUse.userChoice;
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
         if (choice.outcome === "accepted") {
           try {
             window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
@@ -863,7 +859,6 @@ function Index() {
           }
           setIsAppInstalled(true);
           setDeferredInstallPrompt(null);
-          clearDeferredInstallPrompt();
         }
       } catch {
         setInstallGuideModalOpen(true);
