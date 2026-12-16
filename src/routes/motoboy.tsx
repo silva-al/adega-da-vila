@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import {
   Bell,
   Bike,
@@ -411,19 +411,19 @@ function MotoboyContent() {
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
-            <Link
-              to="/pedidos"
+            <a
+              href="/pedidos"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
             >
               <span>Separar Pedidos</span>
-            </Link>
-            <Link
-              to="/"
+            </a>
+            <a
+              href="/"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Ver Loja</span>
-            </Link>
+            </a>
           </div>
         </div>
 
@@ -1230,6 +1230,14 @@ function MotoboyPage() {
       role="motoboy"
       title="App do Motoboy • Adega da Vila"
       subtitle="Acesso restrito aos entregadores cadastrados."
+      topSlot={
+        <PwaInstallPrompt
+          appKey="motoboy"
+          bannerText="📲 Baixe o App do Motoboy no celular!"
+          modalTitle="Instalar App do Motoboy"
+          modalSubtitle="Acesso rápido em 1 toque para rotas e GPS"
+        />
+      }
     >
       <MotoboyContent />
     </StaffAuthGate>

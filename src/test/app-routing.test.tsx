@@ -21,9 +21,19 @@ describe("App routing", () => {
 
   it("configures PWA manifests for store (/), pedidos (/pedidos), and motoboy (/motoboy) with minimal-ui", () => {
     const cases = [
-      { file: "public/manifest.json", id: "/", startUrl: "/" },
-      { file: "public/manifest-pedidos.json", id: "/pedidos", startUrl: "/pedidos" },
-      { file: "public/manifest-motoboy.json", id: "/motoboy", startUrl: "/motoboy" },
+      { file: "public/manifest.json", id: "/", startUrl: "/", scope: "/" },
+      {
+        file: "public/manifest-pedidos.json",
+        id: "/pedidos",
+        startUrl: "/pedidos?source=pwa",
+        scope: "/pedidos",
+      },
+      {
+        file: "public/manifest-motoboy.json",
+        id: "/motoboy",
+        startUrl: "/motoboy?source=pwa",
+        scope: "/motoboy",
+      },
     ];
 
     for (const c of cases) {
@@ -39,7 +49,7 @@ describe("App routing", () => {
 
       expect(manifest.id).toBe(c.id);
       expect(manifest.start_url).toBe(c.startUrl);
-      expect(manifest.scope).toBe("/");
+      expect(manifest.scope).toBe(c.scope);
       expect(manifest.display).toBe("minimal-ui");
       expect(manifest.theme_color).toBe("#0e0b06");
       expect(manifest.background_color).toBe("#0e0b06");

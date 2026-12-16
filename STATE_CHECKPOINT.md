@@ -1,8 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 20:32 (-03:00)  
+**Última atualização:** 2026-12-16 20:38 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `e26b129` (`fix(pix): render real scannable SVG QR code instead of decorative icon fallback`)
+**Último commit antes deste checkpoint:** `e6ecef0` (`feat(motoboy,pwa): live driver GPS from current location and install prompts on /pedidos and /motoboy`)
+
+## Correção de Escopo PWA + Exibição na Tela de PIN (`StaffAuthGate`) para Baixar `/pedidos` e `/motoboy` Igual à Loja — CONCLUÍDA
+- **Causas identificadas para o aviso/instalação não aparecer igual à loja**:
+  1. `manifest-pedidos.json` e `manifest-motoboy.json` usavam `"scope": "/"`, colidindo com o escopo do app da loja (`/`), fazendo o Chrome tratar `/pedidos` e `/motoboy` como parte do app da loja já instalado e bloqueando a instalação separada.
+  2. Quando o painel exigia PIN (`StaffAuthGate` no estado `locked`), `<PwaInstallPrompt>` ficava oculto pois só montava após o login.
+  3. Ao abrir `/pedidos` ou `/motoboy` a partir de links dentro do app da loja já instalado (`minimal-ui`), `isRunningInInstalledPwaWindow()` ocultava o banner mesmo que o painel separado ainda não estivesse instalado.
+- **Correções aplicadas**:
+  - **`public/manifest-pedidos.json` & `public/manifest-motoboy.json`**: escopos isolados (`"scope": "/pedidos"`, `"start_url": "/pedidos?source=pwa"` e `"scope": "/motoboy"`, `"start_url": "/motoboy?source=pwa"`).
+  - **`src/components/StaffAuthGate.tsx`**, **`src/routes/pedidos.tsx`** e **`src/routes/motoboy.tsx`**: `topSlot` exibe `<PwaInstallPrompt>` já na tela de PIN, e links entre loja/pedidos/motoboy usam navegação direta (`<a href="...">`) para carregar o manifest correto da rota.
+  - **`src/components/PwaInstallPrompt.tsx`**: só marca o app como instalado automaticamente quando aberto com `?source=pwa` (ou via `appinstalled` / `localStorage` próprio), oferecendo botão `"Abrir no navegador"` caso o usuário tenha aberto o link por dentro do app da loja.
+- **Validação**: `npx tsc --noEmit` (0 erros), `eslint` (0 erros), `npm test` (6 arquivos, 49/49 passando), `npm run build` OK.
 
 ## GPS Dinâmico do Motoboy (Na Adega ou em Rota) + Rastreio ao Vivo para o Cliente + Baixar App em `/pedidos` e `/motoboy` — CONCLUÍDA
 - **Mudanças implementadas**:

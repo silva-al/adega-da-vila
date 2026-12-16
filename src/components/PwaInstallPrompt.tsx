@@ -1,4 +1,4 @@
-import { Download, Smartphone, X } from "lucide-react";
+import { Download, ExternalLink, Smartphone, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   clearDeferredInstallPrompt,
@@ -27,6 +27,7 @@ export default function PwaInstallPrompt({
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(true);
+  const [isInsideAnotherPwa, setIsInsideAnotherPwa] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [toastOpen, setToastOpen] = useState(false);
   const [isTopBannerInView, setIsTopBannerInView] = useState(true);
@@ -39,10 +40,13 @@ export default function PwaInstallPrompt({
     initPwaInstallListener();
 
     const runningAsApp = isRunningInInstalledPwaWindow();
+    const launchedThisApp =
+      new URLSearchParams(window.location.search).get("source") === "pwa";
+
     let persistedInstalled = false;
     try {
       persistedInstalled = window.localStorage.getItem(installedStorageKey) === "1";
-      if (runningAsApp && !persistedInstalled) {
+      if (runningAsApp && launchedThisApp && !persistedInstalled) {
         window.localStorage.setItem(installedStorageKey, "1");
         persistedInstalled = true;
       }
@@ -51,8 +55,11 @@ export default function PwaInstallPrompt({
     }
 
     const existingPrompt = getDeferredInstallPrompt();
-    const isInstalledNow = Boolean(runningAsApp || (persistedInstalled && !existingPrompt));
-    setIsAppInstalled(isInstalledNow);
+    const isThisAppInstalled = Boolean(
+      (runningAsApp && launchedThisApp) || (persistedInstalled && !existingPrompt),
+    );
+    setIsInsideAnotherPwa(runningAsApp && !isThisAppInstalled);
+    setIsAppInstalled(isThisAppInstalled);
     setDeferredPrompt(existingPrompt);
     setIsIosDevice(/iPad|iPhone|iPod/i.test(window.navigator.userAgent || ""));
 
@@ -66,7 +73,7 @@ export default function PwaInstallPrompt({
       // ignore
     }
 
-    if (!isInstalledNow && !dismissedInSession) {
+    if (!isThisAppInstalled && !dismissedInSession) {
       setToastOpen(true);
     }
 
@@ -79,6 +86,7 @@ export default function PwaInstallPrompt({
           // ignore
         }
         setIsAppInstalled(false);
+        setIsInsideAnotherPwa(false);
         setDeferredPrompt(nextPrompt);
         if (!dismissedInSession) {
           setDismissed(false);
@@ -279,6 +287,26 @@ export default function PwaInstallPrompt({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {isInsideAnotherPwa && (
+              <div className="mt-4 space-y-2 rounded-2xl border border-primary/35 bg-primary/10 p-3 text-xs text-white/90">
+                <p className="font-bold text-primary">
+                  Você abriu este link por dentro de outro App da Adega.
+                </p>
+                <p className="text-[11px] leading-relaxed text-white/80">
+                  Abra no navegador para baixar este painel como um aplicativo separado na tela inicial:
+                </p>
+                <a
+                  href={`/${appKey}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="adega-btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-black"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Abrir no navegador</span>
+                </a>
+              </div>
+            )}
 
             <div className="mt-4 space-y-3 text-xs font-semibold text-white/95">
               {isIosDevice ? (
