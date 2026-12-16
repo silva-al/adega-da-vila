@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import StaffAuthGate from "@/components/StaffAuthGate";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
@@ -21,9 +22,11 @@ import {
   brl,
   cancelOrderDelivery,
   clearCancelledOrders,
+  clearDriverLiveSnapshot,
   deleteOrder,
   resetGeofenceCacheForOrder,
   retryOrderRefund,
+  setDriverLiveSnapshot,
   updateActiveDeliveriesDriverLocation,
   updateOrderClienteCoords,
   updateOrderDistance,
@@ -78,8 +81,8 @@ function getRouteStopLabel(index: number): string {
 type MotoboyTab = "novos" | "em_rota" | "entregues";
 
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
-const ADEGA_DEPARTURE_RADIUS_METERS = 100;
-const MAX_DRIVER_GPS_ACCURACY_METERS = 65;
+const ADEGA_PRESENCE_RADIUS_METERS = 120;
+const MAX_DRIVER_GPS_ACCURACY_METERS = 250;
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -107,13 +110,16 @@ function MotoboyContent() {
   const [confirmClearCancelled, setConfirmClearCancelled] = useState(false);
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
   const [driverGpsStatus, setDriverGpsStatus] = useState<
-    "idle" | "active" | "standby_far" | "error"
+    "idle" | "active" | "low_accuracy" | "error"
   >("idle");
   const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
+  const [driverLiveCoords, setDriverLiveCoords] = useState<{ lat: number; lng: number } | null>(
+    null,
+  );
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
-  const departedFromAdegaRef = useRef(false);
+  const driverLiveCoordsRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
   const completedGeocodeRef = useRef<Set<string>>(new Set());
   const inFlightGeocodeRef = useRef<Set<string>>(new Set());
   const unmountedRef = useRef(false);
@@ -227,12 +233,14 @@ function MotoboyContent() {
       } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
       else e.push(o);
     }
+    const originForSort =
+      driverGpsStatus === "active" && driverLiveCoords ? driverLiveCoords : ADEGA_ORIGIN;
     return {
       novos: n,
-      emRota: sortOrdersNearestToFarthest(r, ADEGA_ORIGIN, geocodedCoords),
+      emRota: sortOrdersNearestToFarthest(r, originForSort, geocodedCoords),
       entregues: e,
     };
-  }, [orders, geocodedCoords]);
+  }, [orders, geocodedCoords, driverLiveCoords, driverGpsStatus]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
 
@@ -260,9 +268,28 @@ function MotoboyContent() {
     );
   }, [novos]);
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
+  const driverOriginParam = useMemo(
+    () =>
+      driverGpsStatus === "active" && driverLiveCoords
+        ? `${driverLiveCoords.lat.toFixed(6)},${driverLiveCoords.lng.toFixed(6)}`
+        : undefined,
+    [driverGpsStatus, driverLiveCoords],
+  );
+  const isAtAdegaNow = useMemo(
+    () =>
+      driverGpsStatus === "active" && driverLiveCoords
+        ? haversineMeters(
+            driverLiveCoords.lat,
+            driverLiveCoords.lng,
+            ADEGA_ORIGIN.lat,
+            ADEGA_ORIGIN.lng,
+          ) <= ADEGA_PRESENCE_RADIUS_METERS
+        : false,
+    [driverGpsStatus, driverLiveCoords],
+  );
   const fullRouteMapsUrl = useMemo(
-    () => buildMultiStopMapsUrl(emRota, geocodedCoords),
-    [emRota, geocodedCoords],
+    () => buildMultiStopMapsUrl(emRota, geocodedCoords, driverOriginParam),
+    [emRota, geocodedCoords, driverOriginParam],
   );
   const hasActiveRoute = emRota.length > 0;
 
@@ -272,29 +299,21 @@ function MotoboyContent() {
   const geocodedCoordsRef = useRef(geocodedCoords);
   geocodedCoordsRef.current = geocodedCoords;
 
-  // Cada novo pedido que entra na rota SEMPRE parte da Adega: a flag de "já saiu da loja" é zerada
-  // para o GPS de outra entrega (ou de casa) nunca sobrescrever a origem do pedido novo.
-  const knownRouteIdsRef = useRef<Set<string>>(new Set());
+  // Assim que uma corrida entra em rota e já temos GPS ao vivo do motoboy, envia a posição dele
+  // imediatamente para o cliente (esteja ele na Adega ou em deslocamento).
+  const activeOrdersWithoutGpsCount = emRota.filter(
+    (o) => !o.entregador?.gpsAtualizadoEm,
+  ).length;
   useEffect(() => {
-    const ids = new Set(emRota.map((o) => o.id));
-    let added = false;
-    ids.forEach((id) => {
-      if (!knownRouteIdsRef.current.has(id)) added = true;
-    });
-    if (added) departedFromAdegaRef.current = false;
-    knownRouteIdsRef.current = ids;
-  }, [emRota]);
+    if (activeOrdersWithoutGpsCount === 0) return;
+    const live = driverLiveCoordsRef.current;
+    if (!live) return;
+    updateActiveDeliveriesDriverLocation(live.lat, live.lng, live.accuracy);
+  }, [activeOrdersWithoutGpsCount]);
 
   useEffect(() => {
-    if (
-      typeof navigator === "undefined" ||
-      !("geolocation" in navigator) ||
-      !hasActiveRoute
-    ) {
-      if (!hasActiveRoute) {
-        departedFromAdegaRef.current = false;
-      }
-      setDriverGpsStatus("idle");
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setDriverGpsStatus("error");
       return;
     }
 
@@ -303,36 +322,24 @@ function MotoboyContent() {
         const driverLat = pos.coords.latitude;
         const driverLng = pos.coords.longitude;
         const accuracy = Math.round(pos.coords.accuracy);
-        const distFromAdega = haversineMeters(
-          driverLat,
-          driverLng,
-          ADEGA_ORIGIN.lat,
-          ADEGA_ORIGIN.lng,
-        );
         setDriverGpsAccuracy(accuracy);
 
-        // Só libera transmissão GPS ao vivo quando o motoboy realmente está fisicamente na fachada da Adega
-        // (<= 100m com GPS móvel preciso <= 65m). Evita sobrescrever a moto com GPS de casa/notebook fora da loja.
-        if (
-          distFromAdega <= ADEGA_DEPARTURE_RADIUS_METERS &&
-          accuracy <= MAX_DRIVER_GPS_ACCURACY_METERS
-        ) {
-          departedFromAdegaRef.current = true;
-        }
-
-        if (!departedFromAdegaRef.current) {
-          setDriverGpsStatus("standby_far");
+        if (accuracy > MAX_DRIVER_GPS_ACCURACY_METERS) {
+          setDriverGpsStatus("low_accuracy");
           return;
         }
 
-        if (accuracy > 120) {
-          return;
-        }
-
+        const nextCoords = { lat: driverLat, lng: driverLng };
+        driverLiveCoordsRef.current = { ...nextCoords, accuracy };
+        setDriverLiveSnapshot(driverLat, driverLng, accuracy);
+        setDriverLiveCoords(nextCoords);
         setDriverGpsStatus("active");
-        updateActiveDeliveriesDriverLocation(driverLat, driverLng, accuracy);
 
         const currentRoute = emRotaRef.current;
+        if (currentRoute.length === 0) return;
+
+        updateActiveDeliveriesDriverLocation(driverLat, driverLng, accuracy);
+
         const currentGeo = geocodedCoordsRef.current;
         for (const order of currentRoute) {
           if (
@@ -365,13 +372,16 @@ function MotoboyContent() {
         }
       },
       () => {
+        driverLiveCoordsRef.current = null;
+        setDriverLiveCoords(null);
+        clearDriverLiveSnapshot();
         setDriverGpsStatus("error");
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [hasActiveRoute, gpsRetryCount]);
+  }, [gpsRetryCount]);
 
   return (
     <div className="min-h-screen pb-16 text-foreground">
@@ -488,6 +498,12 @@ function MotoboyContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        <PwaInstallPrompt
+          appKey="motoboy"
+          bannerText="📲 Baixe o App do Motoboy no celular!"
+          modalTitle="Instalar App do Motoboy"
+          modalSubtitle="Acesso rápido em 1 toque para rotas e GPS"
+        />
         {notifSupported && notifPerm === "default" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-amber-200">
@@ -503,33 +519,35 @@ function MotoboyContent() {
             </button>
           </div>
         )}
-        {hasActiveRoute && (
+        {(hasActiveRoute || driverGpsStatus !== "idle") && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${driverGpsStatus === "active"
               ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
               : driverGpsStatus === "error"
                 ? "border-destructive/40 bg-destructive/10 text-destructive"
-                : driverGpsStatus === "standby_far"
+                : driverGpsStatus === "low_accuracy"
                   ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
                   : "border-sky-500/35 bg-sky-500/10 text-sky-300"
               }`}
           >
             <span className="min-w-0 flex-1">
               {driverGpsStatus === "active"
-                ? `📡 GPS ao vivo transmitindo para os clientes${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} • aviso 500m automático`
+                ? isAtAdegaNow
+                  ? `📍 Na Adega da Vila • GPS ao vivo ativo${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""}${hasActiveRoute ? " (cliente vendo sua posição)" : ""}`
+                  : `🛵 GPS ao vivo ativo${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""}${hasActiveRoute ? " • cliente vendo onde você está" : ""}`
                 : driverGpsStatus === "error"
-                  ? "⚠️ Ative a localização (GPS) do celular para o cliente acompanhar você no mapa e receber o aviso de 500m"
-                  : driverGpsStatus === "standby_far"
-                    ? "📍 Saída fixada na Adega da Vila — o GPS ao vivo começa automaticamente ao sair da loja."
+                  ? "⚠️ Ative a localização (GPS) do celular para o cliente saber onde você está no mapa"
+                  : driverGpsStatus === "low_accuracy"
+                    ? `📡 Sinal GPS fraco${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} — ative a precisão alta do celular; rotas no Maps usam sua posição atual.`
                     : "📡 Conectando GPS do motoboy..."}
             </span>
-            {driverGpsStatus === "error" && (
+            {(driverGpsStatus === "error" || driverGpsStatus === "low_accuracy") && (
               <button
                 type="button"
                 onClick={() => setGpsRetryCount((c) => c + 1)}
                 className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground shadow-sm"
               >
-                Ativar GPS
+                Atualizar GPS
               </button>
             )}
           </div>
@@ -572,21 +590,31 @@ function MotoboyContent() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="font-display text-sm font-extrabold text-emerald-300">
-                  Rotas da Adega ({emRota.length}{" "}
+                  Rotas da Entrega ({emRota.length}{" "}
                   {emRota.length === 1 ? "entrega" : "entregas"} • mais perto → mais longe)
                 </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Ordenado da entrega mais próxima da adega até a mais longe. Ao concluir uma, a próxima rota já abre.
+                  Ordenado da entrega mais próxima de onde você está até a mais longe. Ao concluir uma, a próxima rota já abre.
                 </p>
               </div>
               <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                Base: Adega da Vila
+                {driverGpsStatus === "active" && driverLiveCoords
+                  ? isAtAdegaNow
+                    ? "Saída: Na Adega da Vila"
+                    : "Saída: Onde você está"
+                  : "Saída: GPS do aparelho"}
               </span>
             </div>
             {/* Visão geral numerada de todas as entregas da rota */}
             <div className="adega-inset mt-3 space-y-1.5 rounded-2xl p-3">
               <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
-                Ordem das entregas (saída da Adega)
+                Ordem das entregas (
+                {driverGpsStatus === "active" && driverLiveCoords
+                  ? isAtAdegaNow
+                    ? "saída da Adega"
+                    : "da sua posição atual"
+                  : "GPS do aparelho"}
+                )
               </p>
               {emRota.map((stop, stopIdx) => {
                 const km = getOrderDistanceKm(stop, geocodedCoords);
@@ -701,8 +729,8 @@ function MotoboyContent() {
           </div>
         ) : (
           activeList.map((order, index) => {
-            const mapsUrl = buildMapsDirectionsUrl(order, undefined, geocodedCoords);
-            const mapsTextUrl = buildMapsTextDirectionsUrl(order);
+            const mapsUrl = buildMapsDirectionsUrl(order, driverOriginParam, geocodedCoords);
+            const mapsTextUrl = buildMapsTextDirectionsUrl(order, driverOriginParam);
             const mapsUsesCoords = mapsUrl !== mapsTextUrl;
             const isNew = order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
@@ -938,7 +966,7 @@ function MotoboyContent() {
                         </a>
                       ) : (
                         (() => {
-                          const pinUrl = getOrderGpsPinUrl(order);
+                          const pinUrl = getOrderGpsPinUrl(order, driverOriginParam);
                           if (!pinUrl) return null;
                           return (
                             <a
@@ -1002,7 +1030,7 @@ function MotoboyContent() {
                             window.open(
                               buildMapsDirectionsUrl(
                                 nextStop,
-                                getMapsDestination(order, geocodedCoords),
+                                driverOriginParam,
                                 geocodedCoords,
                               ),
                               "_blank",

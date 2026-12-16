@@ -9,6 +9,7 @@ import {
   Store,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import PwaInstallPrompt from "@/components/PwaInstallPrompt";
 import StaffAuthGate from "@/components/StaffAuthGate";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
@@ -228,6 +229,12 @@ function SepararPedidosContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        <PwaInstallPrompt
+          appKey="pedidos"
+          bannerText="📲 Baixe o App de Pedidos no celular!"
+          modalTitle="Instalar App de Pedidos"
+          modalSubtitle="Acesso rápido em 1 toque para separar pedidos"
+        />
         {notifSupported && notifPerm === "default" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-amber-200">

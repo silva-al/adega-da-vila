@@ -34,6 +34,11 @@ import {
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import PixQrCode from "@/components/PixQrCode";
+import {
+  clearDeferredInstallPrompt,
+  getDeferredInstallPrompt,
+  type BeforeInstallPromptEvent,
+} from "@/lib/pwaInstall";
 import MercadoPagoCardForm, {
   preloadMercadoPagoSdk,
   type MercadoPagoCardSuccess,
@@ -147,12 +152,6 @@ const LEGACY_ADDRESS_STORAGE_KEY = "adega_address_v1";
 const PENDING_PIX_STORAGE_KEY = "adega_pending_pix_v1";
 const PWA_INSTALL_DISMISSED_KEY = "adega_pwa_banner_dismissed_v1";
 const PWA_INSTALLED_STORAGE_KEY = "adega_pwa_app_installed_v1";
-
-interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-  prompt(): Promise<void>;
-}
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
 
 interface ComboCartItem {
@@ -742,8 +741,12 @@ function Index() {
       // ignore
     }
 
-    const isInstalledNow = Boolean(isRunningInAppWindow || persistedInstalled);
+    const existingPrompt = getDeferredInstallPrompt();
+    const isInstalledNow = Boolean(isRunningInAppWindow || (persistedInstalled && !existingPrompt));
     setIsAppInstalled(isInstalledNow);
+    if (existingPrompt) {
+      setDeferredInstallPrompt(existingPrompt);
+    }
 
     // Verifica também via API nativa do Chrome Android se o PWA já está instalado no celular
     const navWithRelated = window.navigator as Navigator & {
@@ -847,10 +850,11 @@ function Index() {
 
   const handleInstallAppClick = async () => {
     setInstallPromptToastOpen(false);
-    if (deferredInstallPrompt) {
+    const promptToUse = deferredInstallPrompt ?? getDeferredInstallPrompt();
+    if (promptToUse) {
       try {
-        await deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice;
+        await promptToUse.prompt();
+        const choice = await promptToUse.userChoice;
         if (choice.outcome === "accepted") {
           try {
             window.localStorage.setItem(PWA_INSTALLED_STORAGE_KEY, "1");
@@ -859,6 +863,7 @@ function Index() {
           }
           setIsAppInstalled(true);
           setDeferredInstallPrompt(null);
+          clearDeferredInstallPrompt();
         }
       } catch {
         setInstallGuideModalOpen(true);
@@ -2565,13 +2570,13 @@ function Index() {
     ? activeRouteOrders.findIndex((o) => o.id === trackingOrder.id)
     : -1;
   const trackingDriverLive = useMemo(() => {
-    // A moto SEMPRE inicia exatamente na fachada da Adega da Vila (R. Agnaldo Roberto Zanre, 550).
-    // Só muda para posição ao vivo quando o pedido já está EM_ROTA/PROXIMO_500M E o motoboy
-    // transmitiu GPS recente (<= 5 min) com precisão móvel confiável (<= 100m).
+    // A moto inicia na Adega da Vila até receber o GPS ao vivo do motoboy.
+    // Assim que o motoboy está online com GPS (na Adega ou já na rua) com precisão confiável (<= 250m),
+    // o cliente passa a ver exatamente onde o motoboy está em tempo real.
     const isOrderInRoute =
       trackingOrder?.status === "EM_ROTA" || trackingOrder?.status === "PROXIMO_500M";
     const gpsAcc = trackingOrder?.entregador?.gpsAccuracyMetros;
-    const hasReliableGps = gpsAcc === undefined || gpsAcc <= 100;
+    const hasReliableGps = gpsAcc === undefined || gpsAcc <= 250;
     const isLive =
       Boolean(isOrderInRoute) &&
       Boolean(trackingOrder?.entregador?.gpsAtualizadoEm) &&
@@ -2580,6 +2585,8 @@ function Index() {
 
     const driverLat = isLive ? trackingOrder!.entregador!.lat : ADEGA_ORIGIN.lat;
     const driverLng = isLive ? trackingOrder!.entregador!.lng : ADEGA_ORIGIN.lng;
+    const isAtStore =
+      haversineMeters(driverLat, driverLng, ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng) <= 120;
     const destLat = trackingOrder ? trackingOrder.cliente.lat : ADEGA_ORIGIN.lat;
     const destLng = trackingOrder ? trackingOrder.cliente.lng : ADEGA_ORIGIN.lng;
 
@@ -2599,6 +2606,7 @@ function Index() {
       secsAgo,
       etaMin,
       isLive,
+      isAtStore,
     };
   }, [trackingOrder, nowTickMs]);
 
@@ -2606,11 +2614,12 @@ function Index() {
     trackingOrder?.status === "PROXIMO_500M" &&
     (!trackingDriverLive || trackingDriverLive.isLive || trackingDriverLive.distMeters <= 500);
 
+  const hasTrackingOrder = Boolean(trackingOrder);
   useEffect(() => {
-    if (!trackingOrder) return;
+    if (!hasTrackingOrder) return;
     const id = window.setInterval(() => setNowTickMs(Date.now()), 5000);
     return () => window.clearInterval(id);
-  }, [trackingOrder]);
+  }, [hasTrackingOrder]);
 
   return (
     <div className="min-h-screen pb-28 md:pb-16">
@@ -3977,7 +3986,7 @@ function Index() {
                     driverName={trackingOrder.entregador?.nome || "Motoboy Adega da Vila"}
                     destAddress={trackingOrder.cliente.endereco}
                     heightClassName="h-full w-full"
-                    isDriverAtStore={!trackingDriverLive.isLive}
+                    isDriverAtStore={!trackingDriverLive.isLive || trackingDriverLive.isAtStore}
                     borderless
                   />
                 </Suspense>
@@ -3995,7 +4004,9 @@ function Index() {
                           {isTrackingArrivingClose
                             ? "Motoboy chegando perto!"
                             : trackingOrder.status === "EM_ROTA" || trackingOrder.status === "PROXIMO_500M"
-                              ? "Motoboy a caminho"
+                              ? trackingDriverLive.isLive && trackingDriverLive.isAtStore
+                                ? "Motoboy na Adega • Saindo"
+                                : "Motoboy a caminho"
                               : trackingOrder.status === "PREPARANDO"
                                 ? "Separado • Saindo da Adega"
                                 : "Separando suas geladas na Adega"}
@@ -4079,9 +4090,11 @@ function Index() {
                           }`}
                         />
                         {trackingDriverLive.isLive
-                          ? trackingDriverLive.secsAgo <= 8
-                            ? "GPS ao vivo"
-                            : `GPS há ${trackingDriverLive.secsAgo}s`
+                          ? trackingDriverLive.isAtStore
+                            ? "Na Adega • GPS ao vivo"
+                            : trackingDriverLive.secsAgo <= 8
+                              ? "GPS ao vivo"
+                              : `GPS há ${trackingDriverLive.secsAgo}s`
                           : "Na Adega da Vila"}
                       </span>
 
@@ -4161,10 +4174,16 @@ function Index() {
                       <div className="min-w-0 flex-1 space-y-3">
                         <div>
                           <p className="text-[10px] font-extrabold tracking-wider text-emerald-400 uppercase">
-                            Saída • Adega da Vila
+                            {trackingDriverLive.isLive && !trackingDriverLive.isAtStore
+                              ? "Motoboy ao vivo • Em deslocamento"
+                              : trackingDriverLive.isLive && trackingDriverLive.isAtStore
+                                ? "Local do Motoboy • Na Adega da Vila"
+                                : "Local do Motoboy • Adega da Vila"}
                           </p>
                           <p className="truncate text-xs font-bold text-white/90">
-                            {ADEGA_ADDRESS_LABEL}
+                            {trackingDriverLive.isLive && !trackingDriverLive.isAtStore
+                              ? "Acompanhando posição GPS em tempo real até você"
+                              : ADEGA_ADDRESS_LABEL}
                           </p>
                         </div>
                         <div>
@@ -4378,7 +4397,7 @@ function Index() {
                           isOrderInRoute &&
                           Boolean(o.entregador?.gpsAtualizadoEm) &&
                           (o.entregador?.gpsAccuracyMetros === undefined ||
-                            o.entregador.gpsAccuracyMetros <= 100) &&
+                            o.entregador.gpsAccuracyMetros <= 250) &&
                           nowTickMs - Date.parse(o.entregador!.gpsAtualizadoEm!) <= 5 * 60_000;
                         const originLat = hasFreshDriverGps ? o.entregador!.lat : ADEGA_ORIGIN.lat;
                         const originLng = hasFreshDriverGps ? o.entregador!.lng : ADEGA_ORIGIN.lng;

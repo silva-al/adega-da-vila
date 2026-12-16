@@ -169,35 +169,42 @@ function encodeMapsLocationParam(value: string): string {
 }
 
 /**
- * A origem é SEMPRE a Adega da Vila. O parâmetro `_originOverride` é mantido apenas por
- * compatibilidade e é ignorado de propósito (origem travada na loja).
+ * Monta URL de rota no Google Maps saindo da posição atual do motoboy (`originOverride`).
+ * Quando `originOverride` não é informado, omite `origin=` para o Google Maps iniciar
+ * automaticamente do GPS atual do aparelho onde o motoboy estiver.
  */
 export function buildMapsDirectionsUrl(
   order: Pedido,
-  _originOverride?: string,
+  originOverride?: string,
   geocodedCoords: CoordsMap = {},
 ): string {
   const destination = getMapsDestination(order, geocodedCoords);
-  const origin = getAdegaOriginParam();
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
+  const cleanOrigin = originOverride?.trim();
+  const originPart = cleanOrigin ? `origin=${encodeMapsLocationParam(cleanOrigin)}&` : "";
+  return `https://www.google.com/maps/dir/?api=1&${originPart}destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
 }
 
-export function buildMapsTextDirectionsUrl(order: Pedido, _originOverride?: string): string {
+export function buildMapsTextDirectionsUrl(order: Pedido, originOverride?: string): string {
   const destination = getMapsTextDestination(order);
-  const origin = getAdegaOriginParam();
-  return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
+  const cleanOrigin = originOverride?.trim();
+  const originPart = cleanOrigin ? `origin=${encodeMapsLocationParam(cleanOrigin)}&` : "";
+  return `https://www.google.com/maps/dir/?api=1&${originPart}destination=${encodeMapsLocationParam(destination)}&travelmode=two-wheeler`;
 }
 
-export function buildMultiStopMapsUrl(stops: Pedido[], geocodedCoords: CoordsMap = {}): string {
+export function buildMultiStopMapsUrl(
+  stops: Pedido[],
+  geocodedCoords: CoordsMap = {},
+  originOverride?: string,
+): string {
   const first = stops[0];
   if (!first) return "";
-  if (stops.length === 1) return buildMapsDirectionsUrl(first, undefined, geocodedCoords);
+  if (stops.length === 1) return buildMapsDirectionsUrl(first, originOverride, geocodedCoords);
   // Google Maps URLs API v1 suporta origem + até 9 waypoints + destino final (10 paradas)
   const limited = stops.slice(0, 10);
   const finalStop = limited[limited.length - 1];
   if (!finalStop) return "";
 
-  const origin = getAdegaOriginParam();
+  const cleanOrigin = originOverride?.trim();
   const destination = encodeMapsLocationParam(getMapsDestination(finalStop, geocodedCoords));
   const waypoints = limited
     .slice(0, -1)
@@ -206,7 +213,7 @@ export function buildMultiStopMapsUrl(stops: Pedido[], geocodedCoords: CoordsMap
 
   const parts = [
     "api=1",
-    `origin=${origin}`,
+    ...(cleanOrigin ? [`origin=${encodeMapsLocationParam(cleanOrigin)}`] : []),
     `destination=${destination}`,
     ...(waypoints ? [`waypoints=${waypoints}`] : []),
     "travelmode=two-wheeler",
@@ -214,7 +221,7 @@ export function buildMultiStopMapsUrl(stops: Pedido[], geocodedCoords: CoordsMap
   return `https://www.google.com/maps/dir/?${parts.join("&")}`;
 }
 
-export function getOrderGpsPinUrl(order: Pedido): string | null {
+export function getOrderGpsPinUrl(order: Pedido, originOverride?: string): string | null {
   if (
     !order.cliente.localizacaoPrecisa ||
     !Number.isFinite(order.cliente.lat) ||
@@ -223,8 +230,10 @@ export function getOrderGpsPinUrl(order: Pedido): string | null {
   ) {
     return null;
   }
+  const cleanOrigin = originOverride?.trim();
+  const originPart = cleanOrigin ? `origin=${encodeMapsLocationParam(cleanOrigin)}&` : "";
   const dest = formatCoordParam(order.cliente.lat, order.cliente.lng);
-  return `https://www.google.com/maps/dir/?api=1&origin=${getAdegaOriginParam()}&destination=${dest}&travelmode=two-wheeler`;
+  return `https://www.google.com/maps/dir/?api=1&${originPart}destination=${dest}&travelmode=two-wheeler`;
 }
 
 export function haversineMeters(

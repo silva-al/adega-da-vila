@@ -12,13 +12,15 @@ import {
   isAdegaFallbackCoords,
 } from "@/lib/routeOrder";
 import {
+  acceptOrderForDelivery,
   cancelOrderDelivery,
   calculateDeliveryFeeByKm,
+  clearDriverLiveSnapshot,
   createNewOrder,
   releaseOrderFromStore,
   resetStoreStateForTests,
+  setDriverLiveSnapshot,
   updateOrderPaymentStatus,
-  useStore,
   type Pedido,
 } from "@/lib/store";
 import { PIX_KEY, generatePixPayload, getRefundCustomerGuidance } from "@/lib/payments";
@@ -67,25 +69,72 @@ describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensage
     vi.restoreAllMocks();
   });
 
-  it("trava SEMPRE o endereço de saída na Adega da Vila em todas as URLs do Google Maps (mesmo se originOverride for passado)", () => {
+  it("usa a posição atual do motoboy como origem no Google Maps (na Adega ou em deslocamento) e omite origin= quando sem GPS", () => {
     const order = makeSampleOrder();
-    const adegaCoordParam = `${ADEGA_ORIGIN.lat.toFixed(6)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
+    const driverCoords = "-22.900000,-47.060000";
 
-    const urlWithAttemptedOverride = buildMapsDirectionsUrl(order, "-22.900000,-47.060000");
-    expect(urlWithAttemptedOverride).toContain(`origin=${adegaCoordParam}`);
-    expect(urlWithAttemptedOverride).not.toContain("-22.900000,-47.060000");
-    expect(urlWithAttemptedOverride).toContain("travelmode=two-wheeler");
+    const urlWithDriverGps = buildMapsDirectionsUrl(order, driverCoords);
+    expect(urlWithDriverGps).toContain(`origin=${driverCoords}`);
+    expect(urlWithDriverGps).toContain("travelmode=two-wheeler");
 
-    const textUrlWithAttemptedOverride = buildMapsTextDirectionsUrl(order, "Rua Qualquer, 999");
-    expect(textUrlWithAttemptedOverride).toContain(`origin=${adegaCoordParam}`);
-    expect(textUrlWithAttemptedOverride).not.toContain("Rua%20Qualquer");
+    const urlWithoutGps = buildMapsDirectionsUrl(order);
+    expect(urlWithoutGps).not.toContain("origin=");
+    expect(urlWithoutGps).toContain("travelmode=two-wheeler");
+
+    const textUrlWithDriverGps = buildMapsTextDirectionsUrl(order, driverCoords);
+    expect(textUrlWithDriverGps).toContain(`origin=${driverCoords}`);
 
     const secondOrder = makeSampleOrder({
       id: "ped-rota-2",
       codigo: "#5002",
     });
-    const multiUrl = buildMultiStopMapsUrl([order, secondOrder]);
-    expect(multiUrl).toContain(`origin=${adegaCoordParam}`);
+    const multiUrl = buildMultiStopMapsUrl([order, secondOrder], {}, driverCoords);
+    expect(multiUrl).toContain(`origin=${driverCoords}`);
+    expect(buildMultiStopMapsUrl([order, secondOrder])).not.toContain("origin=");
+  });
+
+  it("envia a posição GPS ao vivo do motoboy (ex: na Adega) imediatamente ao aceitar corrida para o cliente acompanhar", () => {
+    const order = createNewOrder({
+      id: "ped-driver-live-1",
+      nome: "Cliente Rastreio",
+      telefone: "19999999999",
+      endereco: "Rua do Ancis, 182 • Jardim Boa Esperança - Hortolândia/SP",
+      lat: -22.849534,
+      lng: -47.199543,
+      metodoPgto: "PAGAR_NA_ENTREGA",
+      subtotal: 40,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 5, qty: 8, emoji: "🍺" }],
+    });
+    expect(releaseOrderFromStore(order.id)).toBe(true);
+
+    setDriverLiveSnapshot(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, 18);
+    const updated = acceptOrderForDelivery(order.id);
+    expect(updated?.status).toBe("EM_ROTA");
+    expect(updated?.entregador?.lat).toBeCloseTo(ADEGA_ORIGIN.lat, 5);
+    expect(updated?.entregador?.lng).toBeCloseTo(ADEGA_ORIGIN.lng, 5);
+    expect(updated?.entregador?.gpsAccuracyMetros).toBe(18);
+    expect(updated?.entregador?.gpsAtualizadoEm).toBeTruthy();
+
+    clearDriverLiveSnapshot();
+    const order2 = createNewOrder({
+      id: "ped-driver-live-2",
+      nome: "Cliente Sem GPS",
+      telefone: "19999999999",
+      endereco: "Rua do Ancis, 200 • Jardim Boa Esperança - Hortolândia/SP",
+      lat: -22.849534,
+      lng: -47.199543,
+      metodoPgto: "PAGAR_NA_ENTREGA",
+      subtotal: 40,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 5, qty: 8, emoji: "🍺" }],
+    });
+    expect(releaseOrderFromStore(order2.id)).toBe(true);
+    const updated2 = acceptOrderForDelivery(order2.id);
+    expect(updated2?.entregador?.gpsAtualizadoEm).toBeUndefined();
+    expect(updated2?.entregador?.lat).toBeCloseTo(ADEGA_ORIGIN.lat, 5);
   });
 
   it("rejeita endereços inexistentes quando o Nominatim devolve apenas centroide de bairro/cidade sem logradouro", async () => {

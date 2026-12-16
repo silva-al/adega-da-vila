@@ -1,0 +1,27 @@
+{
+  "id": "/motoboy",
+  "name": "App do Motoboy • Adega da Vila",
+  "short_name": "Motoboy Adega",
+  "description": "Painel exclusivo de entregas com rota direta no Google Maps e GPS ao vivo para motoboys.",
+  "start_url": "/motoboy",
+  "scope": "/",
+  "display": "minimal-ui",
+  "background_color": "#0e0b06",
+  "theme_color": "#0e0b06",
+  "orientation": "portrait-primary",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/logo.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

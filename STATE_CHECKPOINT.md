@@ -1,8 +1,30 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 20:00 (-03:00)  
+**Última atualização:** 2026-12-16 20:32 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `3dd3e3e` (`fix(pix): remove manual CNPJ block and keep only automatic Mercado Pago Pix`)
+**Último commit antes deste checkpoint:** `e26b129` (`fix(pix): render real scannable SVG QR code instead of decorative icon fallback`)
+
+## GPS Dinâmico do Motoboy (Na Adega ou em Rota) + Rastreio ao Vivo para o Cliente + Baixar App em `/pedidos` e `/motoboy` — CONCLUÍDA
+- **Mudanças implementadas**:
+  - **Rota no Maps saindo de onde o motoboy estiver (`src/lib/routeOrder.ts`, `src/routes/motoboy.tsx`)**:
+    - `buildMapsDirectionsUrl`, `buildMapsTextDirectionsUrl`, `buildMultiStopMapsUrl` e `getOrderGpsPinUrl` agora usam a posição atual do motoboy (`driverOriginParam` quando o GPS está ativo) como `origin=` — ou omitem `origin=` quando o GPS não está disponível para o Google Maps iniciar da localização atual do aparelho — eliminando o travamento de rota fixa.
+    - Removida a trava antiga `standby_far` / `departedFromAdegaRef` que impedia o envio do GPS quando o motoboy estava dentro da Adega ou com precisão entre 65m e 250m.
+    - `motoboy.tsx` ordena `emRota` a partir da posição atual do motoboy quando o GPS está ativo (ou `ADEGA_ORIGIN` como fallback) e evita passar coordenadas antigas caso o GPS entre em `error`/`low_accuracy`.
+  - **Cliente vê onde o motoboy está (na Adega ou em deslocamento) (`src/lib/store.ts`, `src/routes/index.tsx`, `src/components/LiveDeliveryMap.tsx`)**:
+    - `setDriverLiveSnapshot` e `clearDriverLiveSnapshot` mantêm o snapshot GPS ao vivo antes mesmo de aceitar a corrida, fazendo `acceptOrderForDelivery` enviar a localização real do motoboy já na primeira gravação (e `updateActiveDeliveriesDriverLocation` envia imediatamente para corridas recém-aceitas sem GPS).
+    - No rastreio do cliente (`/`), quando o motoboy está na Adega (`<= 120m`) com GPS ativo, exibe `"Motoboy na Adega • Saindo"`, badge `"Na Adega • GPS ao vivo"` e `"Local do Motoboy • Na Adega da Vila"`, passando automaticamente para `"Motoboy a caminho"` / `"Motoboy ao vivo • Em deslocamento"` ao sair da loja.
+  - **Aviso de Baixar App em `/pedidos` e `/motoboy` (`public/manifest-pedidos.json`, `public/manifest-motoboy.json`, `src/lib/pwaInstall.ts`, `src/components/PwaInstallPrompt.tsx`, `src/routes/__root.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`)**:
+    - Manifests dedicados (`start_url: "/pedidos"` e `start_url: "/motoboy"`, ambos com `display: "minimal-ui"`) servidos conforme a rota em `src/routes/__root.tsx`.
+    - Banner compacto no topo + notificação flutuante ao rolar + modal guia (Android/iOS) exibindo `"📲 Baixe o App de Pedidos no celular!"` em `/pedidos` e `"📲 Baixe o App do Motoboy no celular!"` em `/motoboy`.
+- **Arquivos alterados**:
+  - `public/manifest-pedidos.json`, `public/manifest-motoboy.json`, `src/lib/pwaInstall.ts`, `src/components/PwaInstallPrompt.tsx`, `src/components/LiveDeliveryMap.tsx`, `src/lib/routeOrder.ts`, `src/lib/store.ts`, `src/routes/__root.tsx`, `src/routes/index.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/test/maps-routing.test.ts`, `src/test/origin-address-and-refund-ux.test.tsx`, `src/test/app-routing.test.tsx`, `STATE_CHECKPOINT.md`.
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint ... --rule "prettier/prettier: off"`: **0 erros** (4 warnings pré-existentes não relacionados).
+  - `npm test` (`vitest run`): **6 arquivos, 49/49 testes passando**.
+  - `npm run build`: **client + SSR + Nitro OK**.
+- **Próximos passos / pendências**:
+  - Aguardar o deploy automático após o push em `origin/main` e validar no celular o GPS ao vivo do motoboy (na Adega e em rota) e a instalação PWA em `/pedidos` e `/motoboy`.
 
 ## QR Code Pix Real e Escaneável no Fallback (Substituindo Ícone Decorativo) — CONCLUÍDA
 - **Causa raiz identificada**:

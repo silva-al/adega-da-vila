@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { initPwaInstallListener } from "../lib/pwaInstall";
 
 function NotFoundComponent() {
   return (
@@ -86,46 +87,57 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
-    meta: [
-      { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#0e0b06" },
-      { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
-      { name: "google", content: "notranslate" },
-      { title: "Adega da Vila • Delivery de Bebidas (+18)" },
-      { name: "description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
-      { name: "author", content: "Adega da Vila" },
-      { property: "og:title", content: "Adega da Vila • Delivery de Bebidas (+18)" },
-      { property: "og:description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
-      { property: "og:type", content: "website" },
-      { property: "og:image", content: "/logo.png" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
-      { rel: "icon", href: "/logo.png?v=2", type: "image/png" },
-      { rel: "shortcut icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
-      { rel: "apple-touch-icon", href: "/logo.png?v=2" },
-      { rel: "manifest", href: "/manifest.json" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
-      { rel: "dns-prefetch", href: "https://api.mercadopago.com" },
-      { rel: "dns-prefetch", href: "https://http2.mlstatic.com" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
-      },
-    ],
-  }),
+  head: (ctx) => {
+    const matches = (ctx as { matches?: Array<{ routeId?: string; pathname?: string }> })?.matches ?? [];
+    const manifestHref = matches.some(
+      (m) => m.routeId === "/pedidos" || m.pathname === "/pedidos",
+    )
+      ? "/manifest-pedidos.json"
+      : matches.some((m) => m.routeId === "/motoboy" || m.pathname === "/motoboy")
+        ? "/manifest-motoboy.json"
+        : "/manifest.json";
+
+    return {
+      // Replace these placeholders with the app's name and description when first building the app.
+      // Each content route, / included, must still set its own head(). Never add og:image or
+      // twitter:image here: every page without its own would inherit the root's preview image.
+      meta: [
+        { charSet: "utf-8" },
+        { name: "viewport", content: "width=device-width, initial-scale=1" },
+        { name: "theme-color", content: "#0e0b06" },
+        { name: "apple-mobile-web-app-capable", content: "yes" },
+        { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+        { name: "google", content: "notranslate" },
+        { title: "Adega da Vila • Delivery de Bebidas (+18)" },
+        { name: "description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
+        { name: "author", content: "Adega da Vila" },
+        { property: "og:title", content: "Adega da Vila • Delivery de Bebidas (+18)" },
+        { property: "og:description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
+        { property: "og:type", content: "website" },
+        { property: "og:image", content: "/logo.png" },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      links: [
+        {
+          rel: "stylesheet",
+          href: appCss,
+        },
+        { rel: "icon", href: "/logo.png?v=2", type: "image/png" },
+        { rel: "shortcut icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
+        { rel: "apple-touch-icon", href: "/logo.png?v=2" },
+        { rel: "manifest", href: manifestHref },
+        { rel: "preconnect", href: "https://fonts.googleapis.com" },
+        { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+        { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
+        { rel: "dns-prefetch", href: "https://api.mercadopago.com" },
+        { rel: "dns-prefetch", href: "https://http2.mlstatic.com" },
+        {
+          rel: "stylesheet",
+          href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+        },
+      ],
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -148,6 +160,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    initPwaInstallListener();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

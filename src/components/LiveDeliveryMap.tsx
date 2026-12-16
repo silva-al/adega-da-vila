@@ -444,7 +444,7 @@ export default function LiveDeliveryMap({
         <span className="flex items-center gap-1.5 text-emerald-400">
           <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
           {isDriverAtStore
-            ? "Saída: Adega da Vila → Seu endereço"
+            ? "Motoboy na Adega da Vila → Seu endereço"
             : "Motoboy ao vivo pelas ruas"}
         </span>
         <span className="text-[9px] text-white/55">© OpenStreetMap</span>

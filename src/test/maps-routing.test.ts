@@ -153,7 +153,7 @@ describe("Google Maps routing accuracy (renamed streets & multi-stop)", () => {
     ).toBe("-22.866465,-47.225026");
   });
 
-  it("builds multi-stop Google Maps URL with raw commas, Adega origin, Entrega A waypoint, Entrega B destination, and two-wheeler mode", () => {
+  it("builds multi-stop Google Maps URL with raw commas, dynamic driver origin (or device GPS when omitted), Entrega A waypoint, Entrega B destination, and two-wheeler mode", () => {
     const orderBicudo = makeOrder({
       id: "ord-5252",
       codigo: "#5252",
@@ -181,16 +181,29 @@ describe("Google Maps routing accuracy (renamed streets & multi-stop)", () => {
     const sorted = sortOrdersNearestToFarthest([orderAncis, orderBicudo], ADEGA_ORIGIN, geocoded);
     expect(sorted.map((o) => o.codigo)).toEqual(["#5252", "#1231"]);
 
-    const multiUrl = buildMultiStopMapsUrl(sorted, geocoded);
-    expect(multiUrl).toContain("origin=-22.872690,-47.214110");
-    expect(multiUrl).toContain("waypoints=-22.850379,-47.200232");
-    expect(multiUrl).toContain("destination=-22.849534,-47.199543");
-    expect(multiUrl).toContain("travelmode=two-wheeler");
-    expect(multiUrl).not.toContain("%2C");
+    // Quando originOverride é omitido, omite origin= para o Google Maps iniciar do GPS atual do motoboy
+    const multiAutoUrl = buildMultiStopMapsUrl(sorted, geocoded);
+    expect(multiAutoUrl).not.toContain("origin=");
+    expect(multiAutoUrl).toContain("waypoints=-22.850379,-47.200232");
+    expect(multiAutoUrl).toContain("destination=-22.849534,-47.199543");
+    expect(multiAutoUrl).toContain("travelmode=two-wheeler");
+    expect(multiAutoUrl).not.toContain("%2C");
 
-    const singleUrl = buildMapsDirectionsUrl(orderAncis, undefined, geocoded);
-    expect(singleUrl).toBe(
-      "https://www.google.com/maps/dir/?api=1&origin=-22.872690,-47.214110&destination=-22.849534,-47.199543&travelmode=two-wheeler",
+    // Quando o motoboy está na Adega (ou em qualquer ponto com GPS), usa a posição atual como origem
+    const adegaOrigin = `${ADEGA_ORIGIN.lat.toFixed(6)},${ADEGA_ORIGIN.lng.toFixed(6)}`;
+    const multiAtAdegaUrl = buildMultiStopMapsUrl(sorted, geocoded, adegaOrigin);
+    expect(multiAtAdegaUrl).toContain(`origin=${adegaOrigin}`);
+    expect(multiAtAdegaUrl).toContain("waypoints=-22.850379,-47.200232");
+    expect(multiAtAdegaUrl).toContain("destination=-22.849534,-47.199543");
+
+    const singleAutoUrl = buildMapsDirectionsUrl(orderAncis, undefined, geocoded);
+    expect(singleAutoUrl).toBe(
+      "https://www.google.com/maps/dir/?api=1&destination=-22.849534,-47.199543&travelmode=two-wheeler",
+    );
+
+    const singleWithDriverGps = buildMapsDirectionsUrl(orderAncis, "-22.860100,-47.210200", geocoded);
+    expect(singleWithDriverGps).toBe(
+      "https://www.google.com/maps/dir/?api=1&origin=-22.860100,-47.210200&destination=-22.849534,-47.199543&travelmode=two-wheeler",
     );
   });
 });

@@ -3092,6 +3092,44 @@ function approxMetersBetween(lat1: number, lng1: number, lat2: number, lng2: num
 }
 
 /**
+ * Atualiza em memória o snapshot GPS mais recente do motoboy mesmo antes de aceitar
+ * a primeira corrida, garantindo que `acceptOrderForDelivery` já envie a posição real.
+ */
+export function setDriverLiveSnapshot(
+  lat: number,
+  lng: number,
+  accuracyMetros?: number,
+) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const nowIso = new Date().toISOString();
+  memoryState = {
+    ...memoryState,
+    driver: {
+      ...memoryState.driver,
+      lat,
+      lng,
+      gpsAtualizadoEm: nowIso,
+      ...(accuracyMetros !== undefined ? { gpsAccuracyMetros: Math.round(accuracyMetros) } : {}),
+    },
+  };
+}
+
+/**
+ * Limpa a marcação temporal de GPS ao vivo em memória quando o GPS do aparelho falha.
+ */
+export function clearDriverLiveSnapshot() {
+  const { gpsAtualizadoEm: _ts, gpsAccuracyMetros: _acc, ...rest } = memoryState.driver;
+  memoryState = {
+    ...memoryState,
+    driver: {
+      ...rest,
+      lat: DEFAULT_DRIVER.lat,
+      lng: DEFAULT_DRIVER.lng,
+    },
+  };
+}
+
+/**
  * Atualiza a posição GPS ao vivo do motoboy nas entregas ativas (EM_ROTA / PROXIMO_500M)
  * para o cliente conseguir acompanhar pelo app em tempo real via Supabase Realtime.
  */
@@ -3107,8 +3145,15 @@ export function updateActiveDeliveriesDriverLocation(
       ? approxMetersBetween(lastDriverSyncLat, lastDriverSyncLng, lat, lng)
       : Number.POSITIVE_INFINITY;
 
+  const hasUnlocatedActiveOrder = memoryState.orders.some(
+    (o) =>
+      (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") &&
+      !o.entregador?.gpsAtualizadoEm,
+  );
+
   // Throttle para evitar spam no banco: envia no máximo a cada 5s ou 15m percorridos
-  if (now - lastDriverSyncAt < 5_000 && movedMeters < 15) {
+  // (mas envia imediatamente se houver corrida recém-aceita ainda sem GPS ao vivo)
+  if (!hasUnlocatedActiveOrder && now - lastDriverSyncAt < 5_000 && movedMeters < 15) {
     return;
   }
   lastDriverSyncAt = now;
@@ -3241,14 +3286,31 @@ export function releaseOrderFromStore(orderId: string): boolean {
   return true;
 }
 
-export function acceptOrderForDelivery(orderId: string) {
-  const existing = memoryState.orders.find((o) => o.id === orderId);
-  if (!existing || existing.status !== "PREPARANDO" || isAwaitingOnlinePayment(existing)) return;
-  const freshDriver: Entregador = {
+function resolveCurrentDriverSnapshot(): Entregador {
+  const current = memoryState.driver;
+  const updatedMs = current.gpsAtualizadoEm ? Date.parse(current.gpsAtualizadoEm) : 0;
+  const hasFreshLiveGps =
+    Number.isFinite(current.lat) &&
+    Number.isFinite(current.lng) &&
+    updatedMs > 0 &&
+    Date.now() - updatedMs <= 2 * 60_000;
+
+  if (hasFreshLiveGps) {
+    return { ...current };
+  }
+  return {
     ...DEFAULT_DRIVER,
     lat: DEFAULT_DRIVER.lat,
     lng: DEFAULT_DRIVER.lng,
   };
+}
+
+export function acceptOrderForDelivery(orderId: string): Pedido | undefined {
+  const existing = memoryState.orders.find((o) => o.id === orderId);
+  if (!existing || existing.status !== "PREPARANDO" || isAwaitingOnlinePayment(existing)) {
+    return undefined;
+  }
+  const freshDriver = resolveCurrentDriverSnapshot();
   markPendingMutation(orderId, { status: "EM_ROTA" });
   const updatedOrder: Pedido = { ...existing, status: "EM_ROTA", entregador: freshDriver };
   setState((prev) => ({
@@ -3257,8 +3319,9 @@ export function acceptOrderForDelivery(orderId: string) {
       o.id === orderId ? { ...o, status: "EM_ROTA", entregador: freshDriver } : o,
     ),
   }));
-  // Atualiza só o status deste pedido (nunca regrava outros pedidos) e fixa origem na Adega
+  // Atualiza só o status deste pedido (nunca regrava outros pedidos) e fixa origem no GPS atual
   syncUpdateOrderInSupabase(orderId, { status: "EM_ROTA", entregador: freshDriver }, updatedOrder);
+  return updatedOrder;
 }
 
 function dispatchAutomaticRefundForCancelledOrder(
@@ -3561,11 +3624,7 @@ export function resetGeofenceCacheForOrder(orderId: string) {
     distanciaMetros: 1200,
     notificadoGeofence: false,
   });
-  const freshDriver: Entregador = {
-    ...DEFAULT_DRIVER,
-    lat: DEFAULT_DRIVER.lat,
-    lng: DEFAULT_DRIVER.lng,
-  };
+  const freshDriver = resolveCurrentDriverSnapshot();
   const updatedOrder: Pedido = {
     ...existing,
     entregador: freshDriver,
