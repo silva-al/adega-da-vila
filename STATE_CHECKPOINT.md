@@ -1,7 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 19:04 (-03:00)  
+**Última atualização:** 2026-12-16 19:16 (-03:00)  
 **Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `e1104d5` (`fix(geocode,checkout): resolve CEP fallback for 13186-606 and allow checkout geo retry`)
+
+## Checkpoint de Segurança & Verificação em Produção (CEP `13186-606`) — CONCLUÍDA
+- **Verificação ao vivo do CEP `13186-606` (*Travessa Comendador José Francisco Fernandes, Parque Gabriel, Hortolândia/SP*)**:
+  - `geocodeAppAddress` testado diretamente contra as APIs reais: retornou `{"lat":-22.8774483,"lng":-47.2133836,"exact":false,"streetSpanMeters":800,"matchedStreet":"Travessa Comendador José Francisco Fernandes"}` via fallback `AwesomeAPI CEP` (com backup `BrasilAPI v2` e `ViaCEP` + bairro no `Photon`).
+  - CSP em produção (`https://www.adegadavila19.com.br/`) verificada ao vivo (`HTTP 200`): `https://cep.awesomeapi.com.br`, `https://brasilapi.com.br`, `https://viacep.com.br`, `https://photon.komoot.io` e `https://nominatim.openstreetmap.org` já estão liberados em `connect-src`.
+- **Integridade do código e testes**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npm test` (`vitest run`): **5 arquivos, 45/45 testes passando**.
+  - Repositório local limpo e sincronizado com `origin/main` (`0` commits pendentes).
+- **Próximos passos / pendências**:
+  - Usuário vai testar o pagamento no site com o CEP `13186-606`.
+  - Caso ainda apareça algum erro específico no aparelho/navegador ao testar em produção (ex.: cache antigo do PWA/Service Worker ou aviso no cartão/Pix), reportar na próxima sessão.
 
 ## Correção Definitiva de Endereços por CEP Não Mapeados no OSM (ex.: CEP `13186-606` — Travessa Comendador José Francisco Fernandes) no Pix, Crédito e Débito — CONCLUÍDA
 - **Causa raiz investigada (`systematic-debugging` + `test-driven-development`)**:
