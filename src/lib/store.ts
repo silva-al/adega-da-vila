@@ -2545,6 +2545,17 @@ function initSupabaseRealtime() {
   };
   document.addEventListener("visibilitychange", handleVisibilityOrFocus);
   window.addEventListener("focus", handleVisibilityOrFocus);
+  window.addEventListener("online", () => {
+    fetchAndReconcileSupabaseOrders(true);
+    fetchProductOverridesFromSupabase();
+  });
+
+  // Fallback periódico caso o WebSocket Realtime entre em standby no celular/aba em segundo plano
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") {
+      fetchAndReconcileSupabaseOrders();
+    }
+  }, 8_000);
 
   supabase
     .channel("adega-orders-realtime")

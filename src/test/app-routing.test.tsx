@@ -49,5 +49,15 @@ describe("App routing", () => {
     expect(indexRaw).toContain('cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}');
     expect(indexRaw).not.toContain('key="mp-brick-credit"');
     expect(indexRaw).not.toContain('key="mp-brick-debit"');
+    expect(indexRaw).toContain("allowGeoRetry: !options?.silentFocus");
+  });
+
+  it("allows all CEP and geocoding providers in server CSP connect-src", () => {
+    const serverRaw = readFileSync(resolve(process.cwd(), "src/server.ts"), "utf8");
+    expect(serverRaw).toContain("https://viacep.com.br");
+    expect(serverRaw).toContain("https://brasilapi.com.br");
+    expect(serverRaw).toContain("https://cep.awesomeapi.com.br");
+    expect(serverRaw).toContain("https://photon.komoot.io");
+    expect(serverRaw).toContain("https://nominatim.openstreetmap.org");
   });
 });

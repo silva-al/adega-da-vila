@@ -13,7 +13,10 @@ export interface ParsedAddress {
 const HORTOLANDIA_BIAS = { lat: -22.87269, lng: -47.21411 };
 
 const STREET_PREFIX_RE =
-  /^(?:rua|r\.?|avenida|av\.?|travessa|tv\.?|alameda|al\.?|estrada|est\.?|rodovia|rod\.?|praca|pca\.?|viela|vl\.?|largo|lg\.?|passagem|pass\.?)(?:\s+|$)/i;
+  /^(?:rua|r\.?|avenida|av\.?|travessa|trav\.?|tv\.?|alameda|al\.?|estrada|est\.?|rodovia|rod\.?|praca|pca\.?|pc\.?|viela|vl\.?|largo|lg\.?|passagem|pass\.?|servidao|serv\.?|beco)(?:\s+|$)/i;
+
+const CEP_RANGE_SUFFIX_RE =
+  /\s*[-–]\s*(?:at[eé](?:\s|$)|de\s+\d|lado\s+(?:par|[ií]mpar)(?:\s|$)).*$/i;
 
 const PT_STOPWORDS = new Set(["de", "da", "do", "das", "dos", "d", "e"]);
 
@@ -44,6 +47,9 @@ const STREET_ABBREVIATIONS: Record<string, string> = {
   min: "ministro",
   mons: "monsenhor",
   past: "pastor",
+  comend: "comendador",
+  pq: "parque",
+  jd: "jardim",
 };
 
 function normalizeText(value: string): string {
@@ -57,7 +63,8 @@ function normalizeText(value: string): string {
 }
 
 export function extractStreetCoreTokens(street: string): string[] {
-  const norm = normalizeText(street).replace(STREET_PREFIX_RE, "").trim();
+  const withoutSuffix = street.replace(CEP_RANGE_SUFFIX_RE, "");
+  const norm = normalizeText(withoutSuffix).replace(STREET_PREFIX_RE, "").trim();
   if (!norm) return [];
   return norm
     .split(" ")
@@ -429,9 +436,151 @@ function toNominatimResult(
   };
 }
 
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 5_000): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchCepFallbackGeocode(
+  a: ParsedAddress,
+  city: string,
+  state: string,
+  biasToHortolandia: boolean,
+): Promise<GeocodeResult | null> {
+  const digits = a.cep.replace(/\D/g, "");
+  if (digits.length !== 8) return null;
+
+  let cepConfirmedBairro = "";
+  let cepConfirmedStreet = "";
+
+  const isWithinRegionalBounds = (lat: number, lng: number): boolean =>
+    !biasToHortolandia || approxMeters(lat, lng, HORTOLANDIA_BIAS.lat, HORTOLANDIA_BIAS.lng) <= 25_000;
+
+  const tryRecordCepMatch = (
+    rawStreet: string | undefined,
+    rawCity: string | undefined,
+    rawBairro: string | undefined,
+    rawLat?: string | number,
+    rawLng?: string | number,
+  ): GeocodeResult | null => {
+    const cepStreet = (rawStreet ?? "").trim();
+    const cepCity = (rawCity ?? "").trim();
+    const cepBairro = (rawBairro ?? "").trim();
+    if (!cepStreet || !isMatchingStreetName(a.street, cepStreet) || !isMatchingCity(city, cepCity)) {
+      return null;
+    }
+    cepConfirmedStreet = cepConfirmedStreet || cepStreet;
+    cepConfirmedBairro = cepConfirmedBairro || cepBairro;
+    const lat = Number.parseFloat(String(rawLat ?? ""));
+    const lng = Number.parseFloat(String(rawLng ?? ""));
+    if (Number.isFinite(lat) && Number.isFinite(lng) && isWithinRegionalBounds(lat, lng)) {
+      return {
+        lat,
+        lng,
+        exact: false,
+        streetSpanMeters: 800,
+        matchedStreet: cepStreet,
+      };
+    }
+    return null;
+  };
+
+  // 1) AwesomeAPI CEP: possui coordenadas precisas por CEP (inclusive travessas/vias ausentes no OSM)
+  const awesomeData = await fetchJsonWithTimeout<{
+    address?: string;
+    district?: string;
+    city?: string;
+    lat?: string;
+    lng?: string;
+  }>(`https://cep.awesomeapi.com.br/json/${digits}`);
+  if (awesomeData) {
+    const hit = tryRecordCepMatch(
+      awesomeData.address,
+      awesomeData.city,
+      awesomeData.district,
+      awesomeData.lat,
+      awesomeData.lng,
+    );
+    if (hit) return hit;
+  }
+
+  // 2) BrasilAPI CEP v2: fallback oficial com coordenadas por CEP
+  const brasilData = await fetchJsonWithTimeout<{
+    street?: string;
+    neighborhood?: string;
+    city?: string;
+    location?: {
+      coordinates?: { latitude?: string | number; longitude?: string | number };
+    };
+  }>(`https://brasilapi.com.br/api/cep/v2/${digits}`);
+  if (brasilData) {
+    const hit = tryRecordCepMatch(
+      brasilData.street,
+      brasilData.city,
+      brasilData.neighborhood,
+      brasilData.location?.coordinates?.latitude,
+      brasilData.location?.coordinates?.longitude,
+    );
+    if (hit) return hit;
+  }
+
+  // 3) ViaCEP: confirma existência oficial da rua/bairro caso AwesomeAPI/BrasilAPI estejam indisponíveis
+  if (!cepConfirmedStreet) {
+    const viaData = await fetchJsonWithTimeout<{
+      erro?: boolean;
+      logradouro?: string;
+      bairro?: string;
+      localidade?: string;
+    }>(`https://viacep.com.br/ws/${digits}/json/`);
+    if (viaData && !viaData.erro) {
+      tryRecordCepMatch(viaData.logradouro, viaData.localidade, viaData.bairro);
+    }
+  }
+
+  // 4) Se o CEP oficial confirmou que a rua existe, mas nenhuma API retornou lat/lng,
+  // posiciona no bairro confirmado para não bloquear o cliente e mantém o endereço textual no Maps.
+  if (cepConfirmedStreet) {
+    const targetBairro = cepConfirmedBairro || a.bairro;
+    if (targetBairro) {
+      const bairroFeatures = await photonSearch(
+        `${targetBairro}, ${city}, ${state}`,
+        biasToHortolandia,
+      );
+      for (const f of bairroFeatures) {
+        const coords = f.geometry?.coordinates;
+        const p = f.properties;
+        if (!coords || coords.length < 2 || !p) continue;
+        const [lng, lat] = coords;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        if (p.countrycode && p.countrycode.toUpperCase() !== "BR") continue;
+        if (!isMatchingCity(city, p.city)) continue;
+        if (!isWithinRegionalBounds(lat, lng)) continue;
+        return {
+          lat,
+          lng,
+          exact: false,
+          streetSpanMeters: 800,
+          matchedStreet: cepConfirmedStreet,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Resolve coordenadas precisas usando Photon (rápido, sem bloqueio 429 e tolerante a preposições)
- * combinado com Nominatim para tentar o número exato da casa.
+ * combinado com Nominatim para tentar o número exato da casa e fallback oficial de CEP.
  */
 export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | null> {
   const cacheKey = raw.trim().toLowerCase();
@@ -452,6 +601,7 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
     const biasToHortolandia = normalizeText(city).includes("hortolandia");
 
     const remember = (res: GeocodeResult | null): GeocodeResult | null => {
+      if (!res) return null;
       if (geocodeCache.size > 250) {
         const firstKey = geocodeCache.keys().next().value;
         if (firstKey !== undefined) geocodeCache.delete(firstKey);
@@ -547,7 +697,11 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       city,
       false,
     );
-    return remember(fallback);
+    if (fallback) return remember(fallback);
+
+    // 5) Fallback por CEP oficial (AwesomeAPI / BrasilAPI v2) para travessas/vias ainda não mapeadas no OSM
+    const cepFallback = await fetchCepFallbackGeocode(a, city, state, biasToHortolandia);
+    return remember(cepFallback);
   })();
 
   inflightGeocode.set(cacheKey, task);

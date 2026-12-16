@@ -110,64 +110,10 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-function playProximityAlertSound() {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const playTone = (freq: number, startOffset: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
-      gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + startOffset + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + startOffset);
-      osc.stop(ctx.currentTime + startOffset + duration);
-    };
-    playTone(880, 0, 0.18);
-    playTone(1174.66, 0.2, 0.28);
-    window.setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 650);
-  } catch {
-    // ignore audio autoplay restrictions
-  }
-}
-
-function sendCustomerNotification(title: string, body: string, tag: string) {
-  if (
-    typeof window === "undefined" ||
-    !("Notification" in window) ||
-    window.Notification.permission !== "granted"
-  ) {
-    return;
-  }
-  const options: NotificationOptions = { body, tag };
-  if ("serviceWorker" in navigator) {
-    void navigator.serviceWorker.ready
-      .then((reg) => reg.showNotification(title, options))
-      .catch(() => {
-        try {
-          new window.Notification(title, options);
-        } catch {
-          // ignore
-        }
-      });
-  } else {
-    try {
-      new window.Notification(title, options);
-    } catch {
-      // ignore
-    }
-  }
-}
+import {
+  playOrderAlertSound as playProximityAlertSound,
+  sendBrowserNotification as sendCustomerNotification,
+} from "@/lib/notifications";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -543,9 +489,13 @@ function Index() {
   const gpsWatchIdRef = useRef<number | null>(null);
   const gpsTimeoutRef = useRef<number | null>(null);
   const cepAbortRef = useRef<AbortController | null>(null);
+  const lastAutoCepFillRef = useRef<{ cep: string; street: string; neighborhood: string } | null>(
+    null,
+  );
   const toastTimerRef = useRef<number | null>(null);
   const pixCopyTimerRef = useRef<number | null>(null);
   const pixKeyCopyTimerRef = useRef<number | null>(null);
+  const notifiedPaidIdsRef = useRef<Set<string>>(new Set());
   const submittingOrderRef = useRef(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [cardSubmitting, setCardSubmitting] = useState(false);
@@ -554,6 +504,29 @@ function Index() {
     setOrderSuccessToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setOrderSuccessToast(null), 6000);
+  };
+
+  const notifyPaymentConfirmed = (order: Pedido, customToast?: string) => {
+    const toastMsg =
+      customToast ??
+      `Pagamento confirmado! Pedido ${order.codigo} enviado para separação na Adega.`;
+    showSuccessToast(toastMsg);
+    if (!notifiedPaidIdsRef.current.has(order.id)) {
+      notifiedPaidIdsRef.current.add(order.id);
+      playProximityAlertSound();
+      sendCustomerNotification(
+        `✅ Pagamento confirmado • ${order.codigo}`,
+        "Seu pedido já caiu na Adega e entrou em separação!",
+        `adega-paid-${order.id}`,
+      );
+    }
+  };
+
+  const handleCopyPixCode = (code: string) => {
+    void copyTextToClipboard(code);
+    setPixCopied(true);
+    if (pixCopyTimerRef.current !== null) window.clearTimeout(pixCopyTimerRef.current);
+    pixCopyTimerRef.current = window.setTimeout(() => setPixCopied(false), 2500);
   };
 
   const handleCopyPixKey = () => {
@@ -697,6 +670,7 @@ function Index() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("PIX");
+  const [pixCopied, setPixCopied] = useState(false);
   const [pixKeyCopied, setPixKeyCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
@@ -1652,6 +1626,7 @@ function Index() {
       let nextNeighborhood = "";
       let nextCityUf = "";
       let found = false;
+      let explicitNotFound = false;
 
       try {
         const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`, {
@@ -1666,18 +1641,22 @@ function Index() {
             uf?: string;
           } = await res.json();
           if (data.erro) {
-            setCepError("CEP não encontrado. Verifique e tente novamente.");
-            return;
+            explicitNotFound = true;
+          } else {
+            nextStreet = (data.logradouro ?? "").trim();
+            nextNeighborhood = (data.bairro ?? "").trim();
+            nextCityUf = data.localidade && data.uf ? `${data.localidade}/${data.uf}` : "";
+            found = Boolean(nextCityUf || nextStreet);
           }
-          nextStreet = data.logradouro ?? "";
-          nextNeighborhood = data.bairro ?? "";
-          nextCityUf = data.localidade && data.uf ? `${data.localidade}/${data.uf}` : "";
-          found = true;
         }
       } catch {
-        // Fallback automático para BrasilAPI caso ViaCEP esteja lento/indisponível
-        if (!controller.signal.aborted) {
-          const fallbackRes = await fetch(`https://brasilapi.com.br/api/cep/v1/${digits}`, {
+        // segue para BrasilAPI v2 e AwesomeAPI
+      }
+
+      // Fallback automático para BrasilAPI v2 caso ViaCEP falhe, dê erro ou não tenha o logradouro
+      if ((!found || !nextStreet) && !controller.signal.aborted) {
+        try {
+          const fallbackRes = await fetch(`https://brasilapi.com.br/api/cep/v2/${digits}`, {
             signal: controller.signal,
           });
           if (fallbackRes.ok) {
@@ -1687,27 +1666,83 @@ function Index() {
               city?: string;
               state?: string;
             };
-            nextStreet = fb.street ?? "";
-            nextNeighborhood = fb.neighborhood ?? "";
-            nextCityUf = fb.city && fb.state ? `${fb.city}/${fb.state}` : "";
-            found = true;
+            const fbStreet = (fb.street ?? "").trim();
+            const fbNeighborhood = (fb.neighborhood ?? "").trim();
+            const fbCityUf = fb.city && fb.state ? `${fb.city}/${fb.state}` : "";
+            if (fbStreet || fbCityUf) {
+              nextStreet = nextStreet || fbStreet;
+              nextNeighborhood = nextNeighborhood || fbNeighborhood;
+              nextCityUf = nextCityUf || fbCityUf;
+              found = true;
+              explicitNotFound = false;
+            }
           }
+        } catch {
+          // segue para AwesomeAPI
+        }
+      }
+
+      // 3ª fonte: AwesomeAPI CEP (cobre CEPs recentes, travessas e vielas)
+      if ((!found || !nextStreet) && !controller.signal.aborted) {
+        try {
+          const awesomeRes = await fetch(`https://cep.awesomeapi.com.br/json/${digits}`, {
+            signal: controller.signal,
+          });
+          if (awesomeRes.ok) {
+            const aw = (await awesomeRes.json()) as {
+              address?: string;
+              district?: string;
+              city?: string;
+              state?: string;
+            };
+            const awStreet = (aw.address ?? "").trim();
+            const awNeighborhood = (aw.district ?? "").trim();
+            const awCityUf = aw.city && aw.state ? `${aw.city}/${aw.state}` : "";
+            if (awStreet || awCityUf) {
+              nextStreet = nextStreet || awStreet;
+              nextNeighborhood = nextNeighborhood || awNeighborhood;
+              nextCityUf = nextCityUf || awCityUf;
+              found = true;
+              explicitNotFound = false;
+            }
+          }
+        } catch {
+          // segue para tratamento abaixo
         }
       }
 
       if (controller.signal.aborted) return;
       if (!found) {
-        setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
+        setCepError(
+          explicitNotFound
+            ? "CEP não encontrado. Verifique e tente novamente."
+            : "Não foi possível consultar o CEP agora. Preencha manualmente abaixo.",
+        );
         return;
       }
 
       const formatted = formatCep(digits);
-      const resolvedStreet = nextStreet || street;
-      const resolvedNeighborhood = nextNeighborhood || neighborhood;
+      const prevAuto = lastAutoCepFillRef.current;
+      const keepManualStreet =
+        !nextStreet && (!prevAuto || (prevAuto.cep === digits && street === prevAuto.street));
+      const keepManualNeighborhood =
+        !nextNeighborhood &&
+        (!prevAuto || (prevAuto.cep === digits && neighborhood === prevAuto.neighborhood));
+      const resolvedStreet = nextStreet || (keepManualStreet ? street : "");
+      const resolvedNeighborhood =
+        nextNeighborhood || (keepManualNeighborhood ? neighborhood : "");
       const resolvedCityUf = nextCityUf || cityUf;
-      if (nextStreet) setStreet(nextStreet);
-      if (nextNeighborhood) setNeighborhood(nextNeighborhood);
+
+      lastAutoCepFillRef.current = {
+        cep: digits,
+        street: nextStreet,
+        neighborhood: nextNeighborhood,
+      };
+      setStreet(resolvedStreet);
+      setNeighborhood(resolvedNeighborhood);
       if (nextCityUf) setCityUf(nextCityUf);
+      setAddressGeoFailed(null);
+      setCheckoutError(null);
       syncCustomAddress(
         resolvedStreet,
         addressNumber,
@@ -1733,6 +1768,8 @@ function Index() {
     const formatted = formatCep(value);
     setCep(formatted);
     setCepError(null);
+    setAddressGeoFailed(null);
+    setCheckoutError(null);
     if (formatted.replace(/\D/g, "").length === 8) {
       void lookupCep(formatted);
     }
@@ -1745,8 +1782,12 @@ function Index() {
     preloadCardCheckout();
   }, []);
 
-  const validateCheckoutAddress = (options?: { silentFocus?: boolean }) => {
+  const validateCheckoutAddress = (options?: {
+    silentFocus?: boolean;
+    allowGeoRetry?: boolean;
+  }) => {
     const silentFocus = Boolean(options?.silentFocus);
+    const allowGeoRetry = Boolean(options?.allowGeoRetry);
     if (items.length === 0 && comboCart.length === 0) return false;
 
     if (customerName.trim().length < 2) {
@@ -1792,6 +1833,7 @@ function Index() {
     }
     const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
     if (
+      !allowGeoRetry &&
       addressGeoFailed &&
       addressGeoFailed === customAddress.trim() &&
       !hasPreciseGpsNow
@@ -1811,7 +1853,7 @@ function Index() {
   const verifyCheckoutAddressAsync = async (options?: {
     silentFocus?: boolean;
   }): Promise<{ lat: number; lng: number; address: string } | "ok_gps" | null> => {
-    if (!validateCheckoutAddress(options)) return null;
+    if (!validateCheckoutAddress({ ...options, allowGeoRetry: !options?.silentFocus })) return null;
     const targetAddress = customAddress.trim();
     const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
     if (geocodedAddressCoords && geocodedAddressCoords.address === targetAddress) {
@@ -2025,17 +2067,22 @@ function Index() {
     setComboCart([]);
     setCartOpen(false);
     setConfirmedOrder(newOrder);
-    showSuccessToast(
-      isAwaitingOnlinePayment(newOrder)
-        ? `Pedido ${newOrder.codigo} registrado! Aguardando confirmação do pagamento pelo banco.`
-        : `Pedido ${newOrder.codigo} enviado para a Adega! Acompanhe a separação e liberação em Meus Pedidos.`,
-    );
+    if (isAwaitingOnlinePayment(newOrder)) {
+      showSuccessToast(
+        `Pedido ${newOrder.codigo} registrado! Aguardando confirmação do pagamento pelo banco.`,
+      );
+    } else {
+      notifyPaymentConfirmed(
+        newOrder,
+        `Pedido ${newOrder.codigo} enviado para a Adega! Acompanhe a separação e liberação em Meus Pedidos.`,
+      );
+    }
     return newOrder;
   };
 
   async function handleStartPixPayment(options?: { silentFocus?: boolean }) {
     if (pixGenerating || pixStartingRef.current) return;
-    if (!validateCheckoutAddress(options)) return;
+    if (!validateCheckoutAddress({ ...options, allowGeoRetry: !options?.silentFocus })) return;
 
     pixStartingRef.current = true;
     setPixError(null);
@@ -2192,14 +2239,15 @@ function Index() {
           setPixError(null);
           setCartOpen(false);
           if (paidOrder) setConfirmedOrder(paidOrder);
-          showSuccessToast(
+          notifyPaymentConfirmed(
+            paidOrder,
             `Pagamento Pix confirmado! Pedido ${pendingPixPayment.orderCode} enviado para separação na Adega.`,
           );
         } else if (confirmedOrder?.id === orderId && paidOrder) {
           setConfirmedOrder(paidOrder);
-          showSuccessToast(
-            `Pagamento confirmado! Pedido ${paidOrder.codigo} enviado para separação na Adega.`,
-          );
+          notifyPaymentConfirmed(paidOrder);
+        } else if (paidOrder) {
+          notifyPaymentConfirmed(paidOrder);
         }
         return "paid";
       }
@@ -2241,7 +2289,8 @@ function Index() {
       setPixError(null);
       setCartOpen(false);
       setConfirmedOrder(syncedOrder);
-      showSuccessToast(
+      notifyPaymentConfirmed(
+        syncedOrder,
         `Pagamento Pix confirmado! Pedido ${syncedOrder.codigo} enviado para separação na Adega.`,
       );
       return;
@@ -2289,18 +2338,8 @@ function Index() {
     addressNumber,
   ]);
 
-  // Se o cliente alterar a sacola enquanto um Pix ainda não pago estava aberto inline,
-  // remove o rascunho de Pix antigo para gerar um novo com o valor atualizado
-  useEffect(() => {
-    if (!pendingPixPayment) return;
-    if (Math.abs(pendingPixPayment.amount - total) > 0.009) {
-      const oldPixOrderId = pendingPixPayment.orderId;
-      pendingPixPaymentRef.current = null;
-      setPendingPixPayment(null);
-      deleteOrder(oldPixOrderId);
-      setMyOrderIds(removeMyOrderId(oldPixOrderId));
-    }
-  }, [total, pendingPixPayment]);
+  // Limpa o rascunho de Pix somente quando o cliente altera itens explicitamente (via cancelPendingPixOnExplicitEdit).
+  // Não remove automaticamente quando total oscila por geocode/chuva/horário para nunca cancelar um Pix enquanto o cliente está pagando no app do banco!
 
   const pendingPixOrderId = pendingPixPayment?.orderId;
   const pendingPixMpPaymentId = pendingPixPayment?.mpPaymentId;
@@ -2313,6 +2352,43 @@ function Index() {
     }, 3000);
     return () => window.clearInterval(timer);
   }, [pendingPixOrderId, pendingPixMpPaymentId]);
+
+  // Polling universal para qualquer pedido deste cliente que ainda esteja aguardando pagamento online
+  // (mesmo que o cliente tenha fechado a sacola ou esteja em Meus Pedidos / recarregado a página)
+  const awaitingOnlineOrdersKey = myOrders
+    .filter((o) => isAwaitingOnlinePayment(o) && Boolean(o.pagamento?.externalPaymentId))
+    .map((o) => `${o.id}:${o.pagamento?.externalPaymentId ?? ""}`)
+    .join("|");
+
+  useEffect(() => {
+    if (!awaitingOnlineOrdersKey) return;
+    const targets = awaitingOnlineOrdersKey
+      .split("|")
+      .map((pair) => {
+        const [orderId, mpPaymentId] = pair.split(":");
+        return { orderId: orderId ?? "", mpPaymentId: mpPaymentId ?? "" };
+      })
+      .filter((t) => t.orderId && t.mpPaymentId && t.orderId !== pendingPixOrderId);
+    if (targets.length === 0) return;
+
+    const checkAll = async () => {
+      for (const target of targets) {
+        const result = await verifyOrderPaymentRef.current(target.orderId, target.mpPaymentId);
+        if (result === "failed") {
+          cancelOrderDelivery(target.orderId, {
+            reason: "Pagamento recusado ou expirado no Mercado Pago",
+            cancelledBy: "LOJA",
+          });
+        }
+      }
+    };
+
+    void checkAll();
+    const timer = window.setInterval(() => {
+      void checkAll();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [awaitingOnlineOrdersKey, pendingPixOrderId]);
 
   useEffect(() => {
     if (
@@ -2327,9 +2403,7 @@ function Index() {
     if (synced && synced.pagamento?.status === "PAGO") {
       setPinnedOrderId(synced.id);
       setConfirmedOrder(synced);
-      showSuccessToast(
-        `Pagamento confirmado! Pedido ${synced.codigo} enviado para separação na Adega.`,
-      );
+      notifyPaymentConfirmed(synced);
       return;
     }
     if (synced?.status === "CANCELADO") {
@@ -4760,6 +4834,7 @@ function Index() {
                         value={street}
                         onChange={(e) => {
                           setStreet(e.target.value);
+                          setAddressGeoFailed(null);
                           setCheckoutError(null);
                           syncCustomAddress(
                             e.target.value,
@@ -4778,6 +4853,7 @@ function Index() {
                         value={addressNumber}
                         onChange={(e) => {
                           setAddressNumber(e.target.value);
+                          setAddressGeoFailed(null);
                           setCheckoutError(null);
                           syncCustomAddress(
                             street,
@@ -4798,6 +4874,8 @@ function Index() {
                         value={neighborhood}
                         onChange={(e) => {
                           setNeighborhood(e.target.value);
+                          setAddressGeoFailed(null);
+                          setCheckoutError(null);
                           syncCustomAddress(
                             street,
                             addressNumber,
@@ -4832,6 +4910,8 @@ function Index() {
                       value={cityUf}
                       onChange={(e) => {
                         setCityUf(e.target.value);
+                        setAddressGeoFailed(null);
+                        setCheckoutError(null);
                         syncCustomAddress(
                           street,
                           addressNumber,
@@ -4969,7 +5049,7 @@ function Index() {
                                 QR CODE PIX OFICIAL • {brl(pendingPixPayment.amount)}
                               </span>
                               <p className="text-[11px] font-semibold text-white/95">
-                                Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie o CNPJ acima
+                                Pedido <strong className="font-mono text-primary">{pendingPixPayment.orderCode}</strong> • Escaneie o QR Code ou copie o código Pix abaixo (confirmação automática)
                               </p>
                             </div>
 
@@ -4985,6 +5065,35 @@ function Index() {
                             ) : (
                               <div className="grid h-36 w-36 place-items-center rounded-2xl bg-white p-2 text-black shadow-lg">
                                 <QrCode className="h-28 w-28" />
+                              </div>
+                            )}
+
+                            {/* Botão oficial Pix Copia e Cola do Mercado Pago (confirmação automática no banco) */}
+                            {pendingPixPayment.qrCode && (
+                              <div className="w-full space-y-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyPixCode(pendingPixPayment.qrCode)}
+                                  className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-black"
+                                >
+                                  {pixCopied ? (
+                                    <>
+                                      <Check className="h-4 w-4" />
+                                      <span>Código Pix Copiado!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-4 w-4" />
+                                      <span>Copiar Código Pix (Confirmação Automática)</span>
+                                    </>
+                                  )}
+                                </button>
+                                <input
+                                  readOnly
+                                  value={pendingPixPayment.qrCode}
+                                  aria-label="Código Pix Copia e Cola do Mercado Pago"
+                                  className="w-full truncate rounded-lg border border-white/15 bg-card px-2.5 py-1 text-center font-mono text-[10px] font-semibold text-white/95"
+                                />
                               </div>
                             )}
 
@@ -5274,6 +5383,8 @@ function Index() {
                   value={street}
                   onChange={(e) => {
                     setStreet(e.target.value);
+                    setAddressGeoFailed(null);
+                    setCheckoutError(null);
                     syncCustomAddress(
                       e.target.value,
                       addressNumber,
@@ -5290,6 +5401,8 @@ function Index() {
                   value={addressNumber}
                   onChange={(e) => {
                     setAddressNumber(e.target.value);
+                    setAddressGeoFailed(null);
+                    setCheckoutError(null);
                     syncCustomAddress(
                       street,
                       e.target.value,
@@ -5309,6 +5422,8 @@ function Index() {
                   value={neighborhood}
                   onChange={(e) => {
                     setNeighborhood(e.target.value);
+                    setAddressGeoFailed(null);
+                    setCheckoutError(null);
                     syncCustomAddress(
                       street,
                       addressNumber,
@@ -5343,6 +5458,8 @@ function Index() {
                 value={cityUf}
                 onChange={(e) => {
                   setCityUf(e.target.value);
+                  setAddressGeoFailed(null);
+                  setCheckoutError(null);
                   syncCustomAddress(
                     street,
                     addressNumber,

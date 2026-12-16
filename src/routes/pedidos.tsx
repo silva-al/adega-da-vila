@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Bell,
   Bike,
   CheckCircle2,
   MapPin,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StaffAuthGate from "@/components/StaffAuthGate";
+import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   brl,
   releaseOrderFromStore,
@@ -63,13 +65,31 @@ function SepararPedidosContent() {
   const [checkedItemsByOrder, setCheckedItemsByOrder] = useState<
     Record<string, Record<number, boolean>>
   >({});
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
+  const [notifSupported, setNotifSupported] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+  const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
+  const didInitOrdersAlertRef = useRef(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotifSupported(true);
+      setNotifPerm(window.Notification.permission);
+    }
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  const requestNotifs = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const p = await window.Notification.requestPermission();
+      setNotifPerm(p);
+    } catch {
+      // ignore
+    }
+  };
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -85,6 +105,30 @@ function SepararPedidosContent() {
       ),
     [orders],
   );
+
+  useEffect(() => {
+    if (!didInitOrdersAlertRef.current) {
+      didInitOrdersAlertRef.current = true;
+      for (const o of paraSeparar) knownPaidOrderIdsRef.current.add(o.id);
+      return;
+    }
+    const newlyArrived = paraSeparar.filter((o) => !knownPaidOrderIdsRef.current.has(o.id));
+    for (const o of paraSeparar) knownPaidOrderIdsRef.current.add(o.id);
+    if (newlyArrived.length === 0) return;
+
+    const latest = newlyArrived[0]!;
+    playOrderAlertSound();
+    sendBrowserNotification(
+      `🍺 Novo pedido para separar • ${latest.codigo}`,
+      `${latest.cliente.nome} — ${brl(latest.total)} (${formatPaymentLabel(latest)})`,
+      `adega-pedidos-${latest.id}`,
+    );
+    notify(
+      newlyArrived.length === 1
+        ? `Novo pedido pago chegou: ${latest.codigo} (${latest.cliente.nome})!`
+        : `${newlyArrived.length} novos pedidos chegaram para separar!`,
+    );
+  }, [paraSeparar]);
 
   const toggleItemChecked = (orderId: string, itemIdx: number) => {
     setCheckedItemsByOrder((prev) => {
@@ -184,6 +228,21 @@ function SepararPedidosContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        {notifSupported && notifPerm === "default" && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-amber-200">
+              Ative os avisos sonoros e notificações para saber na hora quando cair um pedido pago.
+            </span>
+            <button
+              type="button"
+              onClick={() => void requestNotifs()}
+              className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span>Ligar avisos</span>
+            </button>
+          </div>
+        )}
         {paraSeparar.length === 0 ? (
           <div className="adega-card rounded-3xl p-10 text-center">
             <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl border border-primary/25 bg-primary/10 text-primary">

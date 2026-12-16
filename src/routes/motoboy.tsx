@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Bell,
   Bike,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StaffAuthGate from "@/components/StaffAuthGate";
+import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   acceptOrderForDelivery,
   brl,
@@ -109,22 +111,40 @@ function MotoboyContent() {
   >("idle");
   const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
+  const [notifSupported, setNotifSupported] = useState(false);
   const departedFromAdegaRef = useRef(false);
   const completedGeocodeRef = useRef<Set<string>>(new Set());
   const inFlightGeocodeRef = useRef<Set<string>>(new Set());
   const unmountedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const autoNotifiedRef = useRef<Set<string>>(new Set());
+  const knownNovosIdsRef = useRef<Set<string>>(new Set());
+  const didInitNovosAlertRef = useRef(false);
 
   useEffect(() => {
     unmountedRef.current = false;
     const initial = getInitialMotoboyTab();
     setTab(initial);
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotifSupported(true);
+      setNotifPerm(window.Notification.permission);
+    }
     return () => {
       unmountedRef.current = true;
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  const requestNotifs = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    try {
+      const p = await window.Notification.requestPermission();
+      setNotifPerm(p);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleTabChange = (nextTab: MotoboyTab) => {
     setTab(nextTab);
@@ -215,6 +235,30 @@ function MotoboyContent() {
   }, [orders, geocodedCoords]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
+
+  useEffect(() => {
+    if (!didInitNovosAlertRef.current) {
+      didInitNovosAlertRef.current = true;
+      for (const o of novos) knownNovosIdsRef.current.add(o.id);
+      return;
+    }
+    const newlyReleased = novos.filter((o) => !knownNovosIdsRef.current.has(o.id));
+    for (const o of novos) knownNovosIdsRef.current.add(o.id);
+    if (newlyReleased.length === 0) return;
+
+    const latest = newlyReleased[0]!;
+    playOrderAlertSound();
+    sendBrowserNotification(
+      `🛵 Entrega liberada • ${latest.codigo}`,
+      `${latest.cliente.nome} • ${latest.cliente.endereco}`,
+      `adega-motoboy-${latest.id}`,
+    );
+    notify(
+      newlyReleased.length === 1
+        ? `Nova entrega liberada: ${latest.codigo} (${latest.cliente.nome})!`
+        : `${newlyReleased.length} novas entregas liberadas para você!`,
+    );
+  }, [novos]);
   const cancelledCount = entregues.filter((o) => o.status === "CANCELADO").length;
   const fullRouteMapsUrl = useMemo(
     () => buildMultiStopMapsUrl(emRota, geocodedCoords),
@@ -444,6 +488,21 @@ function MotoboyContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        {notifSupported && notifPerm === "default" && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-amber-200">
+              Ative os avisos para receber alerta quando a Adega liberar uma nova entrega.
+            </span>
+            <button
+              type="button"
+              onClick={() => void requestNotifs()}
+              className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span>Ligar avisos</span>
+            </button>
+          </div>
+        )}
         {hasActiveRoute && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${driverGpsStatus === "active"

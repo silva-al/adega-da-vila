@@ -1,7 +1,24 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-11-22 03:12 (-03:00)  
+**Última atualização:** 2026-12-16 19:04 (-03:00)  
 **Branch:** `main` (`origin`)  
+
+## Correção Definitiva de Endereços por CEP Não Mapeados no OSM (ex.: CEP `13186-606` — Travessa Comendador José Francisco Fernandes) no Pix, Crédito e Débito — CONCLUÍDA
+- **Causa raiz investigada (`systematic-debugging` + `test-driven-development`)**:
+  - O endereço do CEP `13186-606` (*Travessa Comendador José Francisco Fernandes, Parque Gabriel, Hortolândia/SP*) é preenchido corretamente via ViaCEP, porém não está indexado no OpenStreetMap (Photon retornava uma rua homônima na Espanha e Nominatim retornava vazio `[]`), fazendo `geocodeAppAddress` retornar `null` e travar **Pix**, **Crédito** e **Débito** com `"Endereço não encontrado no mapa"`.
+  - Além disso, `geocodeCache` armazenava `null` permanentemente após falhas transitórias, `validateCheckoutAddress` bloqueava o retry no clique do pagamento quando `addressGeoFailed` já estava marcado pelo debounce em segundo plano, `CEP_RANGE_SUFFIX_RE` falhava em limites Unicode (`até\b`), e `src/server.ts` ainda não liberava `https://cep.awesomeapi.com.br` na CSP em produção.
+- **Correções aplicadas**:
+  - **`src/lib/geocode.ts`**: adicionado fallback oficial por CEP (`AwesomeAPI CEP` → `BrasilAPI CEP v2` → `ViaCEP` + fallback de bairro no Photon), remoção de sufixos de faixa de CEP (`- até ...`, `- lado par/ímpar`) e abreviações (`trav.`, `pc.`, `comend.`), e remoção do cache permanente de resultados `null` para permitir retry imediato.
+  - **`src/server.ts`**: incluído `https://cep.awesomeapi.com.br` em `connect-src` da `CONTENT_SECURITY_POLICY`.
+  - **`src/routes/index.tsx`**: `validateCheckoutAddress` agora aceita `allowGeoRetry` quando acionado explicitamente por Pix, Crédito, Débito ou Pagar na Entrega, e a edição manual dos campos de endereço limpa `addressGeoFailed` e `checkoutError`.
+  - **`src/lib/notifications.ts`, `src/lib/store.ts`, `src/routes/motoboy.tsx`, `src/routes/pedidos.tsx`**: preservadas e validadas as melhorias locais de notificações sonoras/browser, fallback de polling Supabase e código Pix Copia e Cola automático no QR Code gerado.
+- **Validação (`verification-before-completion`)**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint --rule "prettier/prettier: off"` nos arquivos modificados: **0 erros**.
+  - `npm test` (`vitest run`): **5 arquivos, 45/45 testes passando** (incluindo 4 novos testes em `src/test/maps-routing.test.ts` e 1 teste de regressão CSP/retry em `src/test/app-routing.test.tsx`).
+  - `npm run build`: **client + SSR + Nitro OK**.
+- **Próximos passos / pendências**:
+  - Aguardar o usuário testar o CEP `13186-606` em produção após o deploy e informar o item `2-` caso haja mais ajustes solicitados.
 
 ## Remoção do Bloco "Copiar Código Pix (Copia e Cola)" + Input `000201...` (Deixando Apenas o CNPJ `68184839000160`) — CONCLUÍDA
 - **Removido o botão `Copiar Código Pix (Copia e Cola)` e o campo `00020126440014br.gov.bcb.pix...` (`src/routes/index.tsx`)**:

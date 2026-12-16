@@ -8,7 +8,7 @@ import {
   sortOrdersNearestToFarthest,
   type CoordsMap,
 } from "@/lib/routeOrder";
-import { clearGeocodeCacheForTests, geocodeAppAddress } from "@/lib/geocode";
+import { clearGeocodeCacheForTests, geocodeAppAddress, isMatchingStreetName } from "@/lib/geocode";
 import type { Pedido } from "@/lib/store";
 
 function makeOrder(
@@ -283,5 +283,175 @@ describe("geocodeAppAddress resilience (Photon + Nominatim fallback)", () => {
     );
 
     expect(result).toBeNull();
+  });
+
+  it("resolves CEP 13186-606 (Travessa Comendador José Francisco Fernandes) via CEP fallback when Photon returns foreign street and Nominatim returns empty", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("photon.komoot.io")) {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: {
+                  type: "street",
+                  name: "Travesía Francisco García Fernández",
+                  city: "Langreo",
+                  countrycode: "ES",
+                },
+                geometry: { type: "Point", coordinates: [-5.7060162, 43.3027374] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("nominatim.openstreetmap.org")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("cep.awesomeapi.com.br/json/13186606")) {
+        return new Response(
+          JSON.stringify({
+            cep: "13186606",
+            address: "Travessa Comendador José Francisco Fernandes",
+            district: "Parque Gabriel",
+            city: "Hortolândia",
+            state: "SP",
+            lat: "-22.8774483",
+            lng: "-47.2133836",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const result = await geocodeAppAddress(
+      "Travessa Comendador José Francisco Fernandes, 120 (Apto 2044 torre 2) • Parque Gabriel - Hortolândia/SP • CEP 13186-606",
+    );
+
+    expect(result).not.toBeNull();
+    expect(result?.lat).toBeCloseTo(-22.8774483, 5);
+    expect(result?.lng).toBeCloseTo(-47.2133836, 5);
+    expect(result?.matchedStreet).toBe("Travessa Comendador José Francisco Fernandes");
+  });
+
+  it("falls back to ViaCEP + bairro geocode when AwesomeAPI and BrasilAPI fail or lack coordinates", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("cep.awesomeapi.com.br")) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      if (url.includes("brasilapi.com.br")) {
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      if (url.includes("viacep.com.br/ws/13186606/json")) {
+        return new Response(
+          JSON.stringify({
+            cep: "13186-606",
+            logradouro: "Travessa Comendador José Francisco Fernandes",
+            bairro: "Parque Gabriel",
+            localidade: "Hortolândia",
+            uf: "SP",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("photon.komoot.io") && url.includes("Parque+Gabriel")) {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: {
+                  type: "other",
+                  name: "Parque linear do Lago da Fé",
+                  district: "Pq São Gabriel",
+                  city: "Hortolândia",
+                  state: "São Paulo",
+                  countrycode: "BR",
+                },
+                geometry: { type: "Point", coordinates: [-47.2172415, -22.8747082] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("photon.komoot.io")) {
+        return new Response(JSON.stringify({ features: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+
+    const result = await geocodeAppAddress(
+      "Travessa Comendador José Francisco Fernandes, 120 (Apto 2044 torre 2) • Parque Gabriel - Hortolândia/SP • CEP 13186-606",
+    );
+
+    expect(result).not.toBeNull();
+    expect(result?.lat).toBeCloseTo(-22.8747082, 4);
+    expect(result?.lng).toBeCloseTo(-47.2172415, 4);
+  });
+
+  it("does not permanently cache null when providers fail transiently so retry succeeds", async () => {
+    let awesomeAttempt = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("cep.awesomeapi.com.br/json/13186606")) {
+        awesomeAttempt += 1;
+        if (awesomeAttempt === 1) {
+          return new Response("Gateway Timeout", { status: 504 });
+        }
+        return new Response(
+          JSON.stringify({
+            cep: "13186606",
+            address: "Travessa Comendador José Francisco Fernandes",
+            district: "Parque Gabriel",
+            city: "Hortolândia",
+            state: "SP",
+            lat: "-22.8774483",
+            lng: "-47.2133836",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("photon.komoot.io")) {
+        return new Response(JSON.stringify({ features: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("nominatim.openstreetmap.org")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response("Unavailable", { status: 503 });
+    });
+
+    const addr =
+      "Travessa Comendador José Francisco Fernandes, 120 • Parque Gabriel - Hortolândia/SP • CEP 13186-606";
+    const first = await geocodeAppAddress(addr);
+    expect(first).toBeNull();
+
+    const retry = await geocodeAppAddress(addr);
+    expect(retry).not.toBeNull();
+    expect(retry?.lat).toBeCloseTo(-22.8774483, 5);
+  });
+
+  it("matches street names with CEP range suffixes (- até ...) and Trav. / Pç. abbreviations", () => {
+    expect(
+      isMatchingStreetName(
+        "Trav. Comend. José Francisco Fernandes",
+        "Travessa Comendador José Francisco Fernandes - até 500/501",
+      ),
+    ).toBe(true);
+    expect(
+      isMatchingStreetName("Pç. da Matriz", "Praça da Matriz - lado par"),
+    ).toBe(true);
   });
 });
