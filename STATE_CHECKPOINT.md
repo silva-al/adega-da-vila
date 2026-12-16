@@ -1,8 +1,27 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 19:33 (-03:00)  
+**Última atualização:** 2026-12-16 20:00 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `95e0074` (`WIP: [auto-checkpoint] verifica CEP 13186-606 em producao e salva estado antes de desligamento`)
+**Último commit antes deste checkpoint:** `3dd3e3e` (`fix(pix): remove manual CNPJ block and keep only automatic Mercado Pago Pix`)
+
+## QR Code Pix Real e Escaneável no Fallback (Substituindo Ícone Decorativo) — CONCLUÍDA
+- **Causa raiz identificada**:
+  - Em `src/routes/index.tsx`, ao salvar `pendingPixPayment` no `localStorage`, o campo `qrCodeBase64` era limpo para `""` (para economizar armazenamento) e, caso o cliente recarregasse a página ou o gateway não enviasse o PNG base64, a tela caía no fallback `<QrCode className="h-28 w-28" />` do `lucide-react` — um ícone decorativo que não é escaneável por apps bancários.
+- **Correção aplicada**:
+  - **`src/components/PixQrCode.tsx`**: novo componente que gera um QR Code ISO/IEC 18004 real e escaneável em SVG (`QRCode.create` com nível de correção `M`, quiet zone de 4 módulos e bordas nítidas) diretamente a partir da string oficial Pix Copia e Cola (`pendingPixPayment.qrCode`).
+  - **`src/routes/index.tsx`**: substituído o ícone decorativo `<QrCode className="h-28 w-28" />` por `<PixQrCode value={pendingPixPayment.qrCode} />`, incluindo fallback automático (`onError`) caso a imagem PNG base64 do Mercado Pago falhe ao carregar.
+  - **`package.json` / `package-lock.json`**: adicionados `qrcode` (`^1.5.4`) e `@types/qrcode` (`^1.5.6`).
+  - **`src/test/pix-qr-code.test.tsx` & `src/test/app-routing.test.tsx`**: testes garantindo geração de QR Code ISO real com marcadores 7×7 e quiet zone, ausência de fallback falso em string vazia, e regressão bloqueando retorno do ícone `<QrCode className="h-28 w-28" />`.
+- **Arquivos alterados**:
+  - `package.json`, `package-lock.json`, `src/components/PixQrCode.tsx`, `src/routes/index.tsx`, `src/test/pix-qr-code.test.tsx`, `src/test/app-routing.test.tsx`, `STATE_CHECKPOINT.md`.
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint src/components/PixQrCode.tsx src/routes/index.tsx src/test/pix-qr-code.test.tsx src/test/app-routing.test.tsx --rule "prettier/prettier: off"`: **0 erros**.
+  - `npm test` (`vitest run`): **6 arquivos, 47/47 testes passando**.
+  - Leitura real validada via `cv2.QRCodeDetector` (OpenCV decodificou o payload Pix completo a partir da matriz gerada por `qrcode`).
+  - `npm run build`: **client + SSR + Nitro OK**.
+- **Próximos passos / pendências**:
+  - Aguardar o deploy automático após o push em `origin/main` e validar o QR Code Pix em produção (inclusive após recarregar a página).
 
 ## Remoção do Bloco Manual "Chave Pix (CNPJ) 68184839000160 / Copiar CNPJ" (Mantendo Apenas Pix Automático API) — CONCLUÍDA
 - **Causa investigada nos registros reais (15/12)**:

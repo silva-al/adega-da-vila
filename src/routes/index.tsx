@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
+import PixQrCode from "@/components/PixQrCode";
 import MercadoPagoCardForm, {
   preloadMercadoPagoSdk,
   type MercadoPagoCardSuccess,
@@ -662,6 +663,7 @@ function Index() {
   const [pixCopied, setPixCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
   const [pixError, setPixError] = useState<string | null>(null);
+  const [pixImageErrorForId, setPixImageErrorForId] = useState<string | null>(null);
   const [pendingPixPayment, setPendingPixPayment] = useState<{
     orderId: string;
     orderCode: string;
@@ -5012,19 +5014,23 @@ function Index() {
                               </p>
                             </div>
 
-                            {pendingPixPayment.qrCodeBase64 ? (
+                            {pendingPixPayment.qrCodeBase64 &&
+                            pixImageErrorForId !== pendingPixPayment.mpPaymentId ? (
                               <img
                                 src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
                                 alt="QR Code Pix"
                                 width={176}
                                 height={176}
                                 decoding="async"
+                                onError={() => setPixImageErrorForId(pendingPixPayment.mpPaymentId)}
                                 className="h-44 w-44 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/20"
                               />
                             ) : (
-                              <div className="grid h-36 w-36 place-items-center rounded-2xl bg-white p-2 text-black shadow-lg">
-                                <QrCode className="h-28 w-28" />
-                              </div>
+                              <PixQrCode
+                                value={pendingPixPayment.qrCode}
+                                size={176}
+                                className="h-44 w-44 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-white/20"
+                              />
                             )}
 
                             {/* Botão oficial Pix Copia e Cola do Mercado Pago (confirmação automática no banco) */}

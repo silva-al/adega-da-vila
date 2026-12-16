@@ -52,6 +52,8 @@ describe("App routing", () => {
     expect(indexRaw).toContain("allowGeoRetry: !options?.silentFocus");
     expect(indexRaw).not.toContain("Copiar CNPJ");
     expect(indexRaw).toContain("Copiar Código Pix (Confirmação Automática)");
+    expect(indexRaw).toContain("<PixQrCode");
+    expect(indexRaw).not.toContain('<QrCode className="h-28 w-28"');
   });
 
   it("allows all CEP and geocoding providers in server CSP connect-src", () => {
