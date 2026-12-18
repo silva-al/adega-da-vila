@@ -1,8 +1,36 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-16 20:45 (-03:00)  
+**Última atualização:** 2026-12-18 19:44 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `97666a3` (`fix(pwa): isolate /pedidos and /motoboy scopes, show install banner on PIN screen`)
+**Último commit antes deste checkpoint:** `6a41121` (`chore(pwa): remove install prompts from /pedidos and /motoboy as requested`)
+
+## Múltiplos Motoboys (Motoboy 1, Motoboy 2, ...) + Divisão Inteligente Automática de Rotas + Cerca de 500m Isolada — CONCLUÍDA
+- **Mudanças aplicadas**:
+  - **Motor de Frota e Inteligência de Rotas (`src/lib/drivers.ts`)**:
+    - Cadastro direto por slots (`Motoboy 1`, `Motoboy 2`, e botão para adicionar mais motoboys em dias de pico), com sincronização multi-dispositivo em tempo real no Supabase via `public.orders` (`status = "__DRIVER__"`, `id = "__driver__:<id>"`) sem exigir migração SQL manual.
+    - `pickSmartMotoboy` divide automaticamente as rotas ao liberar um pedido em `/pedidos`:
+      1. Considera todos os motoboys ativos no turno (`ativo === true` e nome preenchido), sem perder nem roubar corridas quando o motoboy alterna para o Google Maps.
+      2. **Agrupamento por mesma rota / região**: quando há bastante entrega, pedidos próximos entre si (`<= 1.6 km` ou mesma direção radial `<= 32°`) são agrupados no mesmo motoboy para evitar cruzamento desnecessário pela cidade.
+      3. **Prioridade para quem está na Adega**: se um motoboy já saiu para a rua (`EM_ROTA` a `> 220m` da loja) e outro está disponível na Adega, envia para quem está na loja pronto para sair.
+      4. **Balanceamento anti-sobrecarga**: equilibra automaticamente o volume de entregas entre Motoboy 1 e Motoboy 2 e redistribui pedidos `PREPARANDO` caso um motoboy seja pausado ou removido.
+  - **Painel `/pedidos` (`src/routes/pedidos.tsx`)**:
+    - Card **Equipe de Motoboys & Rotas Automáticas** no topo com campos prontos para digitar/editar o nome do **Motoboy 1** e **Motoboy 2**, status (`Em turno` / `GPS / App aberto` / `Pausado`), contador de entregas ativas e opção rápida de transferir pedido ainda `Na loja`.
+    - Pré-geocodificação em segundo plano dos pedidos recebidos e selo **Rota Automática → Motoboy X • Nome (motivo)** em cada pedido, liberando em 1 clique no botão verde.
+  - **App do Motoboy `/motoboy` (`src/routes/motoboy.tsx`)**:
+    - Tela **"Quem é você hoje?"** para cada entregador tocar uma única vez no próprio nome (`Motoboy 1 • João`, `Motoboy 2 • Pedro`), recebendo alerta sonoro e vendo exclusivamente as próprias rotas.
+    - Card **"Aceitar Todas e Abrir Maps"** quando há 2+ entregas novas no lote do motoboy, ordenando da parada mais próxima até a mais longe pelo GPS ao vivo.
+    - **Cerca do Motoboy (Geofence 120m da Adega + 500m do Cliente)** operando de forma isolada no celular de cada motoboy apenas para os clientes da rota dele.
+  - **Isolamento de Fila e Mapa do Cliente (`src/lib/store.ts`, `src/routes/index.tsx`)**:
+    - `RouteQueueStop` agora inclui `entregadorId`, garantindo que o cliente veja sua posição real (`1ª de X`) apenas na fila do **seu** motoboy atribuído, além do nome e GPS ao vivo daquele motoboy.
+- **Arquivos alterados**:
+  - `src/lib/drivers.ts`, `src/lib/store.ts`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `supabase/schema.sql`, `src/test/multi-motoboy-dispatch.test.ts`, `STATE_CHECKPOINT.md`.
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint ... --rule "prettier/prettier: off"`: **0 erros**.
+  - `npm test` (`vitest run`): **7 arquivos, 53/53 testes passando**.
+  - `npm run build`: **client + SSR + Nitro OK**.
+- **Próximos passos / pendências**:
+  - Em `/pedidos`, digitar os nomes do **Motoboy 1** e **Motoboy 2** e liberar pedidos normalmente — o app divide e envia as rotas sozinho para cada celular em `/motoboy`.
 
 ## Remoção das Mensagens de Baixar App em `/pedidos` e `/motoboy` (A Pedido do Usuário) — CONCLUÍDA
 - **Mudança aplicada**:
