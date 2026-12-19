@@ -53,7 +53,12 @@ describe("App routing", () => {
     const indexRaw = readFileSync(resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
     expect(indexRaw).toContain("beforeinstallprompt");
     expect(indexRaw).toContain("Baixe o App da Adega da Vila no celular!");
-    expect(indexRaw).toContain('cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}');
+    // Checkout aceita somente Pix (Mercado Pago) e Pagar na entrega — sem Crédito/Débito online
+    expect(indexRaw).not.toContain("<MercadoPagoCardForm");
+    expect(indexRaw).not.toContain('setPaymentMethod("CARTAO_CREDITO")');
+    expect(indexRaw).not.toContain('setPaymentMethod("CARTAO_DEBITO")');
+    expect(indexRaw).toContain('setPaymentMethod("PIX")');
+    expect(indexRaw).toContain('setPaymentMethod("PAGAR_NA_ENTREGA")');
     expect(indexRaw).not.toContain('key="mp-brick-credit"');
     expect(indexRaw).not.toContain('key="mp-brick-debit"');
     expect(indexRaw).toContain("allowGeoRetry: !options?.silentFocus");

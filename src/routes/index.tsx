@@ -3,7 +3,6 @@ import {
   MapPin,
   ShoppingBag,
   QrCode,
-  CreditCard,
   MessageCircle,
   Copy,
   Check,
@@ -34,17 +33,9 @@ import {
 import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import PixQrCode from "@/components/PixQrCode";
-import MercadoPagoCardForm, {
-  preloadMercadoPagoSdk,
-  type MercadoPagoCardSuccess,
-} from "@/components/MercadoPagoCardForm";
+import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
 
 const LiveDeliveryMap = lazy(() => import("@/components/LiveDeliveryMap"));
-
-function preloadCardCheckout() {
-  if (typeof window === "undefined") return;
-  void preloadMercadoPagoSdk();
-}
 import {
   BRANDS,
   CATEGORIES,
@@ -604,9 +595,6 @@ function Index() {
 
   // Ao abrir a sacola/endereço com sincronização ativa, captura snapshot do local do pedido
   useEffect(() => {
-    if (cartOpen && isMercadoPagoConfigured) {
-      preloadCardCheckout();
-    }
     if ((cartOpen || addressModalOpen) && useGpsForDelivery && (gpsStatus === "idle" || !gpsCoords)) {
       captureCustomerLocation();
     }
@@ -1764,13 +1752,6 @@ function Index() {
       void lookupCep(formatted);
     }
   };
-
-  // Pré-carrega o SDK do Mercado Pago logo ao abrir a loja para que o Brick único
-  // já esteja pronto na memória quando o cliente abrir a sacola.
-  useEffect(() => {
-    if (!isMercadoPagoConfigured) return;
-    preloadCardCheckout();
-  }, []);
 
   const validateCheckoutAddress = (options?: {
     silentFocus?: boolean;
@@ -4936,7 +4917,7 @@ function Index() {
                   <p className="font-extrabold tracking-widest text-white uppercase">
                     2. Forma de Pagamento
                   </p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -4962,40 +4943,6 @@ function Index() {
                     >
                       <QrCode className="h-4 w-4" />
                       <span>Pix</span>
-                    </button>
-                    <button
-                      type="button"
-                      onMouseEnter={preloadCardCheckout}
-                      onFocus={preloadCardCheckout}
-                      onClick={() => {
-                        preloadCardCheckout();
-                        cancelPendingPixOnExplicitEdit();
-                        setPaymentMethod("CARTAO_CREDITO");
-                      }}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_CREDITO"
-                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
-                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
-                        }`}
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      <span>Crédito</span>
-                    </button>
-                    <button
-                      type="button"
-                      onMouseEnter={preloadCardCheckout}
-                      onFocus={preloadCardCheckout}
-                      onClick={() => {
-                        preloadCardCheckout();
-                        cancelPendingPixOnExplicitEdit();
-                        setPaymentMethod("CARTAO_DEBITO");
-                      }}
-                      className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "CARTAO_DEBITO"
-                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
-                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
-                        }`}
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      <span>Débito</span>
                     </button>
                     <button
                       type="button"
@@ -5114,29 +5061,6 @@ function Index() {
                     </div>
                   )}
 
-                  {(paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
-                    !isMercadoPagoConfigured && (
-                      <div className="adega-inset space-y-1.5 rounded-2xl p-3.5">
-                        <div className="flex items-center justify-between text-xs font-bold text-foreground">
-                          <span className="flex items-center gap-1.5">
-                            <CreditCard className="h-4 w-4 text-primary" />
-                            <span>
-                              {paymentMethod === "CARTAO_DEBITO"
-                                ? "Débito na Maquininha"
-                                : "Crédito na Maquininha"}
-                            </span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                            <Lock className="h-3 w-3" /> Seguro
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          O motoboy leva a maquininha até você na entrega (
-                          {paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"}).
-                        </p>
-                      </div>
-                    )}
-
                   {paymentMethod === "PAGAR_NA_ENTREGA" && (
                     <div className="adega-inset space-y-1.5 rounded-2xl p-3.5">
                       <div className="flex items-center justify-between text-xs font-bold text-foreground">
@@ -5154,42 +5078,6 @@ function Index() {
                     </div>
                   )}
 
-                  {isMercadoPagoConfigured && total > 0 && (() => {
-                    const cardItemsPayload = [
-                      ...items.map((i) => ({ productId: i.id, qty: i.qty })),
-                      ...comboCart.map((c) => ({
-                        productId: c.productId,
-                        qty: c.qty,
-                        isCombo: true,
-                      })),
-                    ];
-                    const cardDisabled =
-                      customerName.trim().length < 2 ||
-                      customerPhone.replace(/\D/g, "").length < 10 ||
-                      !street.trim() ||
-                      !addressNumber.trim();
-                    const cardDescription = `Pedido Adega da Vila (${count} ${count === 1 ? "item" : "itens"})`;
-                    const checkCardAddressBeforeSubmit = async () =>
-                      Boolean(await verifyCheckoutAddressAsync());
-                    return (
-                      <MercadoPagoCardForm
-                        amount={total}
-                        cardType={paymentMethod === "CARTAO_DEBITO" ? "debit" : "credit"}
-                        active={
-                          paymentMethod === "CARTAO_CREDITO" ||
-                          paymentMethod === "CARTAO_DEBITO"
-                        }
-                        items={cardItemsPayload}
-                        {...(customerUid ? { customerUid } : {})}
-                        disabled={cardDisabled}
-                        disabledReason="Preencha seu nome, WhatsApp, rua e número acima antes de digitar o cartão."
-                        description={cardDescription}
-                        payerName={customerName}
-                        onBeforeSubmit={checkCardAddressBeforeSubmit}
-                        onPaymentSuccess={(result) => handleFinalizeOrder(result)}
-                      />
-                    );
-                  })()}
                 </div>
 
                 {/* Totals & Submit */}
@@ -5258,11 +5146,7 @@ function Index() {
                     </p>
                   )}
 
-                  {!(
-                    (paymentMethod === "CARTAO_CREDITO" || paymentMethod === "CARTAO_DEBITO") &&
-                    isMercadoPagoConfigured
-                  ) &&
-                    !(paymentMethod === "PIX" && isMercadoPagoConfigured && pendingPixPayment) && (
+                  {!(paymentMethod === "PIX" && isMercadoPagoConfigured && pendingPixPayment) && (
                       <button
                         disabled={!customAddress.trim() || pixGenerating}
                         onClick={() => {
@@ -5283,9 +5167,7 @@ function Index() {
                             : isMercadoPagoConfigured
                               ? `Mostrar QR Code Pix (${brl(total)})`
                               : `Confirmar Pedido via Pix (${brl(total)})`
-                          : paymentMethod === "PAGAR_NA_ENTREGA"
-                            ? `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`
-                            : `Confirmar Pedido (${paymentMethod === "CARTAO_DEBITO" ? "Débito" : "Crédito"} na Entrega: ${brl(total)})`}
+                          : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
                       </button>
                     )}
                   <p className="text-center text-[11px] text-muted-foreground">

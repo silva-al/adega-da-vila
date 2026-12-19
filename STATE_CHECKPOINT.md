@@ -1,8 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-19 18:35 (-03:00)  
+**Última atualização:** 2026-12-19 19:12 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `96b6b6b` (`feat(motoboy): multi-driver slots, smart automatic route clustering, and isolated geofence`)
+**Último commit antes deste checkpoint:** `1681ede` (`revert(pedidos): restore clean /pedidos screen without multi-motoboy panel`)
+
+## Checkout somente com Pix + Pagar na Entrega (Crédito/Débito online removidos a pedido do usuário) — CONCLUÍDA
+- **Contexto**: Débito online falhava (IDs `debvisa`/`debmaster` inexistentes no MP Brasil) e Crédito era recusado pelo antifraude (`cc_rejected_high_risk` / `cc_rejected_bad_filled_card_number`). O usuário decidiu remover as opções.
+- **Mudança aplicada (`src/routes/index.tsx`)**: removidos os botões **Crédito** e **Débito**, o `<MercadoPagoCardForm>` (Brick de cartão), o bloco "Crédito/Débito na Maquininha", o pré-carregamento do SDK de cartão e o import `CreditCard`. Grade de pagamento agora com 2 opções: **Pix** (QR Code oficial Mercado Pago, inalterado) e **Pagar na entrega** (maquininha/dinheiro).
+- **Mantido**: backend `/api/mercadopago/*` (Pix, estorno, webhook) e `MercadoPagoCardForm.tsx` (não renderizado) para histórico/estornos de pedidos antigos no cartão.
+- **Backup**: as correções de cartão não finalizadas da sessão anterior foram guardadas em `git stash` (`backup: correcoes cartao debito/credito...`) — recuperar com `git stash list` / `git stash apply`.
+- **Auditoria do estorno do usuário**: pedido `#8075` (R$ 24,90, Mastercard Nubank final 7197, pagamento MP `196351596224`) — **estorno APROVADO pelo Mercado Pago em 19/12 às 19:00** (refund `3678296671`, `amount_refunded_to_payer: 24.90`). O valor volta como crédito na fatura do Nubank conforme prazo do banco (normalmente até 1–2 faturas / até ~10 dias úteis para aparecer).
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/test/app-routing.test.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: validar no celular após deploy; se quiser cartão online no futuro, reaplicar o stash e concluir antifraude (device id / additional_info / 3DS).
 
 ## Restauração da Tela de Pedidos (`/pedidos`) para o Formato Limpo Anterior (A Pedido do Usuário) — CONCLUÍDA
 - **Mudança aplicada**:
