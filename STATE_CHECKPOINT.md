@@ -1,8 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-19 19:45 (-03:00)  
+**Última atualização:** 2026-12-19 20:05 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `fcd6d2b` (`WIP: [auto-checkpoint] remove credito/debito do checkout (so Pix e pagar na entrega)`)
+
+## Seletor de Quantidade no Modal + Filtro de Busca por Nome — CONCLUÍDA
+- **1. Seletor de quantidade sempre visível no modal do produto (`src/routes/index.tsx`)**:
+  - Os botões `−` / quantidade / `+` agora ficam sempre visíveis no modal (antes só apareciam após adicionar o primeiro item).
+  - O botão **`Ir para a sacola`** permanece sempre visível logo abaixo do seletor de quantidade.
+- **2. Filtro de busca por nome mais robusto (`src/routes/index.tsx`)**:
+  - Adicionada normalização de acentos (`NFD`), `.trim()` e busca por múltiplos termos (`split(/\s+/)`) em nome, descrição, categoria e marca.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Pendências**: `git log` reportou `fatal: your current branch appears to be broken`, então o auto-commit/push não pôde ser executado automaticamente; verificar a ref do branch antes de commitar.
 
 ## Disponibilidade de Produtos no Admin + Scroll Automático nas Categorias + Tela Estática no iPhone — CONCLUÍDA
 - **1. Opção de Ativar/Desativar Produto no `/admin`**:

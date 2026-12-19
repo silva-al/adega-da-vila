@@ -1331,12 +1331,20 @@ function Index() {
             : p.cat === cat ||
             (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
+      const normalizeText = (s: string) =>
+        s
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+      const query = normalizeText(search.trim());
       const matchesSearch =
-        !search.trim() ||
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.desc.toLowerCase().includes(search.toLowerCase()) ||
-        p.cat.toLowerCase().includes(search.toLowerCase()) ||
-        (p.brand?.toLowerCase().includes(search.toLowerCase()) ?? false);
+        !query ||
+        query.split(/\s+/).every((term) => {
+          const haystack = normalizeText(
+            `${p.name} ${p.desc} ${p.cat} ${p.brand ?? ""}`,
+          );
+          return haystack.includes(term);
+        });
       return matchesCat && matchesBrand && matchesSearch;
     });
     if (cat === "Conveniência") {
@@ -3633,45 +3641,41 @@ function Index() {
                   })()
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
-                    {(cart[selectedProduct.id] ?? 0) > 0 ? (
-                      <div className="flex flex-col items-start gap-2">
-                        <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
-                          <button
-                            onClick={() => change(selectedProduct.id, -1)}
-                            className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
-                          >
-                            −
-                          </button>
-                          <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
-                            {cart[selectedProduct.id]}
-                          </span>
-                          <button
-                            onClick={() => change(selectedProduct.id, 1)}
-                            className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
-                          >
-                            +
-                          </button>
-                        </div>
+                    <div className="flex flex-col items-start gap-2">
+                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedProduct(null);
-                            setCartOpen(true);
-                          }}
-                          className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
+                          onClick={() => change(selectedProduct.id, -1)}
+                          disabled={(cart[selectedProduct.id] ?? 0) === 0}
+                          aria-label="Diminuir quantidade"
+                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95 disabled:opacity-40"
                         >
-                          <ShoppingBag className="h-4 w-4" />
-                          <span>Ir para a sacola</span>
+                          −
+                        </button>
+                        <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
+                          {cart[selectedProduct.id] ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => change(selectedProduct.id, 1)}
+                          aria-label="Aumentar quantidade"
+                          className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
+                        >
+                          +
                         </button>
                       </div>
-                    ) : (
                       <button
-                        onClick={() => change(selectedProduct.id, 1)}
-                        className="adega-btn-primary w-full rounded-xl px-4 py-2.5 text-xs font-extrabold sm:w-auto sm:px-6 sm:py-3 sm:text-sm"
+                        type="button"
+                        onClick={() => {
+                          setSelectedProduct(null);
+                          setCartOpen(true);
+                        }}
+                        className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
                       >
-                        + Adicionar à Sacola
+                        <ShoppingBag className="h-4 w-4" />
+                        <span>Ir para a sacola</span>
                       </button>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>
