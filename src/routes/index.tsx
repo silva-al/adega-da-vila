@@ -962,6 +962,7 @@ function Index() {
   const isPoppingRef = useRef(false);
   const didHydrateNavRef = useRef(false);
   const prevSearchRef = useRef("");
+  const lastNavUrlRef = useRef("");
   const navDepthRef = useRef(0);
 
   const applyNavState = (nav: NavState) => {
@@ -1054,6 +1055,7 @@ function Index() {
     const existingDepth =
       typeof window.history.state?.adegaDepth === "number" ? window.history.state.adegaDepth : 0;
     navDepthRef.current = existingDepth;
+    lastNavUrlRef.current = window.location.href;
     window.history.replaceState(
       { ...(window.history.state ?? {}), adegaNav: true, adegaDepth: existingDepth },
       "",
@@ -1093,9 +1095,26 @@ function Index() {
     };
 
     const handlePopState = (e: PopStateEvent) => {
+      if (
+        searchInputRef.current &&
+        document.activeElement === searchInputRef.current &&
+        prevSearchRef.current.trim().length > 0
+      ) {
+        searchInputRef.current.blur();
+        if (lastNavUrlRef.current) {
+          window.history.pushState(
+            { adegaNav: true, adegaDepth: navDepthRef.current },
+            "",
+            lastNavUrlRef.current,
+          );
+        }
+        return;
+      }
+
       isPoppingRef.current = true;
       const nextNav = parseNavFromSearch(window.location.search);
       applyNavState(nextNav);
+      lastNavUrlRef.current = window.location.href;
       navDepthRef.current =
         typeof e.state?.adegaDepth === "number" ? e.state.adegaDepth : 0;
       if (
@@ -1234,6 +1253,7 @@ function Index() {
     prevSearchRef.current = search;
 
     if (isLiveSearchTyping) {
+      lastNavUrlRef.current = `${window.location.origin}${nextUrl}`;
       window.history.replaceState(
         { adegaNav: true, adegaDepth: navDepthRef.current },
         "",
@@ -1241,6 +1261,7 @@ function Index() {
       );
     } else {
       navDepthRef.current += 1;
+      lastNavUrlRef.current = `${window.location.origin}${nextUrl}`;
       window.history.pushState(
         { adegaNav: true, adegaDepth: navDepthRef.current },
         "",
@@ -2868,6 +2889,11 @@ function Index() {
                 enterKeyHint="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.currentTarget.blur();
+                  }
+                }}
                 placeholder="O que vamos beber hoje? Ex: cerveja, whisky, gelo..."
                 className="adega-input w-full rounded-full py-2.5 pr-9 pl-10 text-sm outline-none"
               />
