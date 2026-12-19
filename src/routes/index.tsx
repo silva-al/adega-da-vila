@@ -30,12 +30,51 @@ import {
   Download,
   Smartphone,
 } from "lucide-react";
-import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Component,
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import AgeVerificationModal from "@/components/AgeVerificationModal";
 import PixQrCode from "@/components/PixQrCode";
 import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
 
 const LiveDeliveryMap = lazy(() => import("@/components/LiveDeliveryMap"));
+
+class MapErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("LiveDeliveryMap error:", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0b0f17] px-4 text-center text-xs text-muted-foreground">
+          <MapPin className="h-6 w-6 text-emerald-400" />
+          <p className="font-bold text-white/90">Mapa indisponível no momento</p>
+          <p className="text-[11px] text-white/60">
+            Seu pedido continua sendo atualizado normalmente abaixo.
+          </p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 import {
   BRANDS,
   CATEGORIES,
@@ -3622,7 +3661,7 @@ function Index() {
                           className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
                         >
                           <ShoppingBag className="h-4 w-4" />
-                          <span>Ir para o carrinho</span>
+                          <span>Ir para a sacola</span>
                         </button>
                       </div>
                     ) : (
@@ -3971,26 +4010,28 @@ function Index() {
             >
               {/* HERO FULL-BLEED DARK NIGHT MAP AREA */}
               <div className="relative h-[50dvh] min-h-[290px] w-full shrink-0 sm:h-[54%]">
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center bg-[#0b0f17] text-xs text-muted-foreground">
-                      <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-400" />
-                      Carregando mapa noturno ao vivo...
-                    </div>
-                  }
-                >
-                  <LiveDeliveryMap
-                    driverLat={trackingDriverLive.lat}
-                    driverLng={trackingDriverLive.lng}
-                    destLat={trackingOrder.cliente.lat}
-                    destLng={trackingOrder.cliente.lng}
-                    driverName={trackingOrder.entregador?.nome || "Motoboy Adega da Vila"}
-                    destAddress={trackingOrder.cliente.endereco}
-                    heightClassName="h-full w-full"
-                    isDriverAtStore={!trackingDriverLive.isLive || trackingDriverLive.isAtStore}
-                    borderless
-                  />
-                </Suspense>
+                <MapErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center bg-[#0b0f17] text-xs text-muted-foreground">
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin text-emerald-400" />
+                        Carregando mapa noturno ao vivo...
+                      </div>
+                    }
+                  >
+                    <LiveDeliveryMap
+                      driverLat={trackingDriverLive.lat}
+                      driverLng={trackingDriverLive.lng}
+                      destLat={trackingOrder.cliente.lat}
+                      destLng={trackingOrder.cliente.lng}
+                      driverName={trackingOrder.entregador?.nome || "Motoboy Adega da Vila"}
+                      destAddress={trackingOrder.cliente.endereco}
+                      heightClassName="h-full w-full"
+                      isDriverAtStore={!trackingDriverLive.isLive || trackingDriverLive.isAtStore}
+                      borderless
+                    />
+                  </Suspense>
+                </MapErrorBoundary>
 
                 {/* Top Floating Glassmorphic Header Over Map */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-[500] flex items-start justify-between gap-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent p-3.5 sm:p-4">
