@@ -1345,7 +1345,8 @@ function Index() {
           );
           return haystack.includes(term);
         });
-      return matchesCat && matchesBrand && matchesSearch;
+      if (query) return matchesSearch;
+      return matchesCat && matchesBrand;
     });
     if (cat === "Conveniência") {
       const priority = (id: number) => (id === 11 ? 0 : id === 12 ? 1 : 2);
