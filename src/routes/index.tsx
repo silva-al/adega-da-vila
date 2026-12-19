@@ -2939,7 +2939,9 @@ function Index() {
         )}
 
         {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
-        <section className="mb-4">
+        {!search.trim() && (
+          <>
+            <section className="mb-4">
           <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[128px] sm:gap-3">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
@@ -3136,6 +3138,8 @@ function Index() {
             })}
           </div>
         </section>
+          </>
+        )}
 
         {/* Filtered Horizontal Shelf (when a category, brand, or search is active) */}
         {(cat !== "Todas" || selectedBrand || search.trim()) && (() => {
