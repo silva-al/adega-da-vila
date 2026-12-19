@@ -5199,17 +5199,17 @@ function Index() {
                     <div className="flex items-center justify-between gap-2 text-sm font-extrabold text-white">
                       <span>
                         {(() => {
-                          const kmText = deliveryDistanceInfo.km.toFixed(1).replace(".", ",");
-                          const gpsSuffix = deliveryDistanceInfo.viaGps ? " via GPS" : "";
                           const surchargeLabel =
                             isAfterMidnight && isRaining
-                              ? " • Após 00h / Chuva"
+                              ? "Após 00h / Chuva"
                               : isAfterMidnight
-                                ? " • Após 00h"
+                                ? "Após 00h"
                                 : isRaining
-                                  ? " • Chuva"
+                                  ? "Chuva"
                                   : "";
-                          return `Taxa de entrega (${kmText} km${gpsSuffix}${surchargeLabel})`;
+                          return surchargeLabel
+                            ? `Taxa de entrega (${surchargeLabel})`
+                            : "Taxa de entrega";
                         })()}
                       </span>
                       <span className="tabular-price shrink-0 font-black text-amber-300">{brl(fee)}</span>
