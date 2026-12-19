@@ -3054,7 +3054,13 @@ function Index() {
               return (
                 <button
                   key={b.id}
-                  onClick={() => setSelectedBrand(active ? null : b.id)}
+                  onClick={() => {
+                    const next = active ? null : b.id;
+                    setSearch("");
+                    setCat("Todas");
+                    setSelectedBrand(next);
+                    if (next) scrollToCatalog();
+                  }}
                   aria-label={`Filtrar por ${b.name}`}
                   className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${active ? "opacity-100" : "opacity-90 hover:opacity-100"
                     }`}
