@@ -1,20 +1,8 @@
 import { useEffect, useState } from "react";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
-  getActiveMotoboys,
-  getMotoboysSnapshot,
-  ingestRemoteDriverRow,
-  isSystemDriverOrderRow,
-  markMotoboyAssigned,
-  pickSmartMotoboy,
-  removeRemoteDriverRow,
-  type DispatchDecision,
-  type Motoboy,
-} from "@/lib/drivers";
-import {
   createInitialPaymentMetadata,
   isAwaitingOnlinePayment,
-  isOrderReadyForStorePreparation,
   prepareCancellationPaymentState,
   requestAutomaticRefund,
   type PaymentMetadata,
@@ -1680,7 +1668,6 @@ export interface RouteQueueStop {
   status: OrderStatus;
   lat: number;
   lng: number;
-  entregadorId?: string;
 }
 
 export type StoreScope = "customer" | "staff";
@@ -2004,11 +1991,19 @@ function normalizeDriverOrigin(driver?: Entregador | null): Entregador {
   return driver;
 }
 
+function isLegacySystemDriverRow(row: { id?: string | null; status?: string | null }): boolean {
+  if (!row) return false;
+  return (
+    row.status === "__DRIVER__" ||
+    (typeof row.id === "string" && row.id.startsWith("__driver__:"))
+  );
+}
+
 function sanitizeOrders(orders: Pedido[]): Pedido[] {
   return orders
     .filter(
       (o) =>
-        !isSystemDriverOrderRow(o) &&
+        !isLegacySystemDriverRow(o) &&
         (!isSupabaseConfigured || !DEMO_ORDER_IDS.has(o.id)) &&
         !isOrderDeleted(o.id),
     )
@@ -2373,30 +2368,17 @@ function resendPendingOperations(remote: Pedido[]) {
 
 let lastReconcileAt = 0;
 
-function extractRouteQueueStops(
-  rows: Array<{
-    id?: string;
-    status?: OrderStatus;
-    cliente?: { lat?: number; lng?: number };
-    entregador?: { id?: string } | null;
-  }>,
-): RouteQueueStop[] {
+function extractRouteQueueStops(rows: Array<{ id?: string; status?: OrderStatus; cliente?: { lat?: number; lng?: number } }>): RouteQueueStop[] {
   const stops: RouteQueueStop[] = [];
   for (const r of rows) {
-    if (isSystemDriverOrderRow(r)) continue;
     if (!r.id || (r.status !== "EM_ROTA" && r.status !== "PROXIMO_500M")) continue;
     const lat = Number(r.cliente?.lat);
     const lng = Number(r.cliente?.lng);
-    const driverId =
-      typeof r.entregador?.id === "string" && r.entregador.id !== DEFAULT_DRIVER.id
-        ? r.entregador.id
-        : undefined;
     stops.push({
       id: r.id,
       status: r.status,
       lat: Number.isFinite(lat) ? lat : DEFAULT_DRIVER.lat,
       lng: Number.isFinite(lng) ? lng : DEFAULT_DRIVER.lng,
-      ...(driverId ? { entregadorId: driverId } : {}),
     });
   }
   return stops;
@@ -2429,17 +2411,17 @@ function fetchAndReconcileSupabaseOrders(force = false) {
             .order("created_at", { ascending: false })
             .limit(40);
 
-    // 2) Busca apenas metadados anônimos de fila (id, status, lat, lng, entregadorId) para calcular "Entrega X de Y" por motoboy
+    // 2) Busca apenas metadados anônimos de fila (id, status, lat, lng) para calcular "Entrega X de Y"
     const queueQuery = client
       .from("orders")
-      .select("id,status,cliente,entregador")
+      .select("id,status,cliente")
       .in("status", ["EM_ROTA", "PROXIMO_500M"])
       .limit(30);
 
     void Promise.all([ownQuery, queueQuery]).then(([ownRes, queueRes]) => {
       if (ownRes.error || !ownRes.data) return;
       const mapped = (ownRes.data as SupabaseOrderRow[])
-        .filter((r) => !isSystemDriverOrderRow(r))
+        .filter((r) => !isLegacySystemDriverRow(r))
         .map(rowToOrder)
         .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
       const remoteIds = new Set(mapped.map((o) => o.id));
@@ -2452,7 +2434,6 @@ function fetchAndReconcileSupabaseOrders(force = false) {
                 id?: string;
                 status?: OrderStatus;
                 cliente?: { lat?: number; lng?: number };
-                entregador?: { id?: string } | null;
               }>,
             )
           : memoryState.routeQueueStops;
@@ -2500,29 +2481,19 @@ function fetchAndReconcileSupabaseOrders(force = false) {
     .then(({ data, error }) => {
       if (error || !data) return;
       const rawRows = data as SupabaseOrderRow[];
-      for (const r of rawRows) {
-        if (isSystemDriverOrderRow(r)) {
-          ingestRemoteDriverRow(
-            r as unknown as {
-              id?: string;
-              codigo?: string;
-              cliente?: Record<string, unknown> | null;
-              entregador?: Record<string, unknown> | null;
-            },
-          );
+      if (supabase) {
+        for (const r of rawRows) {
+          if (isLegacySystemDriverRow(r) && r.id) {
+            void supabase.from("orders").delete().eq("id", r.id);
+          }
         }
       }
-      const mapped = rawRows.filter((r) => !isSystemDriverOrderRow(r)).map(rowToOrder);
+      const mapped = rawRows.filter((r) => !isLegacySystemDriverRow(r)).map(rowToOrder);
       const remoteIds = new Set(mapped.map((o) => o.id));
       const nowMs = Date.now();
       const missingPendingInserts: Pedido[] = [];
       const queueStops = extractRouteQueueStops(
-        mapped.map((o) => ({
-          id: o.id,
-          status: o.status,
-          cliente: o.cliente,
-          entregador: o.entregador ?? null,
-        })),
+        mapped.map((o) => ({ id: o.id, status: o.status, cliente: o.cliente })),
       );
 
       setState((prev) => {
@@ -2565,12 +2536,9 @@ function applyQueueStopDelta(
   status: OrderStatus | "DELETED",
   lat?: number,
   lng?: number,
-  entregadorId?: string,
 ): RouteQueueStop[] {
   const without = prevStops.filter((s) => s.id !== orderId);
   if (status === "EM_ROTA" || status === "PROXIMO_500M") {
-    const cleanDriverId =
-      entregadorId && entregadorId !== DEFAULT_DRIVER.id ? entregadorId : undefined;
     return [
       ...without,
       {
@@ -2578,7 +2546,6 @@ function applyQueueStopDelta(
         status,
         lat: typeof lat === "number" && Number.isFinite(lat) ? lat : DEFAULT_DRIVER.lat,
         lng: typeof lng === "number" && Number.isFinite(lng) ? lng : DEFAULT_DRIVER.lng,
-        ...(cleanDriverId ? { entregadorId: cleanDriverId } : {}),
       },
     ];
   }
@@ -2588,6 +2555,13 @@ function applyQueueStopDelta(
 function initSupabaseRealtime() {
   if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
   supabaseInitialized = true;
+  try {
+    window.localStorage.removeItem("adega_motoboys_v1");
+    window.localStorage.removeItem("adega_motoboys_v2");
+    window.localStorage.removeItem("adega_motoboy_me_v1");
+  } catch {
+    // ignore storage errors
+  }
 
   fetchAndReconcileSupabaseOrders();
   fetchProductOverridesFromSupabase();
@@ -2619,17 +2593,7 @@ function initSupabaseRealtime() {
       { event: "*", schema: "public", table: "orders" },
       (payload) => {
         if (payload.eventType === "INSERT" && payload.new) {
-          if (isSystemDriverOrderRow(payload.new as { id?: string; status?: string })) {
-            ingestRemoteDriverRow(
-              payload.new as {
-                id?: string;
-                codigo?: string;
-                cliente?: Record<string, unknown> | null;
-                entregador?: Record<string, unknown> | null;
-              },
-            );
-            return;
-          }
+          if (isLegacySystemDriverRow(payload.new as { id?: string; status?: string })) return;
           const incoming = rowToOrder(payload.new as SupabaseOrderRow);
           if (isOrderDeleted(incoming.id)) return;
           if (activeStoreScope === "customer" && !isOrderOwnedByCurrentCustomer(incoming)) {
@@ -2641,7 +2605,6 @@ function initSupabaseRealtime() {
                 incoming.status,
                 incoming.cliente.lat,
                 incoming.cliente.lng,
-                incoming.entregador?.id,
               ),
             }));
             return;
@@ -2653,7 +2616,6 @@ function initSupabaseRealtime() {
               incoming.status,
               incoming.cliente.lat,
               incoming.cliente.lng,
-              incoming.entregador?.id,
             );
             if (prev.orders.some((o) => o.id === incoming.id)) {
               const nextOrders: Pedido[] = [];
@@ -2673,17 +2635,7 @@ function initSupabaseRealtime() {
               : { ...prev, routeQueueStops: nextQueue };
           });
         } else if (payload.eventType === "UPDATE" && payload.new) {
-          if (isSystemDriverOrderRow(payload.new as { id?: string; status?: string })) {
-            ingestRemoteDriverRow(
-              payload.new as {
-                id?: string;
-                codigo?: string;
-                cliente?: Record<string, unknown> | null;
-                entregador?: Record<string, unknown> | null;
-              },
-            );
-            return;
-          }
+          if (isLegacySystemDriverRow(payload.new as { id?: string; status?: string })) return;
           const updated = rowToOrder(payload.new as SupabaseOrderRow);
           if (isOrderDeleted(updated.id)) return;
           if (activeStoreScope === "customer" && !isOrderOwnedByCurrentCustomer(updated)) {
@@ -2695,7 +2647,6 @@ function initSupabaseRealtime() {
                 updated.status,
                 updated.cliente.lat,
                 updated.cliente.lng,
-                updated.entregador?.id,
               ),
             }));
             return;
@@ -2707,7 +2658,6 @@ function initSupabaseRealtime() {
               updated.status,
               updated.cliente.lat,
               updated.cliente.lng,
-              updated.entregador?.id,
             );
             let found = false;
             const nextOrders: Pedido[] = [];
@@ -2729,10 +2679,6 @@ function initSupabaseRealtime() {
         } else if (payload.eventType === "DELETE" && payload.old) {
           const deletedId = (payload.old as { id?: string }).id;
           if (!deletedId) return;
-          if (isSystemDriverOrderRow({ id: deletedId })) {
-            removeRemoteDriverRow(deletedId);
-            return;
-          }
           markPendingDeletes([deletedId]);
           markPendingDeleteSynced(deletedId);
           setState((prev) => ({
@@ -3166,22 +3112,6 @@ export function updateOrderPaymentStatus(
   return updatedOrder;
 }
 
-let myMotoboy: { id: string; nome: string } | null = null;
-
-/** Define qual motoboy está usando ESTE aparelho (cada celular só mexe nas próprias corridas). */
-export function setCurrentMotoboy(m: { id: string; nome: string } | null) {
-  myMotoboy = m;
-}
-
-function isMine(o: Pedido): boolean {
-  return !myMotoboy || o.entregador?.id === myMotoboy.id;
-}
-
-/** Pedido ainda sem motoboy definido (qualquer um pode aceitar). */
-export function isOrderUnassigned(o: Pedido): boolean {
-  return !o.entregador?.id || o.entregador.id === DEFAULT_DRIVER.id;
-}
-
 let lastDriverSyncAt = 0;
 let lastDriverSyncLat: number | null = null;
 let lastDriverSyncLng: number | null = null;
@@ -3248,7 +3178,6 @@ export function updateActiveDeliveriesDriverLocation(
 
   const hasUnlocatedActiveOrder = memoryState.orders.some(
     (o) =>
-      isMine(o) &&
       (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") &&
       !o.entregador?.gpsAtualizadoEm,
   );
@@ -3265,7 +3194,6 @@ export function updateActiveDeliveriesDriverLocation(
   const nowIso = new Date(now).toISOString();
   const updatedDriver: Entregador = {
     ...memoryState.driver,
-    ...(myMotoboy ? { id: myMotoboy.id, nome: myMotoboy.nome } : {}),
     lat,
     lng,
     gpsAtualizadoEm: nowIso,
@@ -3278,7 +3206,6 @@ export function updateActiveDeliveriesDriverLocation(
     driver: updatedDriver,
     orders: prev.orders.map((o) => {
       if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") return o;
-      if (!isMine(o)) return o;
       activeIds.push(o.id);
       return { ...o, entregador: updatedDriver };
     }),
@@ -3312,7 +3239,6 @@ export function resetActiveDeliveriesOriginToAdega() {
 
   const adegaDriver: Entregador = {
     ...DEFAULT_DRIVER,
-    ...(myMotoboy ? { id: myMotoboy.id, nome: myMotoboy.nome } : {}),
     lat: DEFAULT_DRIVER.lat,
     lng: DEFAULT_DRIVER.lng,
   };
@@ -3324,7 +3250,6 @@ export function resetActiveDeliveriesOriginToAdega() {
     driver: adegaDriver,
     orders: prev.orders.map((o) => {
       if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") return o;
-      if (!isMine(o)) return o;
       const straightMeters = approxMetersBetween(
         adegaDriver.lat,
         adegaDriver.lng,
@@ -3373,153 +3298,23 @@ export function resetActiveDeliveriesOriginToAdega() {
 }
 
 /**
- * Calcula qual motoboy ativo receberia o pedido agora, exibindo a decisão na tela de /pedidos.
- */
-export function previewAutoDispatchForOrder(
-  order: Pick<Pedido, "id" | "cliente">,
-  targetCoordsOverride?: { lat: number; lng: number },
-): DispatchDecision | undefined {
-  const roster = getMotoboysSnapshot();
-  const pendingStoreCount = memoryState.orders.filter(
-    (o) => o.id !== order.id && o.status === "PENDENTE" && isOrderReadyForStorePreparation(o),
-  ).length;
-  return pickSmartMotoboy(
-    memoryState.orders.filter((o) => o.id !== order.id),
-    roster,
-    targetCoordsOverride ?? order.cliente,
-    { pendingStoreCount },
-  );
-}
-
-/**
- * Atribui (ou transfere manualmente) um pedido para um motoboy específico antes de ser entregue.
- */
-export function assignOrderToMotoboy(
-  orderId: string,
-  motoboy: Pick<Motoboy, "id" | "nome" | "lat" | "lng">,
-): Pedido | undefined {
-  const order = memoryState.orders.find((o) => o.id === orderId);
-  if (!order || order.status === "ENTREGUE" || order.status === "CANCELADO") return undefined;
-  const entregador: Entregador = {
-    ...DEFAULT_DRIVER,
-    id: motoboy.id,
-    nome: motoboy.nome,
-    ...(typeof motoboy.lat === "number" && typeof motoboy.lng === "number"
-      ? { lat: motoboy.lat, lng: motoboy.lng }
-      : {}),
-  };
-  const updated: Pedido = { ...order, entregadorId: motoboy.id, entregador };
-  setState((prev) => ({
-    ...prev,
-    orders: prev.orders.map((o) => (o.id === orderId ? updated : o)),
-  }));
-  markMotoboyAssigned(motoboy.id);
-  void syncUpdateOrderInSupabase(orderId, { entregador }, updated);
-  return updated;
-}
-
-/**
  * Quando o dono da adega termina de separar os produtos na loja e clica em
- * "Enviar para o Motoboy", o pedido muda de PENDENTE para PREPARANDO e já é
- * direcionado automaticamente pela inteligência de rotas para o Motoboy 1, 2, etc.
+ * "Pedido Separado • Liberar para Motoboy", o pedido muda de PENDENTE para PREPARANDO,
+ * avisa o cliente na tela de pedido que já foi separado/liberado e aparece no /motoboy.
  */
-export function releaseOrderFromStore(
-  orderId: string,
-  options?: {
-    preferredMotoboyId?: string;
-    targetCoords?: { lat: number; lng: number };
-  },
-): boolean {
+export function releaseOrderFromStore(orderId: string): boolean {
   const existing = memoryState.orders.find((o) => o.id === orderId);
-  if (!existing || existing.status !== "PENDENTE" || isAwaitingOnlinePayment(existing)) {
-    return false;
-  }
-
-  const activeRoster = getActiveMotoboys();
-  const preferred = options?.preferredMotoboyId
-    ? activeRoster.find((m) => m.id === options.preferredMotoboyId)
-    : undefined;
-  const autoDecision = preferred
-    ? { motoboy: preferred, reason: "unico_ativo" as const, reasonLabel: "escolhido pela loja" }
-    : previewAutoDispatchForOrder(existing, options?.targetCoords);
-  const chosen = autoDecision?.motoboy;
-
-  const assignedEntregador: Entregador | undefined = chosen
-    ? {
-        ...DEFAULT_DRIVER,
-        id: chosen.id,
-        nome: chosen.nome,
-        ...(typeof chosen.lat === "number" && typeof chosen.lng === "number"
-          ? { lat: chosen.lat, lng: chosen.lng }
-          : {}),
-      }
-    : undefined;
-
+  if (!existing || existing.status !== "PENDENTE" || isAwaitingOnlinePayment(existing)) return false;
   markPendingMutation(orderId, { status: "PREPARANDO" });
-  const updatedOrder: Pedido = {
-    ...existing,
-    status: "PREPARANDO",
-    ...(chosen && assignedEntregador
-      ? { entregadorId: chosen.id, entregador: assignedEntregador }
-      : {}),
-  };
-
+  const updatedOrder: Pedido = { ...existing, status: "PREPARANDO" };
   setState((prev) => ({
     ...prev,
-    orders: prev.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+    orders: prev.orders.map((o) =>
+      o.id === orderId ? { ...o, status: "PREPARANDO" } : o,
+    ),
   }));
-
-  if (chosen) {
-    markMotoboyAssigned(chosen.id);
-  }
-
-  void syncUpdateOrderInSupabase(
-    orderId,
-    {
-      status: "PREPARANDO",
-      ...(assignedEntregador ? { entregador: assignedEntregador } : {}),
-    },
-    updatedOrder,
-  );
+  syncUpdateOrderInSupabase(orderId, { status: "PREPARANDO" }, updatedOrder);
   return true;
-}
-
-/**
- * Despacho / redistribuição automática segura:
- * - Se um pedido PREPARANDO estava sem motoboy (liberado antes do cadastro) e agora há motoboy ativo, atribui.
- * - Se `reassignIfPaused` for true e o motoboy atribuído foi PAUSADO ou REMOVIDO pela loja, transfere para outro ativo.
- * - NUNCA rouba pedido de um motoboy ativo só porque ele minimizou o navegador para usar o Google Maps!
- */
-export function autoAssignOrderToMotoboy(
-  orderId: string,
-  reassignIfPaused = false,
-): Motoboy | undefined {
-  const order = memoryState.orders.find((o) => o.id === orderId);
-  if (!order || (order.status !== "PREPARANDO" && order.status !== "PENDENTE")) return undefined;
-  const activeRoster = getActiveMotoboys();
-  if (activeRoster.length === 0) return undefined;
-
-  if (!isOrderUnassigned(order)) {
-    const activeCurrent = activeRoster.find((m) => m.id === order.entregador?.id);
-    if (activeCurrent) return activeCurrent;
-    if (!reassignIfPaused) return undefined;
-  }
-
-  const pendingStoreCount = memoryState.orders.filter(
-    (o) => o.id !== orderId && o.status === "PENDENTE" && isOrderReadyForStorePreparation(o),
-  ).length;
-  const decision = pickSmartMotoboy(
-    memoryState.orders.filter((o) => o.id !== orderId),
-    activeRoster,
-    order.cliente,
-    {
-      ...(isOrderUnassigned(order) ? {} : { excludeId: order.entregador?.id }),
-      pendingStoreCount,
-    },
-  );
-  if (!decision) return undefined;
-  assignOrderToMotoboy(orderId, decision.motoboy);
-  return decision.motoboy;
 }
 
 function resolveCurrentDriverSnapshot(): Entregador {
@@ -3531,13 +3326,11 @@ function resolveCurrentDriverSnapshot(): Entregador {
     updatedMs > 0 &&
     Date.now() - updatedMs <= 2 * 60_000;
 
-  const identity = myMotoboy ? { id: myMotoboy.id, nome: myMotoboy.nome } : {};
   if (hasFreshLiveGps) {
-    return { ...current, ...identity };
+    return { ...current };
   }
   return {
     ...DEFAULT_DRIVER,
-    ...identity,
     lat: DEFAULT_DRIVER.lat,
     lng: DEFAULT_DRIVER.lng,
   };
@@ -3547,9 +3340,6 @@ export function acceptOrderForDelivery(orderId: string): Pedido | undefined {
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || existing.status !== "PREPARANDO" || isAwaitingOnlinePayment(existing)) {
     return undefined;
-  }
-  if (myMotoboy && !isOrderUnassigned(existing) && existing.entregador?.id !== myMotoboy.id) {
-    return undefined; // corrida já destinada a outro motoboy
   }
   const freshDriver = resolveCurrentDriverSnapshot();
   markPendingMutation(orderId, { status: "EM_ROTA" });
@@ -3914,7 +3704,6 @@ export function resetStoreStateForTests() {
   lastDriverSyncLng = null;
   lastReconcileAt = 0;
   inMemoryCustomerUid = null;
-  myMotoboy = null;
   activeStoreScope = "staff";
   memoryState = {
     orders: [],

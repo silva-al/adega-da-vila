@@ -102,18 +102,3 @@ begin
   end if;
 end $$;
 
-
--- Motoboys (cadastro feito em /pedidos; online/posicao via /motoboy)
-create table if not exists public.drivers (
-  id text primary key,
-  nome text not null,
-  ativo boolean not null default true,
-  last_seen timestamptz,
-  lat double precision,
-  lng double precision,
-  created_at timestamptz not null default now()
-);
-alter table public.drivers enable row level security;
-drop policy if exists "Allow public all drivers" on public.drivers;
-create policy "Allow public all drivers" on public.drivers for all using (true) with check (true);
-

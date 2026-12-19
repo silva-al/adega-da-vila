@@ -2425,34 +2425,18 @@ function Index() {
     () => myOrders.filter((o) => o.status !== "ENTREGUE" && o.status !== "CANCELADO"),
     [myOrders],
   );
-  // Fila anônima de entregas em rota isolada por motoboy (somente id/status/lat/lng/entregadorId — zero dados pessoais de outros clientes)
+  // Fila anônima de entregas em rota (somente id/status/lat/lng — zero dados pessoais de outros clientes)
   const activeRouteOrders = useMemo(() => {
     const myRouteOrders = myOrders.filter(
       (o) => o.status === "EM_ROTA" || o.status === "PROXIMO_500M",
     );
-    const primaryMyOrder =
-      (pinnedOrderId ? myRouteOrders.find((o) => o.id === pinnedOrderId) : undefined) ??
-      myRouteOrders[0];
-    const targetDriverId =
-      primaryMyOrder?.entregador?.id && primaryMyOrder.entregador.id !== "drv-01"
-        ? primaryMyOrder.entregador.id
-        : undefined;
-
-    const byId = new Map<
-      string,
-      { id: string; status: Pedido["status"]; lat: number; lng: number; codigo?: string }
-    >();
+    const byId = new Map<string, { id: string; status: Pedido["status"]; lat: number; lng: number; codigo?: string }>();
     for (const stop of routeQueueStops) {
-      if (stop.status !== "EM_ROTA" && stop.status !== "PROXIMO_500M") continue;
-      if (targetDriverId && stop.entregadorId && stop.entregadorId !== targetDriverId) {
-        continue;
+      if (stop.status === "EM_ROTA" || stop.status === "PROXIMO_500M") {
+        byId.set(stop.id, { id: stop.id, status: stop.status, lat: stop.lat, lng: stop.lng });
       }
-      byId.set(stop.id, { id: stop.id, status: stop.status, lat: stop.lat, lng: stop.lng });
     }
     for (const o of myRouteOrders) {
-      const oDriverId =
-        o.entregador?.id && o.entregador.id !== "drv-01" ? o.entregador.id : undefined;
-      if (targetDriverId && oDriverId && oDriverId !== targetDriverId) continue;
       byId.set(o.id, {
         id: o.id,
         status: o.status,
@@ -2461,22 +2445,12 @@ function Index() {
         codigo: o.codigo,
       });
     }
-
-    const driverGpsFresh =
-      Boolean(primaryMyOrder?.entregador?.gpsAtualizadoEm) &&
-      (primaryMyOrder?.entregador?.gpsAccuracyMetros === undefined ||
-        primaryMyOrder.entregador.gpsAccuracyMetros <= 250);
-    const sortOrigin =
-      driverGpsFresh && primaryMyOrder?.entregador
-        ? { lat: primaryMyOrder.entregador.lat, lng: primaryMyOrder.entregador.lng }
-        : ADEGA_ORIGIN;
-
     return [...byId.values()].sort((a, b) => {
-      const distA = haversineMeters(sortOrigin.lat, sortOrigin.lng, a.lat, a.lng);
-      const distB = haversineMeters(sortOrigin.lat, sortOrigin.lng, b.lat, b.lng);
+      const distA = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, a.lat, a.lng);
+      const distB = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, b.lat, b.lng);
       return distA - distB;
     });
-  }, [myOrders, routeQueueStops, pinnedOrderId]);
+  }, [myOrders, routeQueueStops]);
   const didInitRouteNotifRef = useRef(false);
   const lastNotifiedRouteStateRef = useRef<
     Map<string, { status: Pedido["status"]; pos: number; total: number }>

@@ -1,10 +1,25 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-18 19:44 (-03:00)  
+**Última atualização:** 2026-12-19 18:35 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `6a41121` (`chore(pwa): remove install prompts from /pedidos and /motoboy as requested`)
+**Último commit antes deste checkpoint:** `96b6b6b` (`feat(motoboy): multi-driver slots, smart automatic route clustering, and isolated geofence`)
 
-## Múltiplos Motoboys (Motoboy 1, Motoboy 2, ...) + Divisão Inteligente Automática de Rotas + Cerca de 500m Isolada — CONCLUÍDA
+## Restauração da Tela de Pedidos (`/pedidos`) para o Formato Limpo Anterior (A Pedido do Usuário) — CONCLUÍDA
+- **Mudança aplicada**:
+  - **`src/routes/pedidos.tsx`**: restaurado integralmente ao estado limpo anterior (`6a41121`), removendo o painel `Equipe de Motoboys & Rotas Automáticas` (`Motoboy 1`, `Motoboy 2`, `+ Adicionar mais um motoboy`) e os selos/seletores `Rota Automática` nos cards, mantendo apenas a lista de pedidos para separar, checklist de itens e o botão direto **`Enviar para o Motoboy`**.
+  - **`src/routes/motoboy.tsx`, `src/lib/store.ts`, `src/routes/index.tsx`, `supabase/schema.sql`**: restaurado o fluxo direto sem filtro por slot de motoboy (removendo `src/lib/drivers.ts` e `src/test/multi-motoboy-dispatch.test.ts`), com proteção e limpeza automática em `src/lib/store.ts` (`isLegacySystemDriverRow`) para ignorar e apagar eventuais registros `__DRIVER__` / `__driver__:*` ou chaves `adega_motoboys_*` salvos anteriormente.
+  - **`src/test/app-routing.test.tsx`**: adicionado teste garantindo que `/pedidos` permanece limpo sem `MotoboysPanel`.
+- **Arquivos alterados**:
+  - `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/index.tsx`, `src/lib/store.ts`, `supabase/schema.sql`, `src/test/app-routing.test.tsx`, `STATE_CHECKPOINT.md` (e removidos `src/lib/drivers.ts`, `src/test/multi-motoboy-dispatch.test.ts`).
+- **Validação**:
+  - `npx tsc --noEmit`: **0 erros**.
+  - `npx eslint ... --rule "prettier/prettier: off"`: **0 erros**.
+  - `npm test` (`vitest run`): **6 arquivos, 50/50 testes passando**.
+  - `npm run build`: **client + SSR + Nitro OK**.
+- **Próximos passos / pendências**:
+  - O usuário vai pensar futuramente em uma melhor forma para organizar múltiplos motoboys sem poluir a tela de `/pedidos`.
+
+## Múltiplos Motoboys (Motoboy 1, Motoboy 2, ...) + Divisão Inteligente Automática de Rotas + Cerca de 500m Isolada — REVERTIDA A PEDIDO DO USUÁRIO
 - **Mudanças aplicadas**:
   - **Motor de Frota e Inteligência de Rotas (`src/lib/drivers.ts`)**:
     - Cadastro direto por slots (`Motoboy 1`, `Motoboy 2`, e botão para adicionar mais motoboys em dias de pico), com sincronização multi-dispositivo em tempo real no Supabase via `public.orders` (`status = "__DRIVER__"`, `id = "__driver__:<id>"`) sem exigir migração SQL manual.

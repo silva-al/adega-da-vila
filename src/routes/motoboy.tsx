@@ -15,15 +15,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StaffAuthGate from "@/components/StaffAuthGate";
-import {
-  countMotoboyLoad,
-  formatMotoboyLabel,
-  getSavedMotoboyId,
-  heartbeatMotoboy,
-  saveMotoboyId,
-  useMotoboys,
-  type Motoboy,
-} from "@/lib/drivers";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   acceptOrderForDelivery,
@@ -34,8 +25,6 @@ import {
   deleteOrder,
   resetGeofenceCacheForOrder,
   retryOrderRefund,
-  setCurrentMotoboy,
-  isOrderUnassigned,
   setDriverLiveSnapshot,
   updateActiveDeliveriesDriverLocation,
   updateOrderClienteCoords,
@@ -112,89 +101,7 @@ function getInitialMotoboyTab(): MotoboyTab {
 }
 
 function MotoboyContent() {
-  const { orders } = useStore();
-  const motoboys = useMotoboys();
-  const [meId, setMeId] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setMeId(getSavedMotoboyId());
-    setReady(true);
-  }, []);
-  if (!ready) return null;
-
-  const namedMotoboys = motoboys.filter((m) => m.nome.trim().length > 0);
-  // Mantém o motoboy logado mesmo se a loja pausar novas entradas para ele terminar entregas em rota
-  const me = namedMotoboys.find((m) => m.id === meId) ?? null;
-  const selectableMotoboys = namedMotoboys.filter(
-    (m) => m.ativo || countMotoboyLoad(orders, m.id) > 0,
-  );
-
-  // Sem motoboys cadastrados: mantém modo único sem filtro (zero fricção)
-  if (selectableMotoboys.length > 0 && !me) {
-    return (
-      <div className="mx-auto max-w-md px-4 pt-10">
-        <div className="adega-card-premium space-y-4 rounded-3xl p-6">
-          <div className="flex items-center gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/40">
-              <Bike className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-extrabold text-foreground">
-                Quem é você hoje?
-              </h1>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Toque no seu nome. Você receberá automaticamente somente as suas rotas e entregas.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            {selectableMotoboys.map((m) => {
-              const load = countMotoboyLoad(orders, m.id);
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    saveMotoboyId(m.id);
-                    setMeId(m.id);
-                  }}
-                  className="adega-btn-primary flex w-full items-center justify-between rounded-2xl px-4 py-4 text-sm font-black"
-                >
-                  <span>
-                    Motoboy {m.slot} • {m.nome}
-                  </span>
-                  <span className="rounded-full bg-black/25 px-2.5 py-0.5 text-[11px] font-extrabold">
-                    {load === 0 ? "Livre" : `${load} ${load === 1 ? "entrega" : "entregas"}`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <MotoboyPanel
-      me={me}
-      key={me?.id ?? "solo"}
-      onSwitch={() => {
-        saveMotoboyId(null);
-        setMeId(null);
-      }}
-    />
-  );
-}
-
-function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => void }) {
   const { orders, driver } = useStore();
-  const meRef = useRef(me);
-  meRef.current = me;
-  useEffect(() => {
-    setCurrentMotoboy(me ? { id: me.id, nome: me.nome } : null);
-    return () => setCurrentMotoboy(null);
-  }, [me]);
   const [tab, setTab] = useState<MotoboyTab>("novos");
   const [toast, setToast] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -209,13 +116,6 @@ function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => vo
     null,
   );
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
-  useEffect(() => {
-    if (!me) return;
-    const beat = () => void heartbeatMotoboy(me.id, driverLiveCoords?.lat, driverLiveCoords?.lng);
-    beat();
-    const t = window.setInterval(beat, 15_000);
-    return () => window.clearInterval(t);
-  }, [me, driverLiveCoords]);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
   const driverLiveCoordsRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
@@ -327,7 +227,6 @@ function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => vo
     const r: Pedido[] = [];
     const e: Pedido[] = [];
     for (const o of orders) {
-      if (me && !isOrderUnassigned(o) && o.entregador?.id !== me.id) continue; // corrida de outro motoboy
       if (o.status === "PENDENTE" || o.status === "PREPARANDO") {
         if (isOrderReleasedForMotoboy(o)) n.push(o);
       } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
@@ -340,7 +239,7 @@ function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => vo
       emRota: sortOrdersNearestToFarthest(r, originForSort, geocodedCoords),
       entregues: e,
     };
-  }, [orders, geocodedCoords, driverLiveCoords, driverGpsStatus, me]);
+  }, [orders, geocodedCoords, driverLiveCoords, driverGpsStatus]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
 
@@ -500,27 +399,12 @@ function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => vo
                 <h1 className="font-display text-base font-extrabold tracking-tight whitespace-nowrap sm:text-lg">
                   App do Motoboy
                 </h1>
-                {me && !me.ativo ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                    Turno pausado
-                  </span>
-                ) : (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
-                  </span>
-                )}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
+                </span>
               </div>
               <p className="truncate text-[11px] text-muted-foreground sm:whitespace-normal">
-                {me ? formatMotoboyLabel(me) : `${driver.nome} • ${driver.veiculo}`}
-                {me && (
-                  <button
-                    type="button"
-                    onClick={onSwitch}
-                    className="ml-2 font-bold text-primary underline hover:brightness-110"
-                  >
-                    trocar motoboy
-                  </button>
-                )}
+                {driver.nome} • {driver.veiculo}
               </p>
             </div>
           </div>
@@ -659,69 +543,6 @@ function MotoboyPanel({ me, onSwitch }: { me: Motoboy | null; onSwitch: () => vo
                 Atualizar GPS
               </button>
             )}
-          </div>
-        )}
-
-        {tab === "novos" && novos.length >= 2 && (
-          <div className="adega-card-premium flex flex-col gap-3 rounded-3xl border-emerald-500/45 p-4 text-xs">
-            <div>
-              <p className="font-display text-sm font-extrabold text-emerald-300">
-                Lote pronto: {novos.length} entregas separadas para sua rota
-              </p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Aceite todas de uma vez — o app ordena automaticamente da entrega mais próxima até a
-                mais longe no Google Maps.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  for (const o of novos) {
-                    acceptOrderForDelivery(o.id);
-                  }
-                  handleTabChange("em_rota");
-                  notify(
-                    `${novos.length} entregas aceitas e organizadas na sua rota (mais perto → mais longe)!`,
-                  );
-                }}
-                className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-black"
-              >
-                <PackageCheck className="h-4 w-4" />
-                <span>Aceitar Todas ({novos.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const combined = [...emRota, ...novos];
-                  const originForSort =
-                    driverGpsStatus === "active" && driverLiveCoords
-                      ? driverLiveCoords
-                      : ADEGA_ORIGIN;
-                  const sortedBatch = sortOrdersNearestToFarthest(
-                    combined,
-                    originForSort,
-                    geocodedCoords,
-                  );
-                  const batchUrl = buildMultiStopMapsUrl(
-                    sortedBatch,
-                    geocodedCoords,
-                    driverOriginParam,
-                  );
-                  for (const o of novos) {
-                    acceptOrderForDelivery(o.id);
-                  }
-                  handleTabChange("em_rota");
-                  if (batchUrl) {
-                    window.open(batchUrl, "_blank", "noopener,noreferrer");
-                  }
-                }}
-                className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-black"
-              >
-                <Navigation className="h-4 w-4" />
-                <span>Aceitar Todas e Abrir Maps</span>
-              </button>
-            </div>
           </div>
         )}
 

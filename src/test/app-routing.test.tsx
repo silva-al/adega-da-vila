@@ -63,6 +63,14 @@ describe("App routing", () => {
     expect(indexRaw).not.toContain('<QrCode className="h-28 w-28"');
   });
 
+  it("keeps /pedidos screen clean without multi-motoboy roster panel", () => {
+    const pedidosRaw = readFileSync(resolve(process.cwd(), "src/routes/pedidos.tsx"), "utf8");
+    expect(pedidosRaw).toContain("Confira itens e endereço e libere direto para o motoboy");
+    expect(pedidosRaw).toContain("Enviar para o Motoboy");
+    expect(pedidosRaw).not.toContain("Equipe de Motoboys & Rotas Automáticas");
+    expect(pedidosRaw).not.toContain("MotoboysPanel");
+  });
+
   it("allows all CEP and geocoding providers in server CSP connect-src", () => {
     const serverRaw = readFileSync(resolve(process.cwd(), "src/server.ts"), "utf8");
     expect(serverRaw).toContain("https://viacep.com.br");
