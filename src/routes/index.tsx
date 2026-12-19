@@ -3273,14 +3273,6 @@ function Index() {
                         );
                       })}
                   </div>
-
-                  <HorizontalShelf
-                    title="Indicações de Bebidas para Você"
-                    products={indicationProducts}
-                    cart={cart}
-                    onChange={change}
-                    onSelect={setSelectedProduct}
-                  />
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -3291,21 +3283,15 @@ function Index() {
                     onChange={change}
                     onSelect={setSelectedProduct}
                   />
-                  <HorizontalShelf
-                    title="Indicações de Bebidas para Você"
-                    products={indicationProducts}
-                    cart={cart}
-                    onChange={change}
-                    onSelect={setSelectedProduct}
-                  />
                 </div>
               )}
             </section>
           );
         })()}
 
-        {/* Horizontal Category Carousels (Rotated on return to home, zero duplicates) */}
-        <div id={cat === "Todas" && !selectedBrand && !search.trim() ? "catalogo" : undefined} className="space-y-5">
+        {/* Horizontal Category Carousels (only when no filter is active) */}
+        {!hasActiveFilter && (
+        <div id="catalogo" className="space-y-5">
           {orderedSections.map((sec) => {
             const secItems = dedupedSectionProducts[sec.id] ?? [];
             if (sec.id === "combos" && secItems.length > 0) {
@@ -3395,6 +3381,7 @@ function Index() {
             );
           })}
         </div>
+        )}
       </main>
 
       {/* Product Detail Quick-View Modal with Horizontal Related Carousel */}
@@ -3608,21 +3595,34 @@ function Index() {
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
                     {(cart[selectedProduct.id] ?? 0) > 0 ? (
-                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
+                      <div className="flex flex-col items-start gap-2">
+                        <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
+                          <button
+                            onClick={() => change(selectedProduct.id, -1)}
+                            className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
+                          >
+                            −
+                          </button>
+                          <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
+                            {cart[selectedProduct.id]}
+                          </span>
+                          <button
+                            onClick={() => change(selectedProduct.id, 1)}
+                            className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
+                          >
+                            +
+                          </button>
+                        </div>
                         <button
-                          onClick={() => change(selectedProduct.id, -1)}
-                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95"
+                          type="button"
+                          onClick={() => {
+                            setSelectedProduct(null);
+                            setCartOpen(true);
+                          }}
+                          className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
                         >
-                          −
-                        </button>
-                        <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
-                          {cart[selectedProduct.id]}
-                        </span>
-                        <button
-                          onClick={() => change(selectedProduct.id, 1)}
-                          className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
-                        >
-                          +
+                          <ShoppingBag className="h-4 w-4" />
+                          <span>Ir para o carrinho</span>
                         </button>
                       </div>
                     ) : (
