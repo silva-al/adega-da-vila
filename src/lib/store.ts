@@ -189,6 +189,8 @@ export interface Product {
   desc: string;
   temp: string;
   featured?: boolean;
+  /** false = desativado/indisponível no /admin (oculto na loja) */
+  available?: boolean;
 }
 
 export interface DeliveryZone {
@@ -1661,7 +1663,7 @@ export function calculateDistanceMeters(
   return Math.round(R * c);
 }
 
-export type ProductOverride = Partial<Pick<Product, "name" | "price" | "image">>;
+export type ProductOverride = Partial<Pick<Product, "name" | "price" | "image" | "available">>;
 
 export interface RouteQueueStop {
   id: string;
@@ -2052,6 +2054,7 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       price: nextPrice,
       ...(recalculatedDiscount !== undefined ? { discountPct: recalculatedDiscount } : {}),
       ...(safeImg ? { image: safeImg } : {}),
+      ...(typeof ov.available === "boolean" ? { available: ov.available } : {}),
     };
   });
 }
@@ -3514,69 +3517,102 @@ function syncProductOverrideToSupabase(productId: number, override: ProductOverr
       .then(() => undefined, () => undefined);
     return;
   }
+  const payload: Record<string, unknown> = {
+    product_id: productId,
+    name: override.name ?? null,
+    price: override.price ?? null,
+    image: override.image ?? null,
+    available: typeof override.available === "boolean" ? override.available : true,
+    updated_at: new Date().toISOString(),
+  };
   void supabase
     .from("product_overrides")
-    .upsert(
-      {
-        product_id: productId,
-        name: override.name ?? null,
-        price: override.price ?? null,
-        image: override.image ?? null,
-        updated_at: new Date().toISOString(),
+    .upsert(payload, { onConflict: "product_id" })
+    .then(
+      ({ error }) => {
+        if (!error || !supabase) return;
+        // Fallback se a coluna `available` ainda não tiver sido criada no banco remoto
+        delete payload.available;
+        void supabase
+          .from("product_overrides")
+          .upsert(payload, { onConflict: "product_id" })
+          .then(() => undefined, () => undefined);
       },
-      { onConflict: "product_id" },
-    )
-    .then(() => undefined, () => undefined);
+      () => undefined,
+    );
 }
 
 export function fetchProductOverridesFromSupabase() {
   if (!isSupabaseConfigured || !supabase) return;
+  const applyRows = (
+    data: Array<{
+      product_id: number;
+      name?: string | null;
+      price?: number | null;
+      image?: string | null;
+      available?: boolean | null;
+    }>,
+  ) => {
+    const remoteOverrides: Record<number, ProductOverride> = {};
+    for (const row of data) {
+      const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
+      remoteOverrides[row.product_id] = {
+        ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
+        ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
+          ? { price: Number(row.price) }
+          : {}),
+        ...(safeImg ? { image: safeImg } : {}),
+        ...(typeof row.available === "boolean" ? { available: row.available } : {}),
+      };
+    }
+    // Preserva edições feitas no /admin nos últimos 15s (evita race de window.focus antes do upsert terminar)
+    const now = Date.now();
+    for (const [idStr, writtenAt] of Object.entries(pendingOverrideWrites)) {
+      const id = Number(idStr);
+      if (now - writtenAt < 15_000) {
+        const localOv = memoryState.productOverrides[id];
+        if (localOv) {
+          remoteOverrides[id] = localOv;
+        } else {
+          delete remoteOverrides[id];
+        }
+      } else {
+        delete pendingOverrideWrites[id];
+      }
+    }
+    if (JSON.stringify(remoteOverrides) === JSON.stringify(memoryState.productOverrides)) {
+      return;
+    }
+    saveProductOverridesToStorage(remoteOverrides);
+    setState((prev) => ({
+      ...prev,
+      productOverrides: remoteOverrides,
+      products: applyProductOverrides(remoteOverrides),
+    }));
+  };
+
   void supabase
     .from("product_overrides")
-    .select("product_id,name,price,image")
+    .select("product_id,name,price,image,available")
     .then(
       ({ data, error }) => {
-        if (error || !Array.isArray(data)) return;
-        const remoteOverrides: Record<number, ProductOverride> = {};
-        for (const row of data as Array<{
-          product_id: number;
-          name?: string | null;
-          price?: number | null;
-          image?: string | null;
-        }>) {
-          const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
-          remoteOverrides[row.product_id] = {
-            ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
-            ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
-              ? { price: Number(row.price) }
-              : {}),
-            ...(safeImg ? { image: safeImg } : {}),
-          };
-        }
-        // Preserva edições feitas no /admin nos últimos 15s (evita race de window.focus antes do upsert terminar)
-        const now = Date.now();
-        for (const [idStr, writtenAt] of Object.entries(pendingOverrideWrites)) {
-          const id = Number(idStr);
-          if (now - writtenAt < 15_000) {
-            const localOv = memoryState.productOverrides[id];
-            if (localOv) {
-              remoteOverrides[id] = localOv;
-            } else {
-              delete remoteOverrides[id];
-            }
-          } else {
-            delete pendingOverrideWrites[id];
-          }
-        }
-        if (JSON.stringify(remoteOverrides) === JSON.stringify(memoryState.productOverrides)) {
+        if (!error && Array.isArray(data)) {
+          applyRows(data);
           return;
         }
-        saveProductOverridesToStorage(remoteOverrides);
-        setState((prev) => ({
-          ...prev,
-          productOverrides: remoteOverrides,
-          products: applyProductOverrides(remoteOverrides),
-        }));
+        if (!supabase) return;
+        // Fallback se a coluna `available` ainda não existir no banco remoto
+        void supabase
+          .from("product_overrides")
+          .select("product_id,name,price,image")
+          .then(
+            (fallback) => {
+              if (!fallback.error && Array.isArray(fallback.data)) {
+                applyRows(fallback.data);
+              }
+            },
+            () => undefined,
+          );
       },
       () => undefined,
     );
@@ -3596,6 +3632,7 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
           return safe ? { image: safe } : {};
         })()
       : {}),
+    ...(typeof patch.available === "boolean" ? { available: patch.available } : {}),
   };
   const nextOverride: ProductOverride = {
     ...current,

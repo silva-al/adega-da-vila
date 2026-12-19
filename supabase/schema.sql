@@ -73,6 +73,7 @@ create table if not exists public.product_overrides (
   price numeric,
   image text,
   volume text,
+  available boolean not null default true,
   updated_at timestamptz not null default now()
 );
 

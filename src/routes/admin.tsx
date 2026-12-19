@@ -101,6 +101,7 @@ function AdminContent() {
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editImage, setEditImage] = useState("");
+  const [editAvailable, setEditAvailable] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -159,7 +160,18 @@ function AdminContent() {
     setEditName(p.name);
     setEditPrice(p.price.toFixed(2).replace(".", ","));
     setEditImage(p.image);
+    setEditAvailable(p.available !== false);
     setUploadError(null);
+  };
+
+  const handleToggleAvailable = (p: Product) => {
+    const nextAvailable = p.available === false;
+    updateProductOverride(p.id, { available: nextAvailable });
+    notify(
+      nextAvailable
+        ? `"${p.name}" agora está ATIVO na loja!`
+        : `"${p.name}" foi DESATIVADO (oculto na loja).`,
+    );
   };
 
   const handleImageFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -203,6 +215,7 @@ function AdminContent() {
       name: trimmedName,
       price: Number(parsedPrice.toFixed(2)),
       image: safeImage,
+      available: editAvailable,
     });
     setBrokenImages((prev) => {
       if (!prev[editingProduct.id]) return prev;
@@ -221,6 +234,7 @@ function AdminContent() {
       setEditName(original.name);
       setEditPrice(original.price.toFixed(2).replace(".", ","));
       setEditImage(original.image);
+      setEditAvailable(true);
     }
     notify("Produto restaurado para o padrão original.");
   };
@@ -459,6 +473,25 @@ function AdminContent() {
                       <span>Editar</span>
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleAvailable(p);
+                    }}
+                    className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition ${
+                      p.available === false
+                        ? "border-destructive/50 bg-destructive/15 text-destructive hover:bg-destructive/25"
+                        : "border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        p.available === false ? "bg-destructive" : "bg-emerald-400"
+                      }`}
+                    />
+                    <span>{p.available === false ? "Indisponível (clique p/ ativar)" : "Ativo na loja"}</span>
+                  </button>
                 </div>
               );
             })}
@@ -578,6 +611,38 @@ function AdminContent() {
                   placeholder="Ex: 5,99"
                   className="adega-input tabular-price w-full rounded-xl px-3.5 py-2.5 text-base font-black text-primary outline-none sm:text-sm"
                 />
+              </div>
+
+              {/* Disponibilidade na loja */}
+              <div className="adega-inset flex items-center justify-between gap-3 rounded-2xl p-3">
+                <div>
+                  <p className="text-xs font-extrabold text-foreground">
+                    {editAvailable ? "Produto ativo na loja" : "Produto indisponível"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {editAvailable
+                      ? "Visível para os clientes comprarem."
+                      : "Oculto na loja enquanto estiver sem estoque."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={editAvailable}
+                  aria-label={editAvailable ? "Desativar produto" : "Ativar produto"}
+                  onClick={() => setEditAvailable((prev) => !prev)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${
+                    editAvailable
+                      ? "border-emerald-400/60 bg-emerald-500/80"
+                      : "border-white/15 bg-white/10"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                      editAvailable ? "translate-x-6" : "translate-x-1"
+                    }`}
+                  />
+                </button>
               </div>
 
               {uploadError && (

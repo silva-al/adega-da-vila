@@ -433,7 +433,22 @@ const HorizontalShelf = memo(function HorizontalShelf({
 });
 
 function Index() {
-  const { orders, routeQueueStops, products: catalogProducts } = useStore("customer");
+  const { orders, routeQueueStops, products: rawCatalogProducts } = useStore("customer");
+  const catalogProducts = useMemo(
+    () => rawCatalogProducts.filter((p) => p.available !== false),
+    [rawCatalogProducts],
+  );
+  const scrollToCatalog = () => {
+    if (typeof window === "undefined") return;
+    requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        document.getElementById("catalogo")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 60);
+    });
+  };
   const [customerUid, setCustomerUid] = useState<string>("");
   const [confirmTrackingCancel, setConfirmTrackingCancel] = useState(false);
   const [cancelledTrackingOrderId, setCancelledTrackingOrderId] = useState<string | null>(null);
@@ -2890,6 +2905,7 @@ function Index() {
                       setSearch("");
                       setSelectedBrand(null);
                       setCat("Combos");
+                      scrollToCatalog();
                     }}
                     className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                   >
@@ -2936,6 +2952,7 @@ function Index() {
                       setSearch("");
                       setCat(c.id);
                       if (c.id !== "Cervejas") setSelectedBrand(null);
+                      scrollToCatalog();
                     }
                   }}
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
@@ -3002,7 +3019,9 @@ function Index() {
               onClick={() => {
                 setSearch("");
                 setSelectedBrand(null);
-                setCat(cat === "Combos" ? "Todas" : "Combos");
+                const next = cat === "Combos" ? "Todas" : "Combos";
+                setCat(next);
+                if (next !== "Todas") scrollToCatalog();
               }}
               aria-label="Abrir Combos de Whisky e Gin"
               className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
@@ -3070,7 +3089,7 @@ function Index() {
             ? BRANDS.find((b) => b.id === selectedBrand)
             : undefined;
           return (
-            <section id="catalogo" className="mb-8">
+            <section id="catalogo" className="mb-8 scroll-mt-28">
               {activeBrandObj && (
                 <div className="mb-4">
                   <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">

@@ -67,6 +67,10 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
   }
   body {
     background-color: var(--background);
@@ -84,6 +88,12 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    max-width: 100%;
+    width: 100%;
+    position: relative;
+    touch-action: pan-y;
   }
   h1,
   h2,

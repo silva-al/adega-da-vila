@@ -1,8 +1,23 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-19 19:12 (-03:00)  
+**Última atualização:** 2026-12-19 19:45 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `1681ede` (`revert(pedidos): restore clean /pedidos screen without multi-motoboy panel`)
+**Último commit antes deste checkpoint:** `fcd6d2b` (`WIP: [auto-checkpoint] remove credito/debito do checkout (so Pix e pagar na entrega)`)
+
+## Disponibilidade de Produtos no Admin + Scroll Automático nas Categorias + Tela Estática no iPhone — CONCLUÍDA
+- **1. Opção de Ativar/Desativar Produto no `/admin`**:
+  - **`supabase/schema.sql`**: adicionada coluna `available boolean not null default true` em `public.product_overrides`.
+  - **`src/lib/store.ts`**: adicionado `available?: boolean` em `Product` e `ProductOverride`, com aplicação em `applyProductOverrides` e sincronização/leitura no Supabase com fallback automático caso a coluna ainda não exista no banco remoto.
+  - **`src/routes/admin.tsx`**: adicionado botão rápido de **Ativo na loja / Indisponível (clique p/ ativar)** em cada card de produto e um switch **Produto ativo na loja / Produto indisponível** dentro do modal de edição.
+  - **`src/routes/index.tsx`**: produtos com `available === false` ficam ocultos na vitrine da loja (`catalogProducts`).
+- **2. Scroll Automático ao Clicar nas Categorias no Topo**:
+  - **`src/routes/index.tsx`**: ao clicar em qualquer categoria no topo (incluindo Combos e o card VIP Combo em Grandes Marcas), a página rola suavemente até `#catalogo` (`scroll-mt-28` para não ficar sob o header fixo).
+- **3. Tela Estática no iPhone (sem balanço horizontal / zoom acidental)**:
+  - **`src/routes/__root.tsx`**: meta `viewport` atualizada com `maximum-scale=1, user-scalable=no, viewport-fit=cover`.
+  - **`src/styles.css`**: adicionados `overflow-x: clip`, `overscroll-behavior-x: none`, `max-width: 100%`, `-webkit-text-size-adjust: 100%` e `touch-action: pan-y` no `body` (mantendo o scroll horizontal dos carrosséis internos funcionando normalmente).
+- **Arquivos alterados**: `supabase/schema.sql`, `src/lib/store.ts`, `src/routes/admin.tsx`, `src/routes/index.tsx`, `src/routes/__root.tsx`, `src/styles.css`, `STATE_CHECKPOINT.md`.
+- **Validação**: `npm run build` passou com sucesso (client + SSR + Nitro).
+- **Próximos passos**: se quiser persistir o status ativo/inativo entre dispositivos diferentes no Supabase, rodar `alter table public.product_overrides add column if not exists available boolean not null default true;` no SQL Editor do Supabase (enquanto isso, o fallback local + localStorage funciona normalmente).
 
 ## Checkout somente com Pix + Pagar na Entrega (Crédito/Débito online removidos a pedido do usuário) — CONCLUÍDA
 - **Contexto**: Débito online falhava (IDs `debvisa`/`debmaster` inexistentes no MP Brasil) e Crédito era recusado pelo antifraude (`cc_rejected_high_risk` / `cc_rejected_bad_filled_card_number`). O usuário decidiu remover as opções.
