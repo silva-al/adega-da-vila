@@ -53,14 +53,14 @@ class MapErrorBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean }
 > {
-  state = { hasError: false };
+  override state = { hasError: false };
   static getDerivedStateFromError() {
     return { hasError: true };
   }
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("LiveDeliveryMap error:", error, info);
   }
-  render() {
+  override render() {
     if (this.state.hasError) {
       return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#0b0f17] px-4 text-center text-xs text-muted-foreground">

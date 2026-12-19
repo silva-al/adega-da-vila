@@ -3532,7 +3532,7 @@ function syncProductOverrideToSupabase(productId: number, override: ProductOverr
       ({ error }) => {
         if (!error || !supabase) return;
         // Fallback se a coluna `available` ainda não tiver sido criada no banco remoto
-        delete payload.available;
+        delete payload["available"];
         void supabase
           .from("product_overrides")
           .upsert(payload, { onConflict: "product_id" })
