@@ -714,6 +714,7 @@ function Index() {
     Morango: 0,
   });
   const [balyFlavor, setBalyFlavor] = useState<string>("");
+  const [ginFlavor, setGinFlavor] = useState<string>("");
 
   // Checkout state (inicia 100% zerado para o próprio cliente preencher)
   const [customerName, setCustomerName] = useState("");
@@ -1180,6 +1181,7 @@ function Index() {
     });
     setIceFlavors(initialIce);
     setBalyFlavor(selectedProduct.comboBalyFlavors?.[0] ?? "");
+    setGinFlavor(selectedProduct.ginFlavors?.[0]?.name ?? "");
   }, [selectedProduct]);
 
   useEffect(() => {
@@ -3680,6 +3682,8 @@ function Index() {
                 const targetIceCount = selectedProduct.comboIceCount ?? 4;
                 const balyFlavorList = selectedProduct.comboBalyFlavors ?? [];
                 const hasBaly = balyFlavorList.length > 0;
+                const ginFlavorList = selectedProduct.ginFlavors ?? [];
+                const hasGinFlavors = ginFlavorList.length > 0;
                 const totalIce = iceFlavorList.reduce((s, f) => s + (iceFlavors[f] ?? 0), 0);
                 const updateIce = (flavor: string, delta: number) => {
                   setIceFlavors((prev) => {
@@ -3707,16 +3711,73 @@ function Index() {
                   .filter((f) => (iceFlavors[f] ?? 0) > 0)
                   .map((f) => `${iceFlavors[f]}x ${f}`)
                   .join(", ");
-                const canAddCombo = totalIce === targetIceCount && (!hasBaly || Boolean(balyFlavor));
+                const canAddCombo =
+                  totalIce === targetIceCount &&
+                  (!hasBaly || Boolean(balyFlavor)) &&
+                  (!hasGinFlavors || Boolean(ginFlavor));
+                let step = 1;
+                const ginStep = hasGinFlavors ? step++ : 0;
+                const balyStep = hasBaly ? step++ : 0;
+                const iceStep = step;
                 return (
                   <div className="mt-4 space-y-4 border-t border-white/[0.08] pt-4">
+                    {/* Gin flavor selector (before Baly and Ice) */}
+                    {hasGinFlavors && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-display text-sm font-extrabold text-foreground">
+                              {ginStep}. Escolha o sabor do Gin
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              Selecione a garrafa desejada antes de escolher o gelo
+                            </p>
+                          </div>
+                          {ginFlavor && (
+                            <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
+                              ✓ {ginFlavor}
+                            </span>
+                          )}
+                        </div>
+                        <div className={`grid gap-2.5 ${ginFlavorList.length === 1 ? "max-w-[200px] grid-cols-1" : ginFlavorList.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+                          {ginFlavorList.map((gf) => {
+                            const selected = ginFlavor === gf.name;
+                            const accent = gf.accent ?? "from-slate-300/20 to-white/5 border-white/25";
+                            return (
+                              <button
+                                key={gf.name}
+                                type="button"
+                                onClick={() => setGinFlavor(gf.name)}
+                                className={`flex flex-col items-center gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+                                  selected
+                                    ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
+                                    : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                                }`}
+                              >
+                                <div className={`relative h-24 w-full overflow-hidden rounded-xl border bg-gradient-to-b p-1.5 ${accent}`}>
+                                  <img
+                                    src={gf.image}
+                                    alt={`${selectedProduct.name} ${gf.name}`}
+                                    className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+                                  />
+                                </div>
+                                <span className="text-xs font-bold leading-tight text-foreground">
+                                  {gf.name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Energético / Baly selector with images */}
                     {hasBaly && (
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between">
                           <div>
                             <h4 className="font-display text-sm font-extrabold text-foreground">
-                              1. Escolha o sabor do Baly
+                              {balyStep}. Escolha o sabor do Baly
                             </h4>
                             <p className="text-[11px] text-muted-foreground">
                               Incluso 1 Energético Baly 2L no combo
@@ -3728,7 +3789,7 @@ function Index() {
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className={`grid grid-cols-2 gap-2.5 ${balyFlavorList.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
                           {balyFlavorList.map((flavor) => {
                             const selected = balyFlavor === flavor;
                             const vis = BALY_FLAVOR_VISUALS[flavor] ?? {
@@ -3772,8 +3833,8 @@ function Index() {
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <h4 className="font-display text-sm font-extrabold text-foreground">
-                            {hasBaly
-                              ? `2. Escolha os ${targetIceCount} gelos de sabor`
+                            {hasBaly || hasGinFlavors
+                              ? `${iceStep}. Escolha os ${targetIceCount} gelos de sabor`
                               : `Escolha os ${targetIceCount} gelos de sabor`}
                           </h4>
                           <p className="text-[11px] text-muted-foreground">
@@ -3873,9 +3934,10 @@ function Index() {
                       type="button"
                       disabled={!canAddCombo}
                       onClick={() => {
+                        const ginPart = hasGinFlavors && ginFlavor ? `Gin: ${ginFlavor} + ` : "";
                         const details = hasBaly
-                          ? `Baly: ${balyFlavor} + Gelos: ${iceSummary}`
-                          : `4x Red Bull + Gelos: ${iceSummary}`;
+                          ? `${ginPart}Baly: ${balyFlavor} + Gelos: ${iceSummary}`
+                          : `${ginPart}4x Red Bull + Gelos: ${iceSummary}`;
                         addComboToCart(selectedProduct, details);
                         closeOverlay(() => setSelectedProduct(null));
                       }}
@@ -3883,9 +3945,11 @@ function Index() {
                     >
                       {canAddCombo
                         ? `+ Adicionar Combo (${brl(selectedProduct.comboPrice)})`
-                        : hasBaly && !balyFlavor
-                          ? "Escolha o sabor do Baly"
-                          : `Escolha mais ${targetIceCount - totalIce} gelo(s)`}
+                        : hasGinFlavors && !ginFlavor
+                          ? "Escolha o sabor do Gin"
+                          : hasBaly && !balyFlavor
+                            ? "Escolha o sabor do Baly"
+                            : `Escolha mais ${targetIceCount - totalIce} gelo(s)`}
                     </button>
                   </div>
                 );

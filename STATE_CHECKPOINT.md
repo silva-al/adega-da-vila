@@ -1,8 +1,22 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 11:27 (-03:00)  
+**Última atualização:** 2026-12-20 16:36 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `74d7100` (`fix(admin): instant SSR auth load and remove Descricao & Somente editados`)
+**Último commit antes deste checkpoint:** `62c8dc4` (`feat(categories,admin): 5 larger product thumbnails in Tudo/Cervejas and lighter admin catalog`)
+
+## Sabores de Gin (Eternity, Döber, Beefeater, Gordon's, Rocks) + Fluxo de Combo em 3 Passos + Edição de Sabores no `/admin` — CONCLUÍDA
+- **Imagens e sabores de Gin (`public/products/gins/`, `src/lib/store.ts`)**:
+  - Adicionadas imagens e opções `ginFlavors` para **Eternity** (`Tropical Fruits`, `Melancia`, `Morango`), **Döber** (`Maracujá`, `Melancia`, `Morango`), **Beefeater** (`London Dry`), **Gordon's** (`London Dry`) e **Rocks** (`Dry Gin`).
+  - Atualizadas opções de energético (`comboBalyFlavors`) para `["Tropical", "Morango & Pêssego", "Melancia"]`.
+- **Fluxo de combo em 3 passos (`src/routes/index.tsx`)**:
+  1. `1. Escolha o sabor do Gin` (cards com imagem de cada garrafa).
+  2. `2. Escolha o sabor do Baly` (energético).
+  3. `3. Escolha os X gelos de sabor` (com botões `−` / `+` para escolher a quantidade de cada sabor e atalhos rápidos).
+- **Overrides de sabores no `/admin` (`src/lib/store.ts`, `src/routes/admin.tsx`)**:
+  - Suporte a `comboBalyFlavors` e `comboIceFlavors` em `ProductOverride`, `applyProductOverrides` e `updateProductOverride`.
+- **Validação**: `npx tsc --noEmit` (**0 erros**).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/admin.tsx`, `src/routes/index.tsx`, `public/products/beefeater-*.png`, `public/products/gins/*`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar o deploy automático a partir de `origin/main` e conferir os novos sabores de gin no site.
 
 ## 5 Produtos nos Filtros "Tudo" e "Cerveja Gelada" com Imagens Maiores + Otimização de Leveza do `/admin` — CONCLUÍDA
 - **5 produtos diferentes nos cards de categoria + miniaturas maiores (`src/lib/store.ts`, `src/routes/index.tsx`)**:

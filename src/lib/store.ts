@@ -207,6 +207,7 @@ export interface Product {
   comboIceCount?: number;
   comboIceFlavors?: string[];
   comboBalyFlavors?: string[];
+  ginFlavors?: { name: string; image: string; accent?: string }[];
   badge?: string;
   image: string;
   emoji: string;
@@ -873,7 +874,10 @@ export const PRODUCTS: Product[] = [
     comboLabel: "Combo",
     comboIceCount: 3,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
-    comboBalyFlavors: ["Tradicional", "Morango & Pêssego", "Tropical", "Melancia"],
+    comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia"],
+    ginFlavors: [
+      { name: "London Dry", image: "/products/gins/beefeater-london-dry.png", accent: "from-slate-300/20 to-white/5 border-white/25" },
+    ],
     image: "/products/beefeater-750.jpg",
     emoji: "🍸",
     desc: "Gin inglês clássico 750ml",
@@ -937,6 +941,10 @@ export const PRODUCTS: Product[] = [
     price: 80.0,
     comboPrice: 119.99,
     comboLabel: "Combo",
+    comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia"],
+    ginFlavors: [
+      { name: "London Dry", image: "/products/gins/gordons-london-dry.png", accent: "from-amber-400/20 to-white/5 border-amber-300/30" },
+    ],
     image: "/products/gordons-750.jpg",
     emoji: "🍸",
     desc: "Gin inglês tradicional 750ml",
@@ -950,6 +958,10 @@ export const PRODUCTS: Product[] = [
     price: 40.0,
     comboPrice: 60.0,
     comboLabel: "Combo de Rocks",
+    comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia"],
+    ginFlavors: [
+      { name: "Dry Gin", image: "/products/gins/rocks-dry.png", accent: "from-slate-300/20 to-white/5 border-white/25" },
+    ],
     image: "/products/rocks-1l.jpg",
     emoji: "🍸",
     desc: "Gin nacional clássico 1L",
@@ -963,6 +975,12 @@ export const PRODUCTS: Product[] = [
     price: 30.0,
     comboPrice: 60.0,
     comboLabel: "Combo",
+    comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia"],
+    ginFlavors: [
+      { name: "Maracujá", image: "/products/gins/dober-maracuja.png", accent: "from-yellow-400/20 to-white/5 border-yellow-400/35" },
+      { name: "Melancia", image: "/products/gins/dober-melancia.png", accent: "from-red-500/20 to-white/5 border-red-400/35" },
+      { name: "Morango", image: "/products/gins/dober-morango.png", accent: "from-pink-500/20 to-white/5 border-pink-400/35" },
+    ],
     image: "/products/dobber-900.jpg",
     emoji: "🍸",
     desc: "Gin Dobber garrafa 900ml",
@@ -976,6 +994,12 @@ export const PRODUCTS: Product[] = [
     price: 30.0,
     comboPrice: 50.0,
     comboLabel: "Combo",
+    comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia"],
+    ginFlavors: [
+      { name: "Tropical Fruits", image: "/products/gins/eternity-tropical.png", accent: "from-amber-400/20 to-white/5 border-amber-400/35" },
+      { name: "Melancia", image: "/products/gins/eternity-melancia.png", accent: "from-red-500/20 to-white/5 border-red-400/35" },
+      { name: "Morango", image: "/products/gins/eternity-morango.png", accent: "from-pink-500/20 to-white/5 border-pink-400/35" },
+    ],
     image: "/products/eternit-900.jpg",
     emoji: "🍸",
     desc: "Gin Eternit garrafa 900ml",
@@ -1701,7 +1725,10 @@ export function calculateDistanceMeters(
 }
 
 export type ProductOverride = Partial<
-  Pick<Product, "name" | "price" | "image" | "available" | "desc" | "cat" | "brand">
+  Pick<
+    Product,
+    "name" | "price" | "image" | "available" | "desc" | "cat" | "brand" | "comboBalyFlavors" | "comboIceFlavors"
+  >
 > & {
   isCustom?: boolean;
 };
@@ -2100,6 +2127,8 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       ...(recalculatedDiscount !== undefined ? { discountPct: recalculatedDiscount } : {}),
       ...(safeImg ? { image: safeImg } : {}),
       ...(typeof ov.available === "boolean" ? { available: ov.available } : {}),
+      ...(Array.isArray(ov.comboBalyFlavors) ? { comboBalyFlavors: ov.comboBalyFlavors } : {}),
+      ...(Array.isArray(ov.comboIceFlavors) ? { comboIceFlavors: ov.comboIceFlavors } : {}),
     };
   });
 
@@ -3708,6 +3737,12 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
       : {}),
     ...(typeof patch.available === "boolean" ? { available: patch.available } : {}),
     ...(typeof patch.isCustom === "boolean" ? { isCustom: patch.isCustom } : {}),
+    ...(Array.isArray(patch.comboBalyFlavors)
+      ? { comboBalyFlavors: patch.comboBalyFlavors.map((s) => s.trim()).filter(Boolean) }
+      : {}),
+    ...(Array.isArray(patch.comboIceFlavors)
+      ? { comboIceFlavors: patch.comboIceFlavors.map((s) => s.trim()).filter(Boolean) }
+      : {}),
   };
   const nextOverride: ProductOverride = {
     ...current,

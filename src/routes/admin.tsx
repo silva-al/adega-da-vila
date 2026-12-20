@@ -227,6 +227,8 @@ function AdminContent() {
   const [editPrice, setEditPrice] = useState("");
   const [editImage, setEditImage] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
+  const [editBalyFlavors, setEditBalyFlavors] = useState("");
+  const [editIceFlavors, setEditIceFlavors] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -286,6 +288,8 @@ function AdminContent() {
     setEditPrice(p.price.toFixed(2).replace(".", ","));
     setEditImage(p.image);
     setEditAvailable(p.available !== false);
+    setEditBalyFlavors((p.comboBalyFlavors ?? []).join(", "));
+    setEditIceFlavors((p.comboIceFlavors ?? []).join(", "));
     setUploadError(null);
   }, []);
 
@@ -307,6 +311,8 @@ function AdminContent() {
     setEditPrice("");
     setEditImage("");
     setEditAvailable(true);
+    setEditBalyFlavors("");
+    setEditIceFlavors("");
     setUploadError(null);
   };
 
@@ -379,12 +385,27 @@ function AdminContent() {
       return;
     }
 
+    const parsedBalyFlavors = editBalyFlavors
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsedIceFlavors = editIceFlavors
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
     updateProductOverride(editingProduct.id, {
       name: trimmedName,
       cat: editCat || editingProduct.cat,
       price: Number(parsedPrice.toFixed(2)),
       image: safeImage,
       available: editAvailable,
+      ...(editingProduct.comboPrice != null
+        ? {
+            comboBalyFlavors: parsedBalyFlavors,
+            comboIceFlavors: parsedIceFlavors,
+          }
+        : {}),
     });
     setBrokenImages((prev) => {
       if (!prev[editingProduct.id]) return prev;
@@ -405,6 +426,8 @@ function AdminContent() {
       setEditPrice(original.price.toFixed(2).replace(".", ","));
       setEditImage(original.image);
       setEditAvailable(true);
+      setEditBalyFlavors((original.comboBalyFlavors ?? []).join(", "));
+      setEditIceFlavors((original.comboIceFlavors ?? []).join(", "));
       notify("Produto restaurado para o padrão original.");
       return;
     }
@@ -698,6 +721,41 @@ function AdminContent() {
                   className="adega-input tabular-price w-full rounded-xl px-3.5 py-2.5 text-base font-black text-primary outline-none sm:text-sm"
                 />
               </div>
+
+              {/* Sabores do Combo (Energético e Gelo) */}
+              {!isCreating && editingProduct.comboPrice != null && (
+                <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                  <p className="text-xs font-extrabold text-primary">
+                    Sabores do Combo
+                  </p>
+                  <div className="space-y-1.5">
+                    <label htmlFor="admin-prod-baly" className="text-xs font-bold text-muted-foreground">
+                      Sabores do energético / Baly (separados por vírgula)
+                    </label>
+                    <input
+                      id="admin-prod-baly"
+                      type="text"
+                      value={editBalyFlavors}
+                      onChange={(e) => setEditBalyFlavors(e.target.value)}
+                      placeholder="Ex: Tropical, Morango & Pêssego, Melancia"
+                      className="adega-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold text-foreground outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="admin-prod-ice" className="text-xs font-bold text-muted-foreground">
+                      Sabores do gelo (separados por vírgula)
+                    </label>
+                    <input
+                      id="admin-prod-ice"
+                      type="text"
+                      value={editIceFlavors}
+                      onChange={(e) => setEditIceFlavors(e.target.value)}
+                      placeholder="Ex: Gelo de Coco, Melancia, Maracujá, Morango"
+                      className="adega-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold text-foreground outline-none"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Disponibilidade na loja */}
               <div className="adega-inset flex items-center justify-between gap-3 rounded-2xl p-3">
