@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:51 (-03:00)  
+**Última atualização:** 2026-12-20 18:54 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `75188e9` (`feat(combos): start ice flavor selection at zero so customer picks them`)
+**Último commit antes deste checkpoint:** `7ad34e8` (`fix(baly): brighten baly-coco-acai.png for dark combo cards and bump cache to v=5`)
+
+## Preenchimento Opaco da Silhueta de `baly-coco-acai.png` (`?v=6`) — CONCLUÍDA
+- **`public/products/baly/baly-coco-acai.png`**: a lateral direita da garrafa branca estava com transparência (`alpha=0`), deixando o fundo marrom/escuro dos cards de combo vazar através dela. Preenchida toda a silhueta interna da garrafa com branco sólido (`#f4f5f7`, `alpha=255`).
+- **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**: atualizado cache-busting de `baly-coco-acai.png` para `?v=6`.
+- **Arquivos alterados**: `public/products/baly/baly-coco-acai.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Brilho e Contraste Melhorados em `baly-coco-acai.png` (`?v=5`) — CONCLUÍDA
 - **`public/products/baly/baly-coco-acai.png`**: aplicado boost de brilho (`+18%`) e contraste (`+22%`) para a garrafa branca destacar melhor sobre os cards escuros de todos os combos e na vitrine.
