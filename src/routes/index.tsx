@@ -198,13 +198,17 @@ const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent:
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
-  "Morango & Pêssego": { image: "/products/baly/baly-morango-pessego.png?v=1", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
-  "Coco & Açaí": { image: "/products/baly/baly-coco-acai.png?v=1", emoji: "🥥", accent: "from-purple-400/25 to-white/5 border-purple-400/40" },
-  Melancia: { image: "/products/baly/baly-melancia.png?v=1", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
-  "Maçã Verde": { image: "/products/baly/baly-maca-verde.png?v=1", emoji: "🍏", accent: "from-emerald-400/25 to-white/5 border-emerald-400/40" },
-  Tropical: { image: "/products/baly/baly-tropical.png?v=1", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
-  Tradicional: { image: "/products/baly/baly-tradicional.png?v=1", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
+  "Morango & Pêssego": { image: "/products/baly/baly-morango-pessego.png?v=2", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
+  "Coco & Açaí": { image: "/products/baly/baly-coco-acai.png?v=2", emoji: "🥥", accent: "from-purple-400/25 to-white/5 border-purple-400/40" },
+  Melancia: { image: "/products/baly/baly-melancia.png?v=2", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
+  "Maçã Verde": { image: "/products/baly/baly-maca-verde.png?v=2", emoji: "🍏", accent: "from-emerald-400/25 to-white/5 border-emerald-400/40" },
+  Tropical: { image: "/products/baly/baly-tropical.png?v=2", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
+  Tradicional: { image: "/products/baly/baly-tradicional.png?v=2", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
 };
+
+const CANONICAL_BALY_OPTIONS: FlavorOption[] = Object.entries(BALY_FLAVOR_VISUALS).map(
+  ([name, visual]) => ({ name, image: visual.image }),
+);
 
 interface ComboCartItem {
   uid: string;
@@ -494,11 +498,20 @@ const HorizontalShelf = memo(function HorizontalShelf({
 
 function resolveProductBalyOptions(p: Product): FlavorOption[] {
   if (p.comboBalyOptions && p.comboBalyOptions.length > 0) {
-    return p.comboBalyOptions;
+    const hasMissingName = p.comboBalyOptions.some((o) => !o.name || !o.name.trim());
+    if (hasMissingName) {
+      return CANONICAL_BALY_OPTIONS;
+    }
+    return p.comboBalyOptions.map((o) => ({
+      ...o,
+      image: BALY_FLAVOR_VISUALS[o.name]?.image ?? o.image,
+    }));
   }
-  return (p.comboBalyFlavors ?? []).map((name) => ({
+  const names = p.comboBalyFlavors && p.comboBalyFlavors.length > 0 ? p.comboBalyFlavors : [];
+  if (names.length === 0) return [];
+  return names.map((name) => ({
     name,
-    image: BALY_FLAVOR_VISUALS[name]?.image ?? "/products/baly-2l.png?v=3",
+    image: BALY_FLAVOR_VISUALS[name]?.image ?? "/products/baly/baly-tradicional.png?v=2",
   }));
 }
 

@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:13 (-03:00)  
+**Última atualização:** 2026-12-20 18:16 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `a16a6c3` (`feat(combos): add all 6 Baly energy drink flavors to every combo`)
+**Último commit antes deste checkpoint:** `d77ce04` (`feat(combos): add individual photos for all 6 Baly flavors across all combos`)
+
+## Fundos Removidos das 6 Fotos de Baly + Títulos Garantidos em Todos os Combos — CONCLUÍDA
+- **Remoção de fundo branco (`public/products/baly/*.png`)**:
+  - Todas as 6 garrafas Baly (`baly-morango-pessego.png`, `baly-coco-acai.png`, `baly-melancia.png`, `baly-maca-verde.png`, `baly-tropical.png`, `baly-tradicional.png`) foram recortadas com transparência real (`RGBA`) e margens aparadas.
+- **Títulos e imagens sempre atualizados (`src/routes/index.tsx`, `src/routes/admin.tsx`)**:
+  - Atualizado `resolveProductBalyOptions` para substituir automaticamente overrides antigos sem título por `CANONICAL_BALY_OPTIONS` (todos os 6 sabores com nome + foto transparente `?v=2`) e mapear qualquer sabor conhecido para sua imagem transparente oficial.
+- **Arquivos alterados**: `public/products/baly/*.png`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir os 6 sabores sem fundo e com nomes em todos os combos.
 
 ## Fotos Individuais dos 6 Sabores de Energético Baly em Todos os Combos — CONCLUÍDA
 - **Novas imagens em `public/products/baly/`**:
