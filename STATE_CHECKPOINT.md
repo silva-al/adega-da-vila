@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:43 (-03:00)  
+**Última atualização:** 2026-12-20 18:46 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `5af0f66` (`feat(catalog): add Energeticos top filter and 6 individual Baly 2L flavors`)
+**Último commit antes deste checkpoint:** `e19e578` (`fix(baly): remove residual border lines from PNG cutouts and bump cache to v=3`)
+
+## Remoção Definitiva da Linha de 1px em `baly-tropical.png` (`?v=4`) — CONCLUÍDA
+- **`public/products/baly/baly-tropical.png`**: detectada e removida a linha sólida de 1px (`alpha=255`) na última coluna da direita e última linha de baixo (`123x409 -> 120x406`). Confirmado que os demais sabores já não tinham linhas sólidas nas bordas.
+- **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**: cache-busting atualizado de `?v=3` para `?v=4`.
+- **Arquivos alterados**: `public/products/baly/baly-tropical.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Remoção das Linhas/Bordas Finas nos PNGs de Baly (`?v=3`) — CONCLUÍDA
 - **`public/products/baly/*.png`**: removidas as linhas finas pretas residuais nas bordas externas de `baly-tropical.png`, `baly-maca-verde.png`, `baly-melancia.png` e `baly-coco-acai.png`, com recorte limpo das margens transparentes (`baly-tradicional.png` restaurada intacta).
