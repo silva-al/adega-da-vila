@@ -112,6 +112,7 @@ export const BRANDS: Brand[] = [
   { id: "Bohemia", name: "Bohemia", image: "/brands/bohemia.svg" },
   { id: "Budweiser", name: "Budweiser", image: "/brands/budweiser.svg" },
   { id: "Beck's", name: "Beck's", image: "/brands/becks.svg" },
+  { id: "Copão de 10", name: "Copão de 10", image: "/brands/copao-de-10.svg" },
 ];
 
 export type ProductSection =
@@ -165,7 +166,7 @@ export const CATEGORIES: CategoryTile[] = [
   {
     id: "Copão de 10",
     label: "Copão de 10",
-    images: ["/products/copao-de-10.png?v=2", "/products/baly/baly-melancia.png?v=4"],
+    images: ["/products/copao-de-10.jpg?v=3", "/products/baly/baly-melancia.png?v=4"],
     badge: "R$ 10",
   },
   {
@@ -1200,7 +1201,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -1217,7 +1218,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -1234,7 +1235,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -1251,7 +1252,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -1268,7 +1269,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -1285,7 +1286,7 @@ export const PRODUCTS: Product[] = [
     comboIceCount: 1,
     comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/copao-de-10.png?v=2",
+    image: "/products/copao-de-10.jpg?v=3",
     emoji: "🥤",
     desc: "Copão 700ml pronto — escolha o sabor do energético Baly e o sabor do gelo",
     temp: "-2°C",
@@ -4442,16 +4443,16 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
     ...(patch.comboPrice === null
       ? { comboPrice: null }
       : typeof patch.comboPrice === "number" &&
-          Number.isFinite(patch.comboPrice) &&
-          patch.comboPrice > 0
+        Number.isFinite(patch.comboPrice) &&
+        patch.comboPrice > 0
         ? { comboPrice: Number(patch.comboPrice.toFixed(2)) }
         : {}),
     ...(typeof patch.comboLabel === "string" && patch.comboLabel.trim()
       ? { comboLabel: patch.comboLabel.trim() }
       : {}),
     ...(typeof patch.comboIceCount === "number" &&
-    patch.comboIceCount >= 1 &&
-    patch.comboIceCount <= 12
+      patch.comboIceCount >= 1 &&
+      patch.comboIceCount <= 12
       ? { comboIceCount: Math.round(patch.comboIceCount) }
       : {}),
     ...(typeof patch.image === "string"
