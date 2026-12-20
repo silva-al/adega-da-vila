@@ -101,6 +101,7 @@ export interface Brand {
 }
 
 export const BRANDS: Brand[] = [
+  { id: "Copão de 10", name: "Copão de 10", image: "/brands/copao-de-10.svg" },
   { id: "Spaten", name: "Spaten", image: "/brands/spaten.svg", banner: "/brands/spaten-banner.svg" },
   { id: "Heineken", name: "Heineken", image: "/brands/heineken.svg" },
   { id: "Corona", name: "Corona", image: "/brands/corona.svg" },
@@ -111,7 +112,6 @@ export const BRANDS: Brand[] = [
   { id: "Bohemia", name: "Bohemia", image: "/brands/bohemia.svg" },
   { id: "Budweiser", name: "Budweiser", image: "/brands/budweiser.svg" },
   { id: "Beck's", name: "Beck's", image: "/brands/becks.svg" },
-  { id: "Copão de 10", name: "Copão de 10", image: "/brands/copao-de-10.svg" },
 ];
 
 export type ProductSection =

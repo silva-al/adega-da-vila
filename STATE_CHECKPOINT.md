@@ -8,7 +8,7 @@
 - **`public/products/copao-de-10.png`**: substituída pela nova foto enviada do Copão de 10 (copo vermelho com gelo e canudo preto).
 - **`public/brands/copao-de-10.svg`**: criado símbolo oficial estilizado do **Copão de 10** no mesmo padrão 200x200 arredondado das Grandes Marcas (Heineken, Corona, Brahma, Skol, etc.).
 - **`src/lib/store.ts`**:
-  - Adicionada a marca **`Copão de 10`** em `BRANDS` (`/brands/copao-de-10.svg`).
+  - Adicionada a marca **`Copão de 10`** em `BRANDS` (`/brands/copao-de-10.svg`), posicionada logo em primeiro lugar ao lado do card VIP **Combos** em **Grandes Marcas**.
   - Atualizado o cache-busting de `copao-de-10.png` para `?v=2` em `CATEGORIES` e nos produtos `Copão de 10` (`id: 940..945`).
   - Aplicado o mesmo padrão dos combos nos 6 produtos de **Copão de 10**: agora incluem `comboPrice: 10.0`, `comboLabel: "Copão"`, `comboIceCount: 1`, `comboIceFlavors` (`Morango`, `Maracujá`, `Melancia`, `Coco`) e `comboBalyFlavors` (`Tropical`, `Morango & Pêssego`, `Melancia`, `Tradicional`, `Maçã Verde`, `Coco & Açaí`).
 - **Arquivos alterados**: `public/products/copao-de-10.png`, `public/brands/copao-de-10.svg`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
