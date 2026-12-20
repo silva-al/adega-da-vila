@@ -2925,8 +2925,6 @@ function Index() {
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                inputMode="search"
-                enterKeyHint="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => {

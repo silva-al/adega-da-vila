@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:33 (-03:00)  
+**Última atualização:** 2026-12-20 10:39 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `9c7fc8d` (`feat: add real Coco Leve flavor images for combo ice selector`)
+**Último commit antes deste checkpoint:** `b4e0bbe` (`fix: rename Tropical ice flavor to Maracuja and replace pineapple icon`)
+
+## Correção de Erros TS/JSX que Quebravam a Compilação e Filtros — CONCLUÍDA
+- **`src/routes/index.tsx`**: removidos atributos duplicados `inputMode="search"` e `enterKeyHint="search"` no input de busca (`ts(17001)`).
+- **`src/lib/store.ts`**: removidas propriedades duplicadas no produto `id: 59` (`Vinho Pérgola Suave`) (`ts(1117)`).
+- **Validação**: `npx tsc --noEmit` passou com **0 erros**.
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Renomeado Gelo "Tropical" → "Maracujá" + Removido Ícone de Abacaxi — CONCLUÍDA
 - **`src/routes/index.tsx`**:
