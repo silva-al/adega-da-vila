@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-19 20:05 (-03:00)  
+**Última atualização:** 2026-12-20 09:42 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `fcd6d2b` (`WIP: [auto-checkpoint] remove credito/debito do checkout (so Pix e pagar na entrega)`)
+
+## Adição da Marca Heineken no Filtro + Produto Fardo Heineken Long Neck — CONCLUÍDA
+- **1. Filtro de marca Heineken**:
+  - Criado o ícone vetorial `public/brands/heineken.svg` no mesmo padrão das demais marcas (fundo verde `#007A33`, estrela vermelha com borda branca, tipografia `Heineken PURE MALT`).
+  - Adicionada a marca `{ id: "Heineken", name: "Heineken", image: "/brands/heineken.svg" }` em `BRANDS` (`src/lib/store.ts`).
+- **2. Produto Fardo Heineken Long Neck 330ml (6 unidades)**:
+  - Salva a imagem enviada pelo usuário em `public/products/heineken-pack-ln.jpg`.
+  - Cadastrado o produto `id: 106` em `src/lib/store.ts` (`cat: "Packs"`, `brand: "Heineken"`, `sections: ["packs", "cervejas"]`, preço provisório `49.90`).
+- **Arquivos alterados**: `public/brands/heineken.svg`, `public/products/heineken-pack-ln.jpg`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Pendências**: confirmar/ajustar o preço final do fardo (provisoriamente `R$ 49,90`, editável também em `/admin`).
 
 ## Seletor de Quantidade no Modal + Filtro de Busca por Nome — CONCLUÍDA
 - **1. Seletor de quantidade sempre visível no modal do produto (`src/routes/index.tsx`)**:

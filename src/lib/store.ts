@@ -102,6 +102,7 @@ export interface Brand {
 
 export const BRANDS: Brand[] = [
   { id: "Spaten", name: "Spaten", image: "/brands/spaten.svg", banner: "/brands/spaten-banner.svg" },
+  { id: "Heineken", name: "Heineken", image: "/brands/heineken.svg" },
   { id: "Corona", name: "Corona", image: "/brands/corona.svg" },
   { id: "Brahma", name: "Brahma", image: "/brands/brahma.svg" },
   { id: "Skol", name: "Skol", image: "/brands/skol.svg" },
@@ -722,6 +723,18 @@ export const PRODUCTS: Product[] = [
     image: "/products/pack-brahma-12.jpg",
     emoji: "🍻",
     desc: "Caixa com 12 latas de 350ml",
+    temp: "-3°C",
+  },
+  {
+    id: 106,
+    name: "Fardo Heineken Long Neck 330ml (6 unidades)",
+    cat: "Packs",
+    brand: "Heineken",
+    sections: ["packs", "cervejas"],
+    price: 49.9,
+    image: "/products/heineken-pack-ln.jpg",
+    emoji: "🍺",
+    desc: "Pack com 6 garrafas long neck de 330ml",
     temp: "-3°C",
   },
   {

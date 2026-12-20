@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="22" fill="#007A33"/>
+  <path d="M100 32 L106.5 52 L127.5 52 L110.5 64.5 L117 84.5 L100 72 L83 84.5 L89.5 64.5 L72.5 52 L93.5 52 Z" fill="#E30613" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="100" y="124" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="900" letter-spacing="0.5">Heineken</text>
+  <text x="100" y="148" text-anchor="middle" fill="#E8F5E9" font-family="Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="2.8">PURE MALT</text>
+</svg>
