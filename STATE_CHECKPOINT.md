@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:40 (-03:00)  
+**Última atualização:** 2026-12-20 18:43 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `cd576e5` (`feat(catalog): show all combo drinks individually under Destilados`)
+**Último commit antes deste checkpoint:** `5af0f66` (`feat(catalog): add Energeticos top filter and 6 individual Baly 2L flavors`)
+
+## Remoção das Linhas/Bordas Finas nos PNGs de Baly (`?v=3`) — CONCLUÍDA
+- **`public/products/baly/*.png`**: removidas as linhas finas pretas residuais nas bordas externas de `baly-tropical.png`, `baly-maca-verde.png`, `baly-melancia.png` e `baly-coco-acai.png`, com recorte limpo das margens transparentes (`baly-tradicional.png` restaurada intacta).
+- **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**: atualizado o cache-busting das imagens de Baly de `?v=2` para `?v=3`.
+- **Arquivos alterados**: `public/products/baly/*.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir o tile `Energéticos` com as 3 garrafas limpas e os 6 sabores.
 
 ## Filtro de Energéticos no Topo + 6 Sabores Individuais de Baly 2L — CONCLUÍDA
 - **`src/lib/store.ts`**:

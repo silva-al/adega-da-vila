@@ -105,12 +105,12 @@ const GIN_PRESETS: FlavorOption[] = [
 ];
 
 const ENERGETICO_PRESETS: FlavorOption[] = [
-  { name: "Morango & Pêssego", image: "/products/baly/baly-morango-pessego.png?v=2" },
-  { name: "Coco & Açaí", image: "/products/baly/baly-coco-acai.png?v=2" },
-  { name: "Melancia", image: "/products/baly/baly-melancia.png?v=2" },
-  { name: "Maçã Verde", image: "/products/baly/baly-maca-verde.png?v=2" },
-  { name: "Tropical", image: "/products/baly/baly-tropical.png?v=2" },
-  { name: "Tradicional", image: "/products/baly/baly-tradicional.png?v=2" },
+  { name: "Morango & Pêssego", image: "/products/baly/baly-morango-pessego.png?v=3" },
+  { name: "Coco & Açaí", image: "/products/baly/baly-coco-acai.png?v=3" },
+  { name: "Melancia", image: "/products/baly/baly-melancia.png?v=3" },
+  { name: "Maçã Verde", image: "/products/baly/baly-maca-verde.png?v=3" },
+  { name: "Tropical", image: "/products/baly/baly-tropical.png?v=3" },
+  { name: "Tradicional", image: "/products/baly/baly-tradicional.png?v=3" },
   { name: "Red Bull Tradicional", image: "/products/redbull-250.jpg" },
   { name: "Red Bull Melancia", image: "/products/redbull-melancia-250.jpg" },
   { name: "Red Bull Tropical", image: "/products/redbull-maracuja-250.jpg" },
