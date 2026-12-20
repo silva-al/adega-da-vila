@@ -185,6 +185,22 @@ interface BeforeInstallPromptEvent extends Event {
 }
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
 
+const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
+  "Gelo de Coco": { image: "/products/gelo.jpg", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Coco: { image: "/products/gelo.jpg", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Melancia: { image: "/products/gelo.jpg", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
+  Morango: { image: "/products/gelo.jpg", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
+  Maracujá: { image: "/products/gelo.jpg", emoji: "🥭", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
+  Tropical: { image: "/products/gelo.jpg", emoji: "🍍", accent: "from-yellow-400/20 to-white/5 border-yellow-400/30" },
+};
+
+const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
+  Tradicional: { image: "/products/baly-2l.jpg", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
+  "Morango & Pêssego": { image: "/products/baly-2l.jpg", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
+  Tropical: { image: "/products/baly-2l.jpg", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
+  Melancia: { image: "/products/baly-2l.jpg", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
+};
+
 interface ComboCartItem {
   uid: string;
   productId: number;
@@ -3601,159 +3617,9 @@ function Index() {
                 )}
 
                 {selectedProduct.comboPrice != null && purchaseMode === "combo" ? (
-                  (() => {
-                    const iceFlavorList = selectedProduct.comboIceFlavors ?? ICE_FLAVORS;
-                    const targetIceCount = selectedProduct.comboIceCount ?? 4;
-                    const balyFlavorList = selectedProduct.comboBalyFlavors ?? [];
-                    const hasBaly = balyFlavorList.length > 0;
-                    const totalIce = iceFlavorList.reduce((s, f) => s + (iceFlavors[f] ?? 0), 0);
-                    const updateIce = (flavor: string, delta: number) => {
-                      setIceFlavors((prev) => {
-                        const cur = prev[flavor] ?? 0;
-                        const nextTotal = totalIce + delta;
-                        if (cur + delta < 0 || nextTotal > targetIceCount) return prev;
-                        return { ...prev, [flavor]: cur + delta };
-                      });
-                    };
-                    const applySinglePreset = (chosen: string) => {
-                      const next: Record<string, number> = {};
-                      iceFlavorList.forEach((f) => {
-                        next[f] = f === chosen ? targetIceCount : 0;
-                      });
-                      setIceFlavors(next);
-                    };
-                    const applyMixPreset = () => {
-                      const next: Record<string, number> = {};
-                      iceFlavorList.forEach((f, idx) => {
-                        next[f] = idx < targetIceCount ? 1 : 0;
-                      });
-                      setIceFlavors(next);
-                    };
-                    const iceSummary = iceFlavorList
-                      .filter((f) => (iceFlavors[f] ?? 0) > 0)
-                      .map((f) => `${iceFlavors[f]}x ${f}`)
-                      .join(", ");
-                    const canAddCombo = totalIce === targetIceCount && (!hasBaly || Boolean(balyFlavor));
-                    return (
-                      <div className="adega-inset mt-2.5 space-y-2.5 rounded-2xl border-primary/30 p-3">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-extrabold text-primary">
-                            {hasBaly
-                              ? `1x Baly + ${targetIceCount}x Gelos Saborizados`
-                              : `4x Red Bull + ${targetIceCount}x Gelos Saborizados`}
-                          </span>
-                          <span
-                            className={`tabular-price font-bold ${totalIce === targetIceCount ? "text-emerald-400" : "text-amber-400"
-                              }`}
-                          >
-                            {totalIce}/{targetIceCount} gelos
-                          </span>
-                        </div>
-
-                        {hasBaly && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-bold text-foreground/90">Escolha o sabor do Baly</span>
-                              {balyFlavor && (
-                                <span className="text-[10px] font-semibold text-emerald-400">
-                                  {balyFlavor}
-                                </span>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {balyFlavorList.map((flavor) => {
-                                const selected = balyFlavor === flavor;
-                                return (
-                                  <button
-                                    key={flavor}
-                                    type="button"
-                                    onClick={() => setBalyFlavor(flavor)}
-                                    className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition active:scale-95 ${
-                                      selected
-                                        ? "border-primary bg-primary/20 text-primary"
-                                        : "border-white/10 bg-white/[0.04] text-foreground hover:border-white/25"
-                                    }`}
-                                  >
-                                    {flavor}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap gap-1.5">
-                          {iceFlavorList.slice(0, 2).map((flavor) => (
-                            <button
-                              key={flavor}
-                              type="button"
-                              onClick={() => applySinglePreset(flavor)}
-                              className="adega-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-foreground"
-                            >
-                              {targetIceCount}x {flavor.replace("Gelo de ", "")}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={applyMixPreset}
-                            className="adega-pill rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-foreground"
-                          >
-                            1 de cada
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {iceFlavorList.map((flavor) => {
-                            const q = iceFlavors[flavor] ?? 0;
-                            return (
-                              <div
-                                key={flavor}
-                                className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px]"
-                              >
-                                <span className="truncate font-semibold">{flavor}</span>
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateIce(flavor, -1)}
-                                    disabled={q === 0}
-                                    className="grid h-5 w-5 place-items-center rounded-md bg-secondary font-bold transition active:scale-95 disabled:opacity-30"
-                                  >
-                                    −
-                                  </button>
-                                  <span className="tabular-price w-3 text-center font-bold">{q}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => updateIce(flavor, 1)}
-                                    disabled={totalIce >= targetIceCount}
-                                    className="adega-btn-primary grid h-5 w-5 place-items-center rounded-md font-bold disabled:opacity-30"
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={!canAddCombo}
-                          onClick={() => {
-                            const details = hasBaly
-                              ? `Baly: ${balyFlavor} + Gelos: ${iceSummary}`
-                              : `4x Red Bull + Gelos: ${iceSummary}`;
-                            addComboToCart(selectedProduct, details);
-                            closeOverlay(() => setSelectedProduct(null));
-                          }}
-                          className="adega-btn-primary tabular-price w-full rounded-xl px-4 py-2.5 text-xs font-extrabold disabled:opacity-40"
-                        >
-                          {canAddCombo
-                            ? `+ Adicionar Combo (${brl(selectedProduct.comboPrice)})`
-                            : hasBaly && !balyFlavor
-                              ? "Escolha o sabor do Baly"
-                              : `Escolha mais ${targetIceCount - totalIce} gelo(s)`}
-                        </button>
-                      </div>
-                    );
-                  })()
+                  <p className="mt-2.5 text-[11px] font-semibold text-primary">
+                    Personalize os sabores do seu combo abaixo ↓
+                  </p>
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
                     <div className="flex flex-col items-start gap-2">
@@ -3795,6 +3661,226 @@ function Index() {
                 )}
               </div>
             </div>
+
+            {selectedProduct.comboPrice != null && purchaseMode === "combo" &&
+              (() => {
+                const iceFlavorList = selectedProduct.comboIceFlavors ?? ICE_FLAVORS;
+                const targetIceCount = selectedProduct.comboIceCount ?? 4;
+                const balyFlavorList = selectedProduct.comboBalyFlavors ?? [];
+                const hasBaly = balyFlavorList.length > 0;
+                const totalIce = iceFlavorList.reduce((s, f) => s + (iceFlavors[f] ?? 0), 0);
+                const updateIce = (flavor: string, delta: number) => {
+                  setIceFlavors((prev) => {
+                    const cur = prev[flavor] ?? 0;
+                    const nextTotal = totalIce + delta;
+                    if (cur + delta < 0 || nextTotal > targetIceCount) return prev;
+                    return { ...prev, [flavor]: cur + delta };
+                  });
+                };
+                const applySinglePreset = (chosen: string) => {
+                  const next: Record<string, number> = {};
+                  iceFlavorList.forEach((f) => {
+                    next[f] = f === chosen ? targetIceCount : 0;
+                  });
+                  setIceFlavors(next);
+                };
+                const applyMixPreset = () => {
+                  const next: Record<string, number> = {};
+                  iceFlavorList.forEach((f, idx) => {
+                    next[f] = idx < targetIceCount ? 1 : 0;
+                  });
+                  setIceFlavors(next);
+                };
+                const iceSummary = iceFlavorList
+                  .filter((f) => (iceFlavors[f] ?? 0) > 0)
+                  .map((f) => `${iceFlavors[f]}x ${f}`)
+                  .join(", ");
+                const canAddCombo = totalIce === targetIceCount && (!hasBaly || Boolean(balyFlavor));
+                return (
+                  <div className="mt-4 space-y-4 border-t border-white/[0.08] pt-4">
+                    {/* Energético / Baly selector with images */}
+                    {hasBaly && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="font-display text-sm font-extrabold text-foreground">
+                              1. Escolha o sabor do Baly
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              Incluso 1 Energético Baly 2L no combo
+                            </p>
+                          </div>
+                          {balyFlavor && (
+                            <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
+                              ✓ {balyFlavor}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          {balyFlavorList.map((flavor) => {
+                            const selected = balyFlavor === flavor;
+                            const vis = BALY_FLAVOR_VISUALS[flavor] ?? {
+                              image: "/products/baly-2l.jpg",
+                              emoji: "⚡",
+                              accent: "from-amber-400/20 to-white/5 border-amber-400/30",
+                            };
+                            return (
+                              <button
+                                key={flavor}
+                                type="button"
+                                onClick={() => setBalyFlavor(flavor)}
+                                className={`flex flex-col items-center gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+                                  selected
+                                    ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
+                                    : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                                }`}
+                              >
+                                <div className={`relative h-16 w-full overflow-hidden rounded-xl border bg-gradient-to-b p-1.5 ${vis.accent}`}>
+                                  <img
+                                    src={vis.image}
+                                    alt={`Baly ${flavor}`}
+                                    className="h-full w-full object-contain"
+                                  />
+                                  <span className="absolute right-1.5 bottom-1 text-base drop-shadow">
+                                    {vis.emoji}
+                                  </span>
+                                </div>
+                                <span className="text-xs font-bold leading-tight text-foreground">
+                                  {flavor}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Gelos Saborizados selector with full-width cards, images & full names */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-display text-sm font-extrabold text-foreground">
+                            {hasBaly
+                              ? `2. Escolha os ${targetIceCount} gelos de sabor`
+                              : `Escolha os ${targetIceCount} gelos de sabor`}
+                          </h4>
+                          <p className="text-[11px] text-muted-foreground">
+                            {hasBaly
+                              ? `1x Baly + ${targetIceCount}x Gelos saborizados`
+                              : `4x Red Bull + ${targetIceCount}x Gelos saborizados`}
+                          </p>
+                        </div>
+                        <span
+                          className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                            totalIce === targetIceCount
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : "bg-amber-500/15 text-amber-400"
+                          }`}
+                        >
+                          {totalIce}/{targetIceCount} gelos
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {iceFlavorList.slice(0, 2).map((flavor) => (
+                          <button
+                            key={flavor}
+                            type="button"
+                            onClick={() => applySinglePreset(flavor)}
+                            className="adega-pill rounded-full px-3 py-1 text-[11px] font-semibold text-foreground"
+                          >
+                            {targetIceCount}x {flavor.replace("Gelo de ", "")}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={applyMixPreset}
+                          className="adega-pill rounded-full px-3 py-1 text-[11px] font-semibold text-foreground"
+                        >
+                          1 de cada
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {iceFlavorList.map((flavor) => {
+                          const q = iceFlavors[flavor] ?? 0;
+                          const vis = ICE_FLAVOR_VISUALS[flavor] ?? {
+                            image: "/products/gelo.jpg",
+                            emoji: "🧊",
+                            accent: "from-sky-400/20 to-white/5 border-sky-400/30",
+                          };
+                          return (
+                            <div
+                              key={flavor}
+                              className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 transition ${
+                                q > 0
+                                  ? "border-primary/45 bg-primary/10"
+                                  : "border-white/10 bg-white/[0.03]"
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-gradient-to-b p-1 ${vis.accent}`}>
+                                  <img
+                                    src={vis.image}
+                                    alt={flavor}
+                                    className="h-full w-full object-contain"
+                                  />
+                                  <span className="absolute right-0.5 bottom-0 text-xs drop-shadow">
+                                    {vis.emoji}
+                                  </span>
+                                </div>
+                                <span className="text-sm font-bold leading-snug text-foreground">
+                                  {flavor}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => updateIce(flavor, -1)}
+                                  disabled={q === 0}
+                                  className="grid h-8 w-8 place-items-center rounded-xl bg-secondary text-base font-bold transition active:scale-95 disabled:opacity-30"
+                                >
+                                  −
+                                </button>
+                                <span className="tabular-price w-5 text-center text-sm font-extrabold">
+                                  {q}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateIce(flavor, 1)}
+                                  disabled={totalIce >= targetIceCount}
+                                  className="adega-btn-primary grid h-8 w-8 place-items-center rounded-xl text-base font-bold disabled:opacity-30"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canAddCombo}
+                      onClick={() => {
+                        const details = hasBaly
+                          ? `Baly: ${balyFlavor} + Gelos: ${iceSummary}`
+                          : `4x Red Bull + Gelos: ${iceSummary}`;
+                        addComboToCart(selectedProduct, details);
+                        closeOverlay(() => setSelectedProduct(null));
+                      }}
+                      className="adega-btn-primary tabular-price w-full rounded-2xl px-4 py-3.5 text-sm font-extrabold shadow-lg disabled:opacity-40"
+                    >
+                      {canAddCombo
+                        ? `+ Adicionar Combo (${brl(selectedProduct.comboPrice)})`
+                        : hasBaly && !balyFlavor
+                          ? "Escolha o sabor do Baly"
+                          : `Escolha mais ${targetIceCount - totalIce} gelo(s)`}
+                    </button>
+                  </div>
+                );
+              })()}
 
             {/* Horizontal Related Products inside modal */}
             <div className="mt-4 border-t border-white/[0.08] pt-3.5 sm:mt-5 sm:pt-4">

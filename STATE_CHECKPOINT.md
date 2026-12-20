@@ -1,8 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:12 (-03:00)  
+**Última atualização:** 2026-12-20 10:22 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `7ae30ca` (`fix: hide native blue clear button on search inputs`)
+**Último commit antes deste checkpoint:** `68fa382` (`feat: add Baly and 3 flavored ice options to Beefeater combo`)
+
+## Tela Completa de Personalização de Combos (Imagens + Nomes Completos) — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Movido o seletor de sabores do combo de dentro da coluna lateral estreita (onde os nomes estavam sendo cortados para `G.`, `M`, `T..`, `M`) para uma **seção dedicada em largura total** logo abaixo do cabeçalho do produto no modal.
+  - Adicionados cards com **imagem, ícone do sabor e nome completo** tanto para o **Baly** (`Tradicional`, `Morango & Pêssego`, `Tropical`, `Melancia`) quanto para os **Gelos saborizados** (`Morango`, `Maracujá`, `Melancia`, `Coco`, e nos demais combos `Gelo de Coco`, `Melancia`, `Tropical`, `Morango`).
+  - Controles `−` / quantidade / `+` ampliados e legíveis em qualquer tela de celular.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Combo Beefeater com Escolha de Sabor do Baly + 3 Gelos Saborizados — CONCLUÍDA
 - **`src/lib/store.ts`**: adicionados campos opcionais `comboIceCount`, `comboIceFlavors` e `comboBalyFlavors` na interface `Product` e configurados no **Gin Beefeater London Dry 750ml** (`id: 54`):
