@@ -1,8 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 09:42 (-03:00)  
+**Última atualização:** 2026-12-20 09:49 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `fcd6d2b` (`WIP: [auto-checkpoint] remove credito/debito do checkout (so Pix e pagar na entrega)`)
+**Último commit antes deste checkpoint:** `4557500` (`feat: add Heineken brand filter and Fardo Heineken Long Neck product`)
+
+## Botão "+ Novo produto" no Painel `/admin` (Imagem, Descrição, Categoria e Preço) — CONCLUÍDA
+- **`src/lib/store.ts`**:
+  - Estendido `ProductOverride` com `desc`, `cat`, `brand` e `isCustom`.
+  - `applyProductOverrides` agora aplica `desc`/`cat`/`brand` em produtos existentes e também inclui produtos novos criados pelo `/admin` (IDs `>= 1001`).
+  - Criada função `addCustomProduct(...)` reutilizando o armazenamento local e sincronização com Supabase (`product_overrides`).
+- **`src/routes/admin.tsx`**:
+  - Adicionado botão **`Novo produto`** no cabeçalho do `/admin`.
+  - O modal agora permite **criar** e **editar** produtos com **foto** (upload JPG/PNG/WebP ou URL HTTPS), **título**, **descrição**, **categoria**, **preço** e **ativo/indisponível**.
+  - Para produtos novos (fora do catálogo base), o botão secundário exibe **`Excluir`** para removê-lo do catálogo.
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Adição da Marca Heineken no Filtro + Produto Fardo Heineken Long Neck — CONCLUÍDA
 - **1. Filtro de marca Heineken**:

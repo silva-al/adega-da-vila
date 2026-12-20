@@ -4,6 +4,7 @@ import {
   ImagePlus,
   Loader2,
   Pencil,
+  Plus,
   RotateCcw,
   Search,
   Sparkles,
@@ -15,6 +16,7 @@ import StaffAuthGate from "@/components/StaffAuthGate";
 import {
   CATEGORIES,
   PRODUCTS,
+  addCustomProduct,
   brl,
   resetAllProductOverrides,
   resetProductOverride,
@@ -98,7 +100,10 @@ function AdminContent() {
   const [onlyEdited, setOnlyEdited] = useState(false);
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
   const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editCat, setEditCat] = useState("Cervejas");
   const [editPrice, setEditPrice] = useState("");
   const [editImage, setEditImage] = useState("");
   const [editAvailable, setEditAvailable] = useState(true);
@@ -156,11 +161,35 @@ function AdminContent() {
   }, [products, productOverrides, onlyEdited, cat, search]);
 
   const openEditor = (p: Product) => {
+    setIsCreating(false);
     setEditingProduct(p);
     setEditName(p.name);
+    setEditDesc(p.desc || "");
+    setEditCat(p.cat || "Cervejas");
     setEditPrice(p.price.toFixed(2).replace(".", ","));
     setEditImage(p.image);
     setEditAvailable(p.available !== false);
+    setUploadError(null);
+  };
+
+  const openCreator = () => {
+    setIsCreating(true);
+    setEditingProduct({
+      id: 0,
+      name: "",
+      cat: "Cervejas",
+      price: 0,
+      image: "/logo.png",
+      emoji: "🛒",
+      desc: "",
+      available: true,
+    });
+    setEditName("");
+    setEditDesc("");
+    setEditCat("Cervejas");
+    setEditPrice("");
+    setEditImage("");
+    setEditAvailable(true);
     setUploadError(null);
   };
 
@@ -194,6 +223,7 @@ function AdminContent() {
     e?.preventDefault();
     if (!editingProduct || isUploading) return;
     const trimmedName = editName.trim();
+    const trimmedDesc = editDesc.trim();
     const parsedPrice = parseBrlInput(editPrice);
     if (!trimmedName) {
       setUploadError("Informe o título do produto.");
@@ -204,15 +234,32 @@ function AdminContent() {
       return;
     }
 
-    const rawImg = editImage.trim() || editingProduct.image;
+    const rawImg = editImage.trim() || (isCreating ? "/logo.png" : editingProduct.image);
     const safeImage = sanitizeImageUrl(rawImg);
     if (!safeImage) {
       setUploadError("URL de imagem inválida. Use https://..., um arquivo enviado ou caminho /products/...");
       return;
     }
 
+    if (isCreating) {
+      addCustomProduct({
+        name: trimmedName,
+        desc: trimmedDesc || trimmedName,
+        cat: editCat || "Cervejas",
+        price: Number(parsedPrice.toFixed(2)),
+        image: safeImage,
+        available: editAvailable,
+      });
+      notify(`Novo produto "${trimmedName}" adicionado à loja!`);
+      setEditingProduct(null);
+      setIsCreating(false);
+      return;
+    }
+
     updateProductOverride(editingProduct.id, {
       name: trimmedName,
+      desc: trimmedDesc || editingProduct.desc,
+      cat: editCat || editingProduct.cat,
       price: Number(parsedPrice.toFixed(2)),
       image: safeImage,
       available: editAvailable,
@@ -232,11 +279,16 @@ function AdminContent() {
     resetProductOverride(productId);
     if (original && editingProduct?.id === productId) {
       setEditName(original.name);
+      setEditDesc(original.desc || "");
+      setEditCat(original.cat || "Cervejas");
       setEditPrice(original.price.toFixed(2).replace(".", ","));
       setEditImage(original.image);
       setEditAvailable(true);
+      notify("Produto restaurado para o padrão original.");
+      return;
     }
-    notify("Produto restaurado para o padrão original.");
+    setEditingProduct(null);
+    notify(original ? "Produto restaurado para o padrão original." : "Produto removido do catálogo.");
   };
 
   return (
@@ -303,6 +355,14 @@ function AdminContent() {
                   <span>Restaurar tudo ({editedCount})</span>
                 </button>
               ))}
+            <button
+              type="button"
+              onClick={openCreator}
+              className="adega-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-black"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Novo produto</span>
+            </button>
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08]"
@@ -592,8 +652,50 @@ function AdminContent() {
                   maxLength={140}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
+                  placeholder="Ex: Heineken Long Neck 330ml (Pack 6)"
                   className="adega-input w-full rounded-xl px-3.5 py-2.5 text-base font-semibold outline-none sm:text-sm"
                 />
+              </div>
+
+              {/* Descrição */}
+              <div className="space-y-1.5">
+                <label htmlFor="admin-prod-desc" className="text-xs font-bold text-muted-foreground">
+                  Descrição
+                </label>
+                <textarea
+                  id="admin-prod-desc"
+                  rows={2}
+                  maxLength={240}
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  placeholder="Ex: Pack com 6 garrafas long neck de 330ml geladas"
+                  className="adega-input w-full resize-none rounded-xl px-3.5 py-2 text-base font-medium outline-none sm:text-sm"
+                />
+              </div>
+
+              {/* Categoria */}
+              <div className="space-y-1.5">
+                <label htmlFor="admin-prod-cat" className="text-xs font-bold text-muted-foreground">
+                  Categoria
+                </label>
+                <select
+                  id="admin-prod-cat"
+                  value={editCat}
+                  onChange={(e) => setEditCat(e.target.value)}
+                  className="adega-input w-full rounded-xl px-3.5 py-2.5 text-base font-semibold outline-none sm:text-sm"
+                >
+                  {CATEGORIES.filter(
+                    (c) =>
+                      c.id !== "Todas" &&
+                      c.id !== "Ofertas" &&
+                      c.id !== "Conveniência" &&
+                      c.id !== "Combos",
+                  ).map((c) => (
+                    <option key={c.id} value={c.id} className="bg-background text-foreground">
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Preço */}
@@ -655,14 +757,14 @@ function AdminContent() {
               )}
 
               <div className="flex items-center gap-2 pt-2">
-                {productOverrides[editingProduct.id] && (
+                {!isCreating && productOverrides[editingProduct.id] && (
                   <button
                     type="button"
                     onClick={() => handleResetOne(editingProduct.id)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs font-bold text-muted-foreground transition hover:text-foreground"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    <span>Restaurar</span>
+                    <span>{PRODUCTS.some((p) => p.id === editingProduct.id) ? "Restaurar" : "Excluir"}</span>
                   </button>
                 )}
                 <button
@@ -670,7 +772,7 @@ function AdminContent() {
                   disabled={isUploading}
                   className="adega-btn-primary flex-1 rounded-xl py-3 text-sm font-black disabled:opacity-50"
                 >
-                  Salvar alterações
+                  {isCreating ? "Adicionar produto" : "Salvar alterações"}
                 </button>
               </div>
             </form>

@@ -1676,7 +1676,11 @@ export function calculateDistanceMeters(
   return Math.round(R * c);
 }
 
-export type ProductOverride = Partial<Pick<Product, "name" | "price" | "image" | "available">>;
+export type ProductOverride = Partial<
+  Pick<Product, "name" | "price" | "image" | "available" | "desc" | "cat" | "brand">
+> & {
+  isCustom?: boolean;
+};
 
 export interface RouteQueueStop {
   id: string;
@@ -2048,7 +2052,8 @@ function saveProductOverridesToStorage(overrides: Record<number, ProductOverride
 }
 
 function applyProductOverrides(overrides: Record<number, ProductOverride>): Product[] {
-  return PRODUCTS.map((p) => {
+  const baseIds = new Set(PRODUCTS.map((p) => p.id));
+  const merged = PRODUCTS.map((p) => {
     const ov = overrides[p.id];
     if (!ov) return p;
     const safeImg = typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null;
@@ -2064,12 +2069,41 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
     return {
       ...baseWithoutDiscount,
       ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
+      ...(typeof ov.desc === "string" && ov.desc.trim() ? { desc: ov.desc.trim() } : {}),
+      ...(typeof ov.cat === "string" && ov.cat.trim() ? { cat: ov.cat.trim() } : {}),
+      ...(typeof ov.brand === "string" && ov.brand.trim() ? { brand: ov.brand.trim() } : {}),
       price: nextPrice,
       ...(recalculatedDiscount !== undefined ? { discountPct: recalculatedDiscount } : {}),
       ...(safeImg ? { image: safeImg } : {}),
       ...(typeof ov.available === "boolean" ? { available: ov.available } : {}),
     };
   });
+
+  const customProducts: Product[] = [];
+  for (const [idStr, ov] of Object.entries(overrides)) {
+    const id = Number(idStr);
+    if (!Number.isInteger(id) || id <= 0 || baseIds.has(id)) continue;
+    const name = typeof ov.name === "string" ? ov.name.trim() : "";
+    const price =
+      typeof ov.price === "number" && Number.isFinite(ov.price) && ov.price > 0 ? ov.price : 0;
+    if (!name || price <= 0) continue;
+    const safeImg =
+      (typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null) || "/logo.png";
+    customProducts.push({
+      id,
+      name,
+      cat: typeof ov.cat === "string" && ov.cat.trim() ? ov.cat.trim() : "Cervejas",
+      brand: typeof ov.brand === "string" && ov.brand.trim() ? ov.brand.trim() : undefined,
+      sections: ["recomendados"],
+      price,
+      image: safeImg,
+      emoji: "🛒",
+      desc: typeof ov.desc === "string" && ov.desc.trim() ? ov.desc.trim() : name,
+      available: typeof ov.available === "boolean" ? ov.available : true,
+    });
+  }
+  customProducts.sort((a, b) => b.id - a.id);
+  return [...customProducts, ...merged];
 }
 
 const SSR_INITIAL_STATE: StoreState = {
@@ -3636,6 +3670,9 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
   const current = memoryState.productOverrides[productId] ?? {};
   const sanitizedPatch: ProductOverride = {
     ...(typeof patch.name === "string" && patch.name.trim() ? { name: patch.name.trim() } : {}),
+    ...(typeof patch.desc === "string" && patch.desc.trim() ? { desc: patch.desc.trim() } : {}),
+    ...(typeof patch.cat === "string" && patch.cat.trim() ? { cat: patch.cat.trim() } : {}),
+    ...(typeof patch.brand === "string" && patch.brand.trim() ? { brand: patch.brand.trim() } : {}),
     ...(typeof patch.price === "number" && Number.isFinite(patch.price) && patch.price > 0
       ? { price: Number(patch.price.toFixed(2)) }
       : {}),
@@ -3646,6 +3683,7 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
         })()
       : {}),
     ...(typeof patch.available === "boolean" ? { available: patch.available } : {}),
+    ...(typeof patch.isCustom === "boolean" ? { isCustom: patch.isCustom } : {}),
   };
   const nextOverride: ProductOverride = {
     ...current,
@@ -3662,6 +3700,53 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
     products: applyProductOverrides(nextOverrides),
   }));
   syncProductOverrideToSupabase(productId, nextOverride);
+}
+
+export function addCustomProduct(input: {
+  name: string;
+  desc?: string;
+  price: number;
+  image: string;
+  cat?: string;
+  brand?: string;
+  available?: boolean;
+}): Product {
+  const existingIds = [
+    ...PRODUCTS.map((p) => p.id),
+    ...Object.keys(memoryState.productOverrides).map(Number),
+  ].filter((id) => Number.isFinite(id));
+  const nextId = Math.max(1000, ...existingIds) + 1;
+  const trimmedName = input.name.trim();
+  const trimmedDesc = input.desc?.trim() || trimmedName;
+  const trimmedCat = input.cat?.trim() || "Cervejas";
+  const trimmedBrand = input.brand?.trim() || undefined;
+  const safeImg = sanitizeImageUrl(input.image.trim()) || "/logo.png";
+  const price = Number(input.price.toFixed(2));
+  const available = input.available !== false;
+
+  updateProductOverride(nextId, {
+    name: trimmedName,
+    desc: trimmedDesc,
+    price,
+    image: safeImg,
+    cat: trimmedCat,
+    brand: trimmedBrand,
+    available,
+    isCustom: true,
+  });
+
+  return {
+    id: nextId,
+    name: trimmedName,
+    cat: trimmedCat,
+    brand: trimmedBrand,
+    sections: ["recomendados"],
+    price,
+    image: safeImg,
+    emoji: "🛒",
+    desc: trimmedDesc,
+    available,
+  };
 }
 
 export function resetProductOverride(productId: number) {
