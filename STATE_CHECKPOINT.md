@@ -1,8 +1,23 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 17:13 (-03:00)  
+**Última atualização:** 2026-12-20 17:26 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `1a33f7e` (`fix(combos): keep Todos, Whisky, Gin and Vodka tabs on a single horizontal row`)
+**Último commit antes deste checkpoint:** `cc82ed6` (`feat(combos): remove inner border & white background on Baly cards and bust gin PNG cache`)
+
+## Editor Visual de Combos e Sabores no `/admin` (Gin, Energético e Gelos) + Padrão "Escolha 3 gelos" — CONCLUÍDA
+- **Padrão "Escolha 3 gelos" na vitrine (`src/routes/index.tsx`)**:
+  - Alterado o padrão de gelos nos combos para **3 gelos** (`comboIceCount ?? 3`) e o título para **`Escolha 3 gelos`** (ex: `3. Escolha 3 gelos`).
+  - Extraído `ComboCustomizerSection` (eliminando a IIFE inline dentro do JSX) com suporte completo a nomes e fotos personalizadas editadas pelo `/admin`.
+- **Painel `/admin` com a mesma estrutura visual do site (`src/routes/admin.tsx`, `src/lib/store.ts`)**:
+  - Adicionadas as sub-abas **`Todos`**, **`🥃 Whisky`**, **`🍸 Gin`** e **`🧊 Vodka`** dentro da categoria `Combos` no `/admin`.
+  - No modal de edição/criação, adicionada a estrutura visual em cards idêntica à loja:
+    1. **Preço da Garrafa + Preço do Combo** (ativar/desativar/editar valor do combo).
+    2. **1. Sabores da Garrafa / Gin**: grade de cards visuais para editar nome, trocar foto (preservando transparência PNG/WebP), remover ou adicionar **3, 4, 5 ou quantos sabores quiser** (+ atalhos de garrafas).
+    3. **2. Sabores do Energético / Baly**: grade de cards visuais para editar, trocar foto, remover ou adicionar **3 ou mais sabores** de Baly/Red Bull.
+    4. **3. Escolha X gelos**: seletor da quantidade de gelos (`−` / `+`, padrão `3`) + cards visuais para editar nome, trocar foto, adicionar ou remover sabores de gelo.
+  - Sincronização entre dispositivos via coluna `volume` (JSON metadata) em `public.product_overrides` no Supabase com fallback seguro.
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar o deploy automático a partir de `origin/main` e testar a edição visual de sabores em `/admin`.
 
 ## Cards Uniformes Sem Moldura/Fundo nos Combos (Gin + Baly) e Abas Separadas (Whisky / Gin / Vodka) — CONCLUÍDA
 - **Remoção de fundo e recorte transparente (`public/products/gins/*.png`, `public/products/baly-2l.png`)**:

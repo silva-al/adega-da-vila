@@ -191,6 +191,12 @@ export const HOME_SECTIONS: { id: ProductSection; title: string; catId: string }
   { id: "conveniencia", title: "Águas, Gelo e Churrasco", catId: "Águas e Gelo" },
 ];
 
+export interface FlavorOption {
+  name: string;
+  image: string;
+  accent?: string;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -206,8 +212,10 @@ export interface Product {
   comboLabel?: string;
   comboIceCount?: number;
   comboIceFlavors?: string[];
+  comboIceOptions?: FlavorOption[];
   comboBalyFlavors?: string[];
-  ginFlavors?: { name: string; image: string; accent?: string }[];
+  comboBalyOptions?: FlavorOption[];
+  ginFlavors?: FlavorOption[];
   badge?: string;
   image: string;
   emoji: string;
@@ -1727,9 +1735,23 @@ export function calculateDistanceMeters(
 export type ProductOverride = Partial<
   Pick<
     Product,
-    "name" | "price" | "image" | "available" | "desc" | "cat" | "brand" | "comboBalyFlavors" | "comboIceFlavors"
+    | "name"
+    | "price"
+    | "image"
+    | "available"
+    | "desc"
+    | "cat"
+    | "brand"
+    | "comboLabel"
+    | "comboIceCount"
+    | "comboBalyFlavors"
+    | "comboBalyOptions"
+    | "comboIceFlavors"
+    | "comboIceOptions"
+    | "ginFlavors"
   >
 > & {
+  comboPrice?: number | null;
   isCustom?: boolean;
 };
 
@@ -2016,7 +2038,7 @@ function applyPendingMutationToOrder(order: Pedido): Pedido {
 export function sanitizeImageUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (/^\/[a-zA-Z0-9._/-]+$/.test(trimmed)) return trimmed;
+  if (/^\/[a-zA-Z0-9._/-]+(\?[a-zA-Z0-9=&._-]+)?$/.test(trimmed)) return trimmed;
   if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
@@ -2102,6 +2124,25 @@ function saveProductOverridesToStorage(overrides: Record<number, ProductOverride
   writeJsonStorage(PRODUCT_OVERRIDES_KEY, overrides);
 }
 
+function sanitizeFlavorOptions(list: unknown): FlavorOption[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const out: FlavorOption[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { name?: unknown; image?: unknown; accent?: unknown };
+    const name = typeof rec.name === "string" ? rec.name.trim() : "";
+    if (!name) continue;
+    const rawImg = typeof rec.image === "string" ? rec.image : "";
+    const safeImg = sanitizeImageUrl(rawImg) || "/logo.png";
+    out.push({
+      name,
+      image: safeImg,
+      ...(typeof rec.accent === "string" && rec.accent.trim() ? { accent: rec.accent.trim() } : {}),
+    });
+  }
+  return out;
+}
+
 function applyProductOverrides(overrides: Record<number, ProductOverride>): Product[] {
   const baseIds = new Set(PRODUCTS.map((p) => p.id));
   const merged = PRODUCTS.map((p) => {
@@ -2116,9 +2157,30 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
         ? Math.max(1, Math.round(((p.originalPrice - nextPrice) / p.originalPrice) * 100))
         : undefined
       : p.discountPct;
-    const { discountPct: _oldDisc, ...baseWithoutDiscount } = p;
+    const { discountPct: _oldDisc, comboPrice: baseComboPrice, ...baseWithoutDiscount } = p;
+    const nextComboPrice =
+      ov.comboPrice === null
+        ? undefined
+        : typeof ov.comboPrice === "number" && Number.isFinite(ov.comboPrice) && ov.comboPrice > 0
+          ? ov.comboPrice
+          : baseComboPrice;
+    const baseSections = p.sections ?? [];
+    const nextSections =
+      nextComboPrice != null && !baseSections.includes("combos")
+        ? (["combos", ...baseSections] as ProductSection[])
+        : ov.comboPrice === null
+          ? baseSections.filter((s) => s !== "combos")
+          : baseSections;
     return {
       ...baseWithoutDiscount,
+      ...(nextSections.length > 0 ? { sections: nextSections } : {}),
+      ...(nextComboPrice !== undefined ? { comboPrice: nextComboPrice } : {}),
+      ...(typeof ov.comboLabel === "string" && ov.comboLabel.trim()
+        ? { comboLabel: ov.comboLabel.trim() }
+        : {}),
+      ...(typeof ov.comboIceCount === "number" && ov.comboIceCount >= 1 && ov.comboIceCount <= 12
+        ? { comboIceCount: Math.round(ov.comboIceCount) }
+        : {}),
       ...(typeof ov.name === "string" && ov.name.trim() ? { name: ov.name.trim() } : {}),
       ...(typeof ov.desc === "string" && ov.desc.trim() ? { desc: ov.desc.trim() } : {}),
       ...(typeof ov.cat === "string" && ov.cat.trim() ? { cat: ov.cat.trim() } : {}),
@@ -2127,8 +2189,11 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       ...(recalculatedDiscount !== undefined ? { discountPct: recalculatedDiscount } : {}),
       ...(safeImg ? { image: safeImg } : {}),
       ...(typeof ov.available === "boolean" ? { available: ov.available } : {}),
+      ...(Array.isArray(ov.ginFlavors) ? { ginFlavors: ov.ginFlavors } : {}),
       ...(Array.isArray(ov.comboBalyFlavors) ? { comboBalyFlavors: ov.comboBalyFlavors } : {}),
+      ...(Array.isArray(ov.comboBalyOptions) ? { comboBalyOptions: ov.comboBalyOptions } : {}),
       ...(Array.isArray(ov.comboIceFlavors) ? { comboIceFlavors: ov.comboIceFlavors } : {}),
+      ...(Array.isArray(ov.comboIceOptions) ? { comboIceOptions: ov.comboIceOptions } : {}),
     };
   });
 
@@ -2142,13 +2207,27 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
     if (!name || price <= 0) continue;
     const safeImg =
       (typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null) || "/logo.png";
+    const hasCombo =
+      typeof ov.comboPrice === "number" && Number.isFinite(ov.comboPrice) && ov.comboPrice > 0;
     customProducts.push({
       id,
       name,
       cat: typeof ov.cat === "string" && ov.cat.trim() ? ov.cat.trim() : "Cervejas",
       ...(typeof ov.brand === "string" && ov.brand.trim() ? { brand: ov.brand.trim() } : {}),
-      sections: ["recomendados"],
+      sections: hasCombo ? ["combos", "recomendados"] : ["recomendados"],
       price,
+      ...(hasCombo ? { comboPrice: ov.comboPrice! } : {}),
+      ...(typeof ov.comboLabel === "string" && ov.comboLabel.trim()
+        ? { comboLabel: ov.comboLabel.trim() }
+        : {}),
+      ...(typeof ov.comboIceCount === "number" && ov.comboIceCount >= 1 && ov.comboIceCount <= 12
+        ? { comboIceCount: Math.round(ov.comboIceCount) }
+        : {}),
+      ...(Array.isArray(ov.ginFlavors) ? { ginFlavors: ov.ginFlavors } : {}),
+      ...(Array.isArray(ov.comboBalyFlavors) ? { comboBalyFlavors: ov.comboBalyFlavors } : {}),
+      ...(Array.isArray(ov.comboBalyOptions) ? { comboBalyOptions: ov.comboBalyOptions } : {}),
+      ...(Array.isArray(ov.comboIceFlavors) ? { comboIceFlavors: ov.comboIceFlavors } : {}),
+      ...(Array.isArray(ov.comboIceOptions) ? { comboIceOptions: ov.comboIceOptions } : {}),
       image: safeImg,
       emoji: "🛒",
       desc: typeof ov.desc === "string" && ov.desc.trim() ? ov.desc.trim() : name,
@@ -3607,6 +3686,91 @@ export function clearCancelledOrders() {
 
 let pendingOverrideWrites: Record<number, number> = {};
 
+function serializeOverrideMeta(ov: ProductOverride): string | null {
+  const meta: Partial<ProductOverride> = {};
+  if (ov.cat) meta.cat = ov.cat;
+  if (ov.desc) meta.desc = ov.desc;
+  if (ov.brand) meta.brand = ov.brand;
+  if (ov.isCustom) meta.isCustom = true;
+  if (ov.comboPrice !== undefined) meta.comboPrice = ov.comboPrice;
+  if (ov.comboLabel) meta.comboLabel = ov.comboLabel;
+  if (ov.comboIceCount !== undefined) meta.comboIceCount = ov.comboIceCount;
+  if (Array.isArray(ov.ginFlavors)) meta.ginFlavors = ov.ginFlavors;
+  if (Array.isArray(ov.comboBalyFlavors)) meta.comboBalyFlavors = ov.comboBalyFlavors;
+  if (Array.isArray(ov.comboBalyOptions)) meta.comboBalyOptions = ov.comboBalyOptions;
+  if (Array.isArray(ov.comboIceFlavors)) meta.comboIceFlavors = ov.comboIceFlavors;
+  if (Array.isArray(ov.comboIceOptions)) meta.comboIceOptions = ov.comboIceOptions;
+  return Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
+}
+
+interface RawOverrideMetaShape {
+  cat?: unknown;
+  desc?: unknown;
+  brand?: unknown;
+  isCustom?: unknown;
+  comboPrice?: unknown;
+  comboLabel?: unknown;
+  comboIceCount?: unknown;
+  ginFlavors?: unknown;
+  comboBalyFlavors?: unknown;
+  comboBalyOptions?: unknown;
+  comboIceFlavors?: unknown;
+  comboIceOptions?: unknown;
+}
+
+function parseOverrideMeta(raw: unknown): Partial<ProductOverride> {
+  if (typeof raw !== "string" || !raw.trim().startsWith("{")) return {};
+  try {
+    const parsed = JSON.parse(raw) as RawOverrideMetaShape;
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: Partial<ProductOverride> = {};
+    if (typeof parsed.cat === "string" && parsed.cat.trim()) out.cat = parsed.cat.trim();
+    if (typeof parsed.desc === "string" && parsed.desc.trim()) out.desc = parsed.desc.trim();
+    if (typeof parsed.brand === "string" && parsed.brand.trim()) out.brand = parsed.brand.trim();
+    if (parsed.isCustom === true) out.isCustom = true;
+    if (parsed.comboPrice === null) {
+      out.comboPrice = null;
+    } else if (
+      typeof parsed.comboPrice === "number" &&
+      Number.isFinite(parsed.comboPrice) &&
+      parsed.comboPrice > 0
+    ) {
+      out.comboPrice = Number(parsed.comboPrice);
+    }
+    if (typeof parsed.comboLabel === "string" && parsed.comboLabel.trim()) {
+      out.comboLabel = parsed.comboLabel.trim();
+    }
+    if (
+      typeof parsed.comboIceCount === "number" &&
+      parsed.comboIceCount >= 1 &&
+      parsed.comboIceCount <= 12
+    ) {
+      out.comboIceCount = Math.round(parsed.comboIceCount);
+    }
+    const ginFlavors = sanitizeFlavorOptions(parsed.ginFlavors);
+    if (ginFlavors) out.ginFlavors = ginFlavors;
+    if (Array.isArray(parsed.comboBalyFlavors)) {
+      out.comboBalyFlavors = parsed.comboBalyFlavors
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    const comboBalyOptions = sanitizeFlavorOptions(parsed.comboBalyOptions);
+    if (comboBalyOptions) out.comboBalyOptions = comboBalyOptions;
+    if (Array.isArray(parsed.comboIceFlavors)) {
+      out.comboIceFlavors = parsed.comboIceFlavors
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    const comboIceOptions = sanitizeFlavorOptions(parsed.comboIceOptions);
+    if (comboIceOptions) out.comboIceOptions = comboIceOptions;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 function syncProductOverrideToSupabase(productId: number, override: ProductOverride | null) {
   if (!isSupabaseConfigured || !supabase) return;
   if (!override) {
@@ -3622,6 +3786,7 @@ function syncProductOverrideToSupabase(productId: number, override: ProductOverr
     name: override.name ?? null,
     price: override.price ?? null,
     image: override.image ?? null,
+    volume: serializeOverrideMeta(override),
     available: typeof override.available === "boolean" ? override.available : true,
     updated_at: new Date().toISOString(),
   };
@@ -3631,12 +3796,22 @@ function syncProductOverrideToSupabase(productId: number, override: ProductOverr
     .then(
       ({ error }) => {
         if (!error || !supabase) return;
-        // Fallback se a coluna `available` ainda não tiver sido criada no banco remoto
-        delete payload["available"];
+        // Fallback se `volume` ou `available` não existir no banco remoto
+        delete payload["volume"];
         void supabase
           .from("product_overrides")
           .upsert(payload, { onConflict: "product_id" })
-          .then(() => undefined, () => undefined);
+          .then(
+            ({ error: err2 }) => {
+              if (!err2 || !supabase) return;
+              delete payload["available"];
+              void supabase
+                .from("product_overrides")
+                .upsert(payload, { onConflict: "product_id" })
+                .then(() => undefined, () => undefined);
+            },
+            () => undefined,
+          );
       },
       () => undefined,
     );
@@ -3650,6 +3825,7 @@ export function fetchProductOverridesFromSupabase() {
       name?: string | null;
       price?: number | null;
       image?: string | null;
+      volume?: string | null;
       available?: boolean | null;
     }>,
   ) => {
@@ -3658,13 +3834,22 @@ export function fetchProductOverridesFromSupabase() {
     for (const row of data) {
       const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
       const prevLocal = memoryState.productOverrides[row.product_id];
-      const isCustom = !baseIds.has(row.product_id) || Boolean(prevLocal?.isCustom);
+      const remoteMeta = parseOverrideMeta(row.volume);
+      const isCustom =
+        !baseIds.has(row.product_id) || Boolean(remoteMeta.isCustom) || Boolean(prevLocal?.isCustom);
       remoteOverrides[row.product_id] = {
         ...(prevLocal?.cat ? { cat: prevLocal.cat } : {}),
         ...(prevLocal?.desc ? { desc: prevLocal.desc } : {}),
         ...(prevLocal?.brand ? { brand: prevLocal.brand } : {}),
+        ...(prevLocal?.comboPrice !== undefined ? { comboPrice: prevLocal.comboPrice } : {}),
+        ...(prevLocal?.comboLabel ? { comboLabel: prevLocal.comboLabel } : {}),
+        ...(prevLocal?.comboIceCount !== undefined ? { comboIceCount: prevLocal.comboIceCount } : {}),
+        ...(prevLocal?.ginFlavors ? { ginFlavors: prevLocal.ginFlavors } : {}),
         ...(prevLocal?.comboBalyFlavors ? { comboBalyFlavors: prevLocal.comboBalyFlavors } : {}),
+        ...(prevLocal?.comboBalyOptions ? { comboBalyOptions: prevLocal.comboBalyOptions } : {}),
         ...(prevLocal?.comboIceFlavors ? { comboIceFlavors: prevLocal.comboIceFlavors } : {}),
+        ...(prevLocal?.comboIceOptions ? { comboIceOptions: prevLocal.comboIceOptions } : {}),
+        ...remoteMeta,
         ...(isCustom ? { isCustom: true } : {}),
         ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
         ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
@@ -3702,7 +3887,7 @@ export function fetchProductOverridesFromSupabase() {
 
   void supabase
     .from("product_overrides")
-    .select("product_id,name,price,image,available")
+    .select("product_id,name,price,image,volume,available")
     .then(
       ({ data, error }) => {
         if (!error && Array.isArray(data)) {
@@ -3710,15 +3895,27 @@ export function fetchProductOverridesFromSupabase() {
           return;
         }
         if (!supabase) return;
-        // Fallback se a coluna `available` ainda não existir no banco remoto
         void supabase
           .from("product_overrides")
-          .select("product_id,name,price,image")
+          .select("product_id,name,price,image,available")
           .then(
-            (fallback) => {
-              if (!fallback.error && Array.isArray(fallback.data)) {
-                applyRows(fallback.data);
+            (fallback1) => {
+              if (!fallback1.error && Array.isArray(fallback1.data)) {
+                applyRows(fallback1.data);
+                return;
               }
+              if (!supabase) return;
+              void supabase
+                .from("product_overrides")
+                .select("product_id,name,price,image")
+                .then(
+                  (fallback2) => {
+                    if (!fallback2.error && Array.isArray(fallback2.data)) {
+                      applyRows(fallback2.data);
+                    }
+                  },
+                  () => undefined,
+                );
             },
             () => undefined,
           );
@@ -3730,6 +3927,9 @@ export function fetchProductOverridesFromSupabase() {
 export function updateProductOverride(productId: number, patch: ProductOverride) {
   pendingOverrideWrites[productId] = Date.now();
   const current = memoryState.productOverrides[productId] ?? {};
+  const sanitizedGin = sanitizeFlavorOptions(patch.ginFlavors);
+  const sanitizedBalyOpts = sanitizeFlavorOptions(patch.comboBalyOptions);
+  const sanitizedIceOpts = sanitizeFlavorOptions(patch.comboIceOptions);
   const sanitizedPatch: ProductOverride = {
     ...(typeof patch.name === "string" && patch.name.trim() ? { name: patch.name.trim() } : {}),
     ...(typeof patch.desc === "string" && patch.desc.trim() ? { desc: patch.desc.trim() } : {}),
@@ -3737,6 +3937,21 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
     ...(typeof patch.brand === "string" && patch.brand.trim() ? { brand: patch.brand.trim() } : {}),
     ...(typeof patch.price === "number" && Number.isFinite(patch.price) && patch.price > 0
       ? { price: Number(patch.price.toFixed(2)) }
+      : {}),
+    ...(patch.comboPrice === null
+      ? { comboPrice: null }
+      : typeof patch.comboPrice === "number" &&
+          Number.isFinite(patch.comboPrice) &&
+          patch.comboPrice > 0
+        ? { comboPrice: Number(patch.comboPrice.toFixed(2)) }
+        : {}),
+    ...(typeof patch.comboLabel === "string" && patch.comboLabel.trim()
+      ? { comboLabel: patch.comboLabel.trim() }
+      : {}),
+    ...(typeof patch.comboIceCount === "number" &&
+    patch.comboIceCount >= 1 &&
+    patch.comboIceCount <= 12
+      ? { comboIceCount: Math.round(patch.comboIceCount) }
       : {}),
     ...(typeof patch.image === "string"
       ? (() => {
@@ -3746,12 +3961,15 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
       : {}),
     ...(typeof patch.available === "boolean" ? { available: patch.available } : {}),
     ...(typeof patch.isCustom === "boolean" ? { isCustom: patch.isCustom } : {}),
+    ...(sanitizedGin !== undefined ? { ginFlavors: sanitizedGin } : {}),
     ...(Array.isArray(patch.comboBalyFlavors)
       ? { comboBalyFlavors: patch.comboBalyFlavors.map((s) => s.trim()).filter(Boolean) }
       : {}),
+    ...(sanitizedBalyOpts !== undefined ? { comboBalyOptions: sanitizedBalyOpts } : {}),
     ...(Array.isArray(patch.comboIceFlavors)
       ? { comboIceFlavors: patch.comboIceFlavors.map((s) => s.trim()).filter(Boolean) }
       : {}),
+    ...(sanitizedIceOpts !== undefined ? { comboIceOptions: sanitizedIceOpts } : {}),
   };
   const nextOverride: ProductOverride = {
     ...current,
@@ -3778,6 +3996,13 @@ export function addCustomProduct(input: {
   cat?: string;
   brand?: string;
   available?: boolean;
+  comboPrice?: number | null;
+  comboIceCount?: number;
+  ginFlavors?: FlavorOption[];
+  comboBalyFlavors?: string[];
+  comboBalyOptions?: FlavorOption[];
+  comboIceFlavors?: string[];
+  comboIceOptions?: FlavorOption[];
 }): Product {
   const existingIds = [
     ...PRODUCTS.map((p) => p.id),
@@ -3791,6 +4016,8 @@ export function addCustomProduct(input: {
   const safeImg = sanitizeImageUrl(input.image.trim()) || "/logo.png";
   const price = Number(input.price.toFixed(2));
   const available = input.available !== false;
+  const hasCombo =
+    typeof input.comboPrice === "number" && Number.isFinite(input.comboPrice) && input.comboPrice > 0;
 
   updateProductOverride(nextId, {
     name: trimmedName,
@@ -3799,6 +4026,13 @@ export function addCustomProduct(input: {
     image: safeImg,
     cat: trimmedCat,
     ...(trimmedBrand ? { brand: trimmedBrand } : {}),
+    ...(hasCombo ? { comboPrice: Number(input.comboPrice!.toFixed(2)) } : {}),
+    ...(typeof input.comboIceCount === "number" ? { comboIceCount: input.comboIceCount } : {}),
+    ...(Array.isArray(input.ginFlavors) ? { ginFlavors: input.ginFlavors } : {}),
+    ...(Array.isArray(input.comboBalyFlavors) ? { comboBalyFlavors: input.comboBalyFlavors } : {}),
+    ...(Array.isArray(input.comboBalyOptions) ? { comboBalyOptions: input.comboBalyOptions } : {}),
+    ...(Array.isArray(input.comboIceFlavors) ? { comboIceFlavors: input.comboIceFlavors } : {}),
+    ...(Array.isArray(input.comboIceOptions) ? { comboIceOptions: input.comboIceOptions } : {}),
     available,
     isCustom: true,
   });
@@ -3808,8 +4042,15 @@ export function addCustomProduct(input: {
     name: trimmedName,
     cat: trimmedCat,
     ...(trimmedBrand ? { brand: trimmedBrand } : {}),
-    sections: ["recomendados"],
+    sections: hasCombo ? ["combos", "recomendados"] : ["recomendados"],
     price,
+    ...(hasCombo ? { comboPrice: Number(input.comboPrice!.toFixed(2)) } : {}),
+    ...(typeof input.comboIceCount === "number" ? { comboIceCount: input.comboIceCount } : {}),
+    ...(Array.isArray(input.ginFlavors) ? { ginFlavors: input.ginFlavors } : {}),
+    ...(Array.isArray(input.comboBalyFlavors) ? { comboBalyFlavors: input.comboBalyFlavors } : {}),
+    ...(Array.isArray(input.comboBalyOptions) ? { comboBalyOptions: input.comboBalyOptions } : {}),
+    ...(Array.isArray(input.comboIceFlavors) ? { comboIceFlavors: input.comboIceFlavors } : {}),
+    ...(Array.isArray(input.comboIceOptions) ? { comboIceOptions: input.comboIceOptions } : {}),
     image: safeImg,
     emoji: "🛒",
     desc: trimmedDesc,
