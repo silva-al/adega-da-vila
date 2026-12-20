@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 17:36 (-03:00)  
+**Última atualização:** 2026-12-20 18:02 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `1b2d8aa` (`feat(admin,combos): visual card flavor editor for Gin/Energetico/Ice and Escolha 3 gelos default`)
+**Último commit antes deste checkpoint:** `940b56b` (`feat(admin): match store VIP combos layout with 1-tap auto-saved Gin/Energetico/Ice image swaps`)
+
+## Remoção Automática de Fundo nos Combos + Cards Compactos em 3 Colunas — CONCLUÍDA
+- **Motor de remoção de fundo (`src/lib/imageBgRemoval.ts`, `src/test/image-bg-removal.test.ts`)**:
+  - Criado algoritmo de remoção automática de fundo conectado às bordas (branco, cinza, preto ou quadriculado falso de PNG) com barreira de gradiente Sobel (preservando rótulos brancos internos), descontaminação de halo e recorte inteligente das margens transparentes (`trimTransparentBounds`).
+  - Criada função `cleanSavedComboOverridesBackgrounds` para varrer overrides já salvos (Gin, Energético e Gelo) e remover o fundo de imagens opacas automaticamente no cliente.
+- **Vitrine de combos mais compacta (`src/routes/index.tsx`)**:
+  - Cards de seleção de **Gin** e **Energético/Baly** ajustados para `grid-cols-3` compacto no celular com miniaturas proporcionais (`h-16 w-16 sm:h-20 sm:w-20`).
+  - Itens de **Gelo** mais compactos (`p-2`, miniaturas `h-10 w-9 sm:h-11 sm:w-10`).
+  - Adicionado `useEffect` que executa `cleanSavedComboOverridesBackgrounds(productOverrides, updateProductOverride)` ao carregar/atualizar overrides, e `ComboCustomizerSection` agora lê o produto ao vivo de `catalogProducts`.
+- **Validação**: `npx tsc --noEmit` (**0 erros**) e `npm test` (**7 arquivos, 53/53 testes passando**).
+- **Arquivos alterados**: `src/lib/imageBgRemoval.ts`, `src/test/image-bg-removal.test.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir a exibição compacta e sem fundo dos sabores no celular.
 
 ## Painel `/admin` no Mesmo Formato Visual da Loja (Lounge VIP de Combos + Troca Rápida e Auto-Save de Fotos de Gin, Energético e Gelo) — CONCLUÍDA
 - **Grade visual de categorias e seção Combos VIP idênticas à loja (`src/routes/admin.tsx`)**:

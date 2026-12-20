@@ -96,12 +96,14 @@ import {
   retryOrderRefund,
   updateOrderClienteCoords,
   updateOrderPaymentStatus,
+  updateProductOverride,
   useStore,
   type FlavorOption,
   type PaymentMethod,
   type Pedido,
   type Product,
 } from "@/lib/store";
+import { cleanSavedComboOverridesBackgrounds } from "@/lib/imageBgRemoval";
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
@@ -597,7 +599,7 @@ function ComboCustomizerSection({
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2">
             {ginFlavorList.map((gf) => {
               const selected = ginFlavor === gf.name;
               const ginImgSrc =
@@ -609,20 +611,20 @@ function ComboCustomizerSection({
                   key={gf.name}
                   type="button"
                   onClick={() => setGinFlavor(gf.name)}
-                  className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${
                     selected
                       ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
                       : "border-white/10 bg-white/[0.03] hover:border-white/25"
                   }`}
                 >
-                  <div className="relative flex h-28 w-full items-center justify-center overflow-hidden p-1">
+                  <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden p-0.5 sm:h-20 sm:w-20">
                     <img
                       src={ginImgSrc}
                       alt={`${product.name} ${gf.name}`}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                      className="max-h-full max-w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                     />
                   </div>
-                  <span className="flex min-h-[2rem] items-center justify-center text-xs font-bold leading-tight text-foreground">
+                  <span className="flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight text-foreground sm:text-xs">
                     {gf.name}
                   </span>
                 </button>
@@ -651,8 +653,8 @@ function ComboCustomizerSection({
             )}
           </div>
           <div
-            className={`grid grid-cols-2 gap-2.5 ${
-              balyOptionList.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4"
+            className={`grid grid-cols-3 gap-2 ${
+              balyOptionList.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"
             }`}
           >
             {balyOptionList.map((opt) => {
@@ -666,20 +668,20 @@ function ComboCustomizerSection({
                   key={opt.name}
                   type="button"
                   onClick={() => setBalyFlavor(opt.name)}
-                  className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${
                     selected
                       ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
                       : "border-white/10 bg-white/[0.03] hover:border-white/25"
                   }`}
                 >
-                  <div className="relative flex h-28 w-full items-center justify-center overflow-hidden p-1">
+                  <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden p-0.5 sm:h-20 sm:w-20">
                     <img
                       src={imgSrc}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                      className="max-h-full max-w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                     />
                   </div>
-                  <span className="flex min-h-[2rem] items-center justify-center text-xs font-bold leading-tight text-foreground">
+                  <span className="flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight text-foreground sm:text-xs">
                     {opt.name}
                   </span>
                 </button>
@@ -741,19 +743,21 @@ function ComboCustomizerSection({
             return (
               <div
                 key={opt.name}
-                className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 transition ${
+                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2 transition ${
                   q > 0 ? "border-primary/45 bg-primary/10" : "border-white/10 bg-white/[0.03]"
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="relative h-14 w-12 shrink-0">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="relative h-10 w-9 shrink-0 sm:h-11 sm:w-10">
                     <img
                       src={opt.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
                       className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
                     />
                   </div>
-                  <span className="text-sm font-bold leading-snug text-foreground">{opt.name}</span>
+                  <span className="text-xs font-bold leading-snug text-foreground sm:text-sm">
+                    {opt.name}
+                  </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -805,11 +809,15 @@ function ComboCustomizerSection({
 }
 
 function Index() {
-  const { orders, routeQueueStops, products: rawCatalogProducts } = useStore("customer");
+  const { orders, routeQueueStops, products: rawCatalogProducts, productOverrides } = useStore("customer");
   const catalogProducts = useMemo(
     () => rawCatalogProducts.filter((p) => p.available !== false),
     [rawCatalogProducts],
   );
+
+  useEffect(() => {
+    void cleanSavedComboOverridesBackgrounds(productOverrides, updateProductOverride);
+  }, [productOverrides]);
   const scrollToCatalog = () => {
     if (typeof window === "undefined") return;
     requestAnimationFrame(() => {
@@ -3991,7 +3999,9 @@ function Index() {
 
             {selectedProduct.comboPrice != null && purchaseMode === "combo" ? (
               <ComboCustomizerSection
-                product={selectedProduct}
+                product={
+                  catalogProducts.find((p) => p.id === selectedProduct.id) ?? selectedProduct
+                }
                 iceFlavors={iceFlavors}
                 setIceFlavors={setIceFlavors}
                 balyFlavor={balyFlavor}
