@@ -2013,12 +2013,13 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       id,
       name,
       cat: typeof ov.cat === "string" && ov.cat.trim() ? ov.cat.trim() : "Cervejas",
-      brand: typeof ov.brand === "string" && ov.brand.trim() ? ov.brand.trim() : undefined,
+      ...(typeof ov.brand === "string" && ov.brand.trim() ? { brand: ov.brand.trim() } : {}),
       sections: ["recomendados"],
       price,
       image: safeImg,
       emoji: "🛒",
       desc: typeof ov.desc === "string" && ov.desc.trim() ? ov.desc.trim() : name,
+      temp: "Gelada",
       available: typeof ov.available === "boolean" ? ov.available : true,
     });
   }
@@ -3650,7 +3651,7 @@ export function addCustomProduct(input: {
     price,
     image: safeImg,
     cat: trimmedCat,
-    brand: trimmedBrand,
+    ...(trimmedBrand ? { brand: trimmedBrand } : {}),
     available,
     isCustom: true,
   });
@@ -3659,12 +3660,13 @@ export function addCustomProduct(input: {
     id: nextId,
     name: trimmedName,
     cat: trimmedCat,
-    brand: trimmedBrand,
+    ...(trimmedBrand ? { brand: trimmedBrand } : {}),
     sections: ["recomendados"],
     price,
     image: safeImg,
     emoji: "🛒",
     desc: trimmedDesc,
+    temp: "Gelada",
     available,
   };
 }

@@ -1342,6 +1342,14 @@ function Index() {
       "Chocolates",
       "Salgadinhos",
     ]);
+    const normalizeText = (s: string) =>
+      s
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    const query = normalizeText(search.trim());
+    const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+
     const filtered = catalogProducts.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
@@ -1352,23 +1360,34 @@ function Index() {
             : p.cat === cat ||
             (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
-      const normalizeText = (s: string) =>
-        s
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .toLowerCase();
-      const query = normalizeText(search.trim());
-      const matchesSearch =
-        !query ||
-        query.split(/\s+/).every((term) => {
-          const haystack = normalizeText(
-            `${p.name} ${p.desc} ${p.cat} ${p.brand ?? ""}`,
-          );
-          return haystack.includes(term);
-        });
-      if (query) return matchesSearch;
+      if (terms.length > 0) {
+        const haystack = normalizeText(
+          `${p.name} ${p.desc} ${p.cat} ${p.brand ?? ""}`,
+        );
+        return terms.every((term) => haystack.includes(term));
+      }
       return matchesCat && matchesBrand;
     });
+
+    if (terms.length > 0) {
+      const scoreProduct = (p: Product) => {
+        const name = normalizeText(p.name);
+        const brand = normalizeText(p.brand ?? "");
+        const words = name.split(/[\s\-()|,/]+/).filter(Boolean);
+        let score = 0;
+        if (name.startsWith(query)) score += 120;
+        if (brand.startsWith(query)) score += 90;
+        if (words.some((w) => w.startsWith(query))) score += 70;
+        for (const term of terms) {
+          if (words.some((w) => w.startsWith(term))) score += 45;
+          if (name.includes(term)) score += 25;
+          if (brand.includes(term)) score += 20;
+        }
+        return score;
+      };
+      return [...filtered].sort((a, b) => scoreProduct(b) - scoreProduct(a));
+    }
+
     if (cat === "Conveniência") {
       const priority = (id: number) => (id === 11 ? 0 : id === 12 ? 1 : 2);
       return [...filtered].sort((a, b) => priority(a.id) - priority(b.id));

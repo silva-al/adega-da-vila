@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 09:53 (-03:00)  
+**Última atualização:** 2026-12-20 09:55 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `412c1e3` (`feat: replace wine catalog with only Vinho Pergola Suave`)
+**Último commit antes deste checkpoint:** `7ae30ca` (`fix: hide native blue clear button on search inputs`)
+
+## Busca Instantânea por Relevância (1ª Letra) + Correção de Tipos TS — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionada ordenação por relevância na busca a partir da 1ª letra (`name.startsWith` +120, `brand.startsWith` +90, palavra iniciando com o termo +70/+45, substring +25/+20).
+- **`src/lib/store.ts` & `src/routes/admin.tsx`**: corrigidos os 4 erros de `tsc --noEmit` (`exactOptionalPropertyTypes` em `brand` e campo obrigatório `temp: "Gelada"`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/lib/store.ts`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Remoção do "×" Azul Duplicado na Busca + Validação `tsc` — CONCLUÍDA
 - **`src/styles.css`**: ocultado o botão nativo `::-webkit-search-cancel-button` em `input[type="search"]`, mantendo apenas o botão **`X`** branco customizado.

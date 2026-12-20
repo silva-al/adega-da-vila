@@ -182,6 +182,7 @@ function AdminContent() {
       image: "/logo.png",
       emoji: "🛒",
       desc: "",
+      temp: "Gelada",
       available: true,
     });
     setEditName("");
