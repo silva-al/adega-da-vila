@@ -159,10 +159,15 @@
     }
   }
 
-  /* Virtualização nativa leve para prateleiras fora da dobra no mobile */
+  /* Virtualização nativa leve para prateleiras e cards fora da dobra no mobile */
   .adega-shelf {
     content-visibility: auto;
     contain-intrinsic-size: auto 245px;
+  }
+
+  .adega-admin-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 282px;
   }
 
   /* Superfície premium de destaque (modais, painéis operacionais, cards prioritários) */

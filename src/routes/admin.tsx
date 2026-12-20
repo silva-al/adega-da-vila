@@ -11,7 +11,17 @@ import {
   Store,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import StaffAuthGate, { fetchStaffSessionStatus } from "@/components/StaffAuthGate";
 import { getInitialStaffSessionFn } from "@/lib/staffSession";
 import {
@@ -103,10 +113,112 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
   });
 }
 
+interface AdminProductCardProps {
+  product: Product;
+  isEdited: boolean;
+  isBroken: boolean;
+  onEdit: (product: Product) => void;
+  onToggleAvailable: (product: Product) => void;
+  onImageError: (productId: number) => void;
+}
+
+const AdminProductCard = memo(function AdminProductCard({
+  product: p,
+  isEdited,
+  isBroken,
+  onEdit,
+  onToggleAvailable,
+  onImageError,
+}: AdminProductCardProps) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onEdit(p)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onEdit(p);
+        }
+      }}
+      className={`adega-card adega-card-hover adega-admin-card group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${
+        isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
+      }`}
+    >
+      {isEdited && (
+        <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-black text-primary-foreground shadow">
+          Editado
+        </span>
+      )}
+
+      <div className="relative mb-3 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-white p-2.5 shadow-inner ring-1 ring-black/5">
+        {!isBroken ? (
+          <img
+            src={p.image}
+            alt={p.name}
+            loading="lazy"
+            decoding="async"
+            onError={() => onImageError(p.id)}
+            className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <span className="text-4xl">{p.emoji}</span>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <p className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
+          {p.cat}
+        </p>
+        <h3 className="line-clamp-2 text-xs font-extrabold leading-snug text-foreground">
+          {p.name}
+        </h3>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
+        <span className="tabular-price font-display text-base font-black text-primary">
+          {brl(p.price)}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit(p);
+          }}
+          className="adega-btn-primary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-black"
+        >
+          <Pencil className="h-3 w-3" />
+          <span>Editar</span>
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleAvailable(p);
+        }}
+        className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition ${
+          p.available === false
+            ? "border-destructive/50 bg-destructive/15 text-destructive hover:bg-destructive/25"
+            : "border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+        }`}
+      >
+        <span
+          className={`h-2 w-2 rounded-full ${
+            p.available === false ? "bg-destructive" : "bg-emerald-400"
+          }`}
+        />
+        <span>{p.available === false ? "Indisponível (clique p/ ativar)" : "Ativo na loja"}</span>
+      </button>
+    </div>
+  );
+});
+
 function AdminContent() {
-  const { products, productOverrides } = useStore();
+  const { products, productOverrides } = useStore("catalog");
   const [cat, setCat] = useState("Todas");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -138,14 +250,15 @@ function AdminContent() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [editingProduct]);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
-  };
+  }, []);
 
   const filteredProducts = useMemo(() => {
     const convenienciaCats = new Set(["Churrasco", "Chocolates", "Salgadinhos"]);
+    const q = deferredSearch.trim().toLowerCase();
     return products.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
@@ -155,16 +268,17 @@ function AdminContent() {
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
             : p.cat === cat ||
             (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
-      const matchesSearch =
-        !search.trim() ||
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.cat.toLowerCase().includes(search.toLowerCase()) ||
-        (p.brand?.toLowerCase().includes(search.toLowerCase()) ?? false);
-      return matchesCat && matchesSearch;
+      if (!matchesCat) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.cat.toLowerCase().includes(q) ||
+        (p.brand?.toLowerCase().includes(q) ?? false)
+      );
     });
-  }, [products, cat, search]);
+  }, [products, cat, deferredSearch]);
 
-  const openEditor = (p: Product) => {
+  const openEditor = useCallback((p: Product) => {
     setIsCreating(false);
     setEditingProduct(p);
     setEditName(p.name);
@@ -173,7 +287,7 @@ function AdminContent() {
     setEditImage(p.image);
     setEditAvailable(p.available !== false);
     setUploadError(null);
-  };
+  }, []);
 
   const openCreator = () => {
     setIsCreating(true);
@@ -196,15 +310,22 @@ function AdminContent() {
     setUploadError(null);
   };
 
-  const handleToggleAvailable = (p: Product) => {
-    const nextAvailable = p.available === false;
-    updateProductOverride(p.id, { available: nextAvailable });
-    notify(
-      nextAvailable
-        ? `"${p.name}" agora está ATIVO na loja!`
-        : `"${p.name}" foi DESATIVADO (oculto na loja).`,
-    );
-  };
+  const handleToggleAvailable = useCallback(
+    (p: Product) => {
+      const nextAvailable = p.available === false;
+      updateProductOverride(p.id, { available: nextAvailable });
+      notify(
+        nextAvailable
+          ? `"${p.name}" agora está ATIVO na loja!`
+          : `"${p.name}" foi DESATIVADO (oculto na loja).`,
+      );
+    },
+    [notify],
+  );
+
+  const handleBrokenImage = useCallback((productId: number) => {
+    setBrokenImages((prev) => (prev[productId] ? prev : { ...prev, [productId]: true }));
+  }, []);
 
   const handleImageFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -423,93 +544,17 @@ function AdminContent() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-            {filteredProducts.map((p) => {
-              const isEdited = Boolean(productOverrides[p.id]);
-              return (
-                <div
-                  key={p.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openEditor(p)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      openEditor(p);
-                    }
-                  }}
-                  className={`adega-card adega-card-hover group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
-                    }`}
-                >
-                  {isEdited && (
-                    <span className="absolute top-2.5 left-2.5 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[10px] font-black text-primary-foreground shadow">
-                      Editado
-                    </span>
-                  )}
-
-                  <div className="relative mb-3 flex h-32 items-center justify-center overflow-hidden rounded-xl bg-white p-2.5 shadow-inner ring-1 ring-black/5">
-                    {!brokenImages[p.id] ? (
-                      <img
-                        src={p.image}
-                        alt={p.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={() =>
-                          setBrokenImages((prev) => ({ ...prev, [p.id]: true }))
-                        }
-                        className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <span className="text-4xl">{p.emoji}</span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">
-                      {p.cat}
-                    </p>
-                    <h3 className="line-clamp-2 text-xs font-extrabold leading-snug text-foreground">
-                      {p.name}
-                    </h3>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2.5">
-                    <span className="tabular-price font-display text-base font-black text-primary">
-                      {brl(p.price)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openEditor(p);
-                      }}
-                      className="adega-btn-primary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-black"
-                    >
-                      <Pencil className="h-3 w-3" />
-                      <span>Editar</span>
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleAvailable(p);
-                    }}
-                    className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition ${
-                      p.available === false
-                        ? "border-destructive/50 bg-destructive/15 text-destructive hover:bg-destructive/25"
-                        : "border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        p.available === false ? "bg-destructive" : "bg-emerald-400"
-                      }`}
-                    />
-                    <span>{p.available === false ? "Indisponível (clique p/ ativar)" : "Ativo na loja"}</span>
-                  </button>
-                </div>
-              );
-            })}
+            {filteredProducts.map((p) => (
+              <AdminProductCard
+                key={p.id}
+                product={p}
+                isEdited={Boolean(productOverrides[p.id])}
+                isBroken={Boolean(brokenImages[p.id])}
+                onEdit={openEditor}
+                onToggleAvailable={handleToggleAvailable}
+                onImageError={handleBrokenImage}
+              />
+            ))}
           </div>
         )}
       </main>

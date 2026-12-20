@@ -144,6 +144,7 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/red-label-1l.jpg",
       "/products/spaten-350.jpg",
       "/products/guarana-2l.jpg",
+      "/products/redbull-melancia-250.jpg",
       "/products/doritos-75g.jpg",
     ],
   },
@@ -156,6 +157,7 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/spaten-350.jpg",
       "/products/brahma-350.jpg",
       "/products/original-350.jpg",
+      "/products/stella-330.jpg",
     ],
   },
   { id: "Combos", label: "Brindar & Combos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
@@ -1711,7 +1713,7 @@ export interface RouteQueueStop {
   lng: number;
 }
 
-export type StoreScope = "customer" | "staff";
+export type StoreScope = "customer" | "staff" | "catalog";
 
 interface StoreState {
   orders: Pedido[];
@@ -2458,7 +2460,7 @@ function extractRouteQueueStops(rows: Array<{ id?: string; status?: OrderStatus;
 }
 
 function fetchAndReconcileSupabaseOrders(force = false) {
-  if (typeof window === "undefined" || !supabase) return;
+  if (typeof window === "undefined" || !supabase || activeStoreScope === "catalog") return;
   const now = Date.now();
   if (!force && now - lastReconcileAt < 1000) return;
   lastReconcileAt = now;
@@ -2665,6 +2667,7 @@ function initSupabaseRealtime() {
       "postgres_changes",
       { event: "*", schema: "public", table: "orders" },
       (payload) => {
+        if (activeStoreScope === "catalog") return;
         if (payload.eventType === "INSERT" && payload.new) {
           if (isLegacySystemDriverRow(payload.new as { id?: string; status?: string })) return;
           const incoming = rowToOrder(payload.new as SupabaseOrderRow);

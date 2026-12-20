@@ -3014,7 +3014,7 @@ function Index() {
         {!search.trim() && (
           <>
             <section className="mb-4">
-          <div className="grid grid-flow-col grid-rows-2 auto-cols-[104px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[128px] sm:gap-3">
+          <div className="grid grid-flow-col grid-rows-2 auto-cols-[124px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[156px] sm:gap-3">
             {CATEGORIES.map((c) => {
               const active = cat === c.id;
               const isComboTile = c.id === "Combos";
@@ -3032,7 +3032,7 @@ function Index() {
                     className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                   >
                     <div
-                      className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-20 sm:p-1.5 ${active
+                      className={`relative flex h-20 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-24 sm:p-1.5 ${active
                           ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
                           : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                         }`}
@@ -3047,7 +3047,7 @@ function Index() {
                         {c.images.map((img, idx) => (
                           <div
                             key={idx}
-                            className="flex h-9 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-11"
+                            className="flex h-11 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-14"
                           >
                             <img
                               src={img}
@@ -3080,19 +3080,23 @@ function Index() {
                   className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] p-1.5 shadow-md transition duration-200 sm:h-20 ${active
+                    className={`relative flex h-20 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-24 sm:px-1.5 ${active
                         ? "border-primary ring-2 ring-primary/40 shadow-glow"
                         : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
                       }`}
                   >
                     {c.badge && (
-                      <span className="absolute top-1 left-1 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
+                      <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
                         {c.badge}
                       </span>
                     )}
                     <div
-                      className={`flex h-full items-center justify-center ${
-                        c.images.length >= 4 ? "-space-x-2.5 sm:-space-x-2" : "-space-x-2"
+                      className={`flex h-full w-full items-center justify-center ${
+                        c.images.length >= 5
+                          ? "-space-x-2.5 sm:-space-x-2"
+                          : c.images.length >= 3
+                            ? "-space-x-2"
+                            : "-space-x-1.5"
                       }`}
                     >
                       {c.images.map((img, idx) => (
@@ -3100,10 +3104,12 @@ function Index() {
                           key={idx}
                           src={img}
                           alt={c.label}
-                          className={`rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${
-                            c.images.length >= 4
-                              ? "h-12 w-7 sm:h-14 sm:w-8"
-                              : "h-12 w-10 sm:h-14 sm:w-12"
+                          className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${
+                            c.images.length >= 5
+                              ? "h-16 w-8 sm:h-20 sm:w-10"
+                              : c.images.length >= 3
+                                ? "h-16 w-11 sm:h-20 sm:w-14"
+                                : "h-16 w-14 sm:h-20 sm:w-16"
                           }`}
                         />
                       ))}

@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 11:12 (-03:00)  
+**Última atualização:** 2026-12-20 11:27 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c795fb4` (`feat(categories): show varied products in Tudo and varied beers in Cerveja Gelada`)
+**Último commit antes deste checkpoint:** `74d7100` (`fix(admin): instant SSR auth load and remove Descricao & Somente editados`)
+
+## 5 Produtos nos Filtros "Tudo" e "Cerveja Gelada" com Imagens Maiores + Otimização de Leveza do `/admin` — CONCLUÍDA
+- **5 produtos diferentes nos cards de categoria + miniaturas maiores (`src/lib/store.ts`, `src/routes/index.tsx`)**:
+  - **`Tudo` (`Todas`)**: expandido para **5 produtos diferentes** de categorias variadas (`Red Label 1L`, `Spaten 350ml`, `Guaraná 2L`, `Red Bull Melancia 250ml` e `Doritos`).
+  - **`Cerveja Gelada` (`Cervejas`)**: expandido para **5 cervejas diferentes** (`Corona Long Neck`, `Spaten`, `Brahma Chopp`, `Original` e `Stella Artois Long Neck`).
+  - **Cards e imagens maiores**: aumentados os cards da grade de categorias (`auto-cols-[124px] sm:auto-cols-[156px]`, altura `h-20 sm:h-24`) e as miniaturas dos produtos (`h-16 sm:h-20` — mais de 35% maiores) com `mix-blend-multiply` para encaixe limpo sem fundo branco sobreposto.
+- **Otimização extra de performance e leveza no `/admin` (`src/lib/store.ts`, `src/routes/admin.tsx`, `src/styles.css`)**:
+  - Criado escopo `useStore("catalog")` em `src/lib/store.ts`, evitando que o painel `/admin` baixe até 100 pedidos a cada 8 segundos ou re-renderize a grade inteira a cada atualização de GPS de motoboy na tabela `orders`.
+  - Extraído `AdminProductCard` com `React.memo` + callbacks estáveis (`useCallback`), `useDeferredValue` na busca e virtualização nativa CSS (`content-visibility: auto; contain-intrinsic-size: auto 282px` via `.adega-admin-card`).
+- **Validação**: `npx tsc --noEmit` (**0 erros**), `eslint` (**0 erros**), `npm test` (**6 arquivos, 50/50 testes passando**) e `npm run build` (**client + SSR + Nitro OK**).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `src/styles.css`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar o deploy automático a partir de `origin/main` e conferir os novos cards de categorias maiores e a fluidez do `/admin`.
 
 ## Abertura Instantânea do `/admin` (Sem Trava de "Verificando sessão segura...") + Remoção de "Descrição" e "Somente editados" — CONCLUÍDA
 - **Fim do carregamento travado ao abrir `/admin`, `/pedidos` e `/motoboy` (`src/lib/staffSession.ts`, `src/components/StaffAuthGate.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/__root.tsx`)**:
