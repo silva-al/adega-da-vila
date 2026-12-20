@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:50 (-03:00)  
+**Última atualização:** 2026-12-20 18:51 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `5af4ef0` (`fix(baly): strip 1px solid border from baly-tropical.png and bump cache to v=4`)
+**Último commit antes deste checkpoint:** `75188e9` (`feat(combos): start ice flavor selection at zero so customer picks them`)
+
+## Brilho e Contraste Melhorados em `baly-coco-acai.png` (`?v=5`) — CONCLUÍDA
+- **`public/products/baly/baly-coco-acai.png`**: aplicado boost de brilho (`+18%`) e contraste (`+22%`) para a garrafa branca destacar melhor sobre os cards escuros de todos os combos e na vitrine.
+- **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**: atualizado o cache-busting de `baly-coco-acai.png` para `?v=5`.
+- **Arquivos alterados**: `public/products/baly/baly-coco-acai.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Seleção de Gelos Iniciada Zerada nos Combos — CONCLUÍDA
 - **`src/routes/index.tsx`**: alterado o estado inicial de `iceFlavors` e o `useEffect` de abertura do modal do combo para iniciar todos os sabores de gelo em `0` (antes vinha `3` pré-selecionados no primeiro sabor), para que o próprio cliente escolha os sabores.

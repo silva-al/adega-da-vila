@@ -1448,7 +1448,7 @@ export const PRODUCTS: Product[] = [
     price: 18.23,
     originalPrice: 19.19,
     discountPct: 5,
-    image: "/products/baly/baly-coco-acai.png?v=4",
+    image: "/products/baly/baly-coco-acai.png?v=5",
     emoji: "🥥",
     desc: "Garrafa 2 litros sabor Coco & Açaí bem gelada",
     temp: "2°C",

@@ -106,7 +106,7 @@ const GIN_PRESETS: FlavorOption[] = [
 
 const ENERGETICO_PRESETS: FlavorOption[] = [
   { name: "Morango & Pêssego", image: "/products/baly/baly-morango-pessego.png?v=4" },
-  { name: "Coco & Açaí", image: "/products/baly/baly-coco-acai.png?v=4" },
+  { name: "Coco & Açaí", image: "/products/baly/baly-coco-acai.png?v=5" },
   { name: "Melancia", image: "/products/baly/baly-melancia.png?v=4" },
   { name: "Maçã Verde", image: "/products/baly/baly-maca-verde.png?v=4" },
   { name: "Tropical", image: "/products/baly/baly-tropical.png?v=4" },
