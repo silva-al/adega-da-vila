@@ -3716,7 +3716,7 @@ function Index() {
                                       +
                                     </button>
                                   </div>
-                                ) : (
+                                ) : p.cat !== "Copão de 10" ? (
                                   <button
                                     type="button"
                                     onClick={() => change(p.id, 1)}
@@ -3729,7 +3729,7 @@ function Index() {
                                       {brl(p.price)}
                                     </span>
                                   </button>
-                                )}
+                                ) : null}
 
                                 {p.comboPrice != null && (
                                   <button
@@ -3939,7 +3939,7 @@ function Index() {
                   )}
                 </div>
 
-                {selectedProduct.comboPrice != null && (
+                {selectedProduct.comboPrice != null && selectedProduct.cat !== "Copão de 10" && (
                   <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
@@ -3968,9 +3968,11 @@ function Index() {
                   </div>
                 )}
 
-                {selectedProduct.comboPrice != null && purchaseMode === "combo" ? (
+                {selectedProduct.comboPrice != null && (purchaseMode === "combo" || selectedProduct.cat === "Copão de 10") ? (
                   <p className="mt-2.5 text-[11px] font-semibold text-primary">
-                    Personalize os sabores do seu combo abaixo ↓
+                    {selectedProduct.cat === "Copão de 10"
+                      ? "Personalize os sabores do seu Copão de 10 abaixo ↓"
+                      : "Personalize os sabores do seu combo abaixo ↓"}
                   </p>
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">

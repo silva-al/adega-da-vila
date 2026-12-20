@@ -11,6 +11,7 @@
   - Adicionada a marca **`Copão de 10`** em `BRANDS` (`/brands/copao-de-10.svg`), posicionada logo em primeiro lugar ao lado do card VIP **Combos** em **Grandes Marcas**.
   - Atualizado o cache-busting de `copao-de-10.png` para `?v=2` em `CATEGORIES` e nos produtos `Copão de 10` (`id: 940..945`).
   - Aplicado o mesmo padrão dos combos nos 6 produtos de **Copão de 10**: agora incluem `comboPrice: 10.0`, `comboLabel: "Copão"`, `comboIceCount: 1`, `comboIceFlavors` (`Morango`, `Maracujá`, `Melancia`, `Coco`) e `comboBalyFlavors` (`Tropical`, `Morango & Pêssego`, `Melancia`, `Tradicional`, `Maçã Verde`, `Coco & Açaí`).
+- **`src/routes/index.tsx`**: removida a opção **"Só a Garrafa"** / **"Só Garrafa"** para produtos `Copão de 10` tanto no card VIP quanto no modal, levando direto à escolha dos sabores do energético e do gelo.
 - **Arquivos alterados**: `public/products/copao-de-10.png`, `public/brands/copao-de-10.svg`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 - **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` após `git push`.
 
