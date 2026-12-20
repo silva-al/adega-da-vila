@@ -1,7 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  Camera,
   Check,
+  ChevronLeft,
+  CopyCheck,
+  Crown,
   ImagePlus,
+  Link2,
   Loader2,
   Pencil,
   Plus,
@@ -10,6 +15,7 @@ import {
   Sparkles,
   Store,
   Trash2,
+  Wine,
   X,
 } from "lucide-react";
 import {
@@ -55,7 +61,7 @@ export const Route = createFileRoute("/admin")({
       {
         name: "description",
         content:
-          "Painel administrativo para editar foto, título, preços e sabores dos combos da loja.",
+          "Painel administrativo no mesmo formato da loja para editar fotos, preços e sabores dos combos.",
       },
       { name: "robots", content: "noindex, nofollow" },
     ],
@@ -152,11 +158,12 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
           reject(new Error("Não foi possível processar a imagem neste navegador."));
           return;
         }
+        // Preserva transparência de PNG/WebP para garrafas de Gin, Energético e Gelos sem fundo branco
         const preserveAlpha = mime === "image/png" || mime === "image/webp";
         if (preserveAlpha) {
           ctx.clearRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
-          const webpUrl = canvas.toDataURL("image/webp", 0.86);
+          const webpUrl = canvas.toDataURL("image/webp", 0.84);
           if (webpUrl.startsWith("data:image/webp")) {
             resolve(webpUrl);
           } else {
@@ -312,6 +319,174 @@ const AdminProductCard = memo(function AdminProductCard({
   );
 });
 
+/**
+ * Card VIP Black & Gold idêntico ao da loja (cat === "Combos" em index.tsx)
+ * para abrir o combo exatamente como no site e trocar rápido imagens de Gin, Energético e Gelo.
+ */
+const AdminVipComboCard = memo(function AdminVipComboCard({
+  product: p,
+  isEdited,
+  isBroken,
+  onEdit,
+  onToggleAvailable,
+  onImageError,
+}: AdminProductCardProps) {
+  const ginList = p.ginFlavors ?? [];
+  const balyList = getInitialBalyOptions(p);
+  const iceList = getInitialIceOptions(p);
+  const iceCount = p.comboIceCount ?? 3;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onEdit(p)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onEdit(p);
+        }
+      }}
+      className={`adega-card-hover group relative flex cursor-pointer items-center gap-3 rounded-2xl border bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-lg ${
+        isEdited
+          ? "border-amber-400 ring-1 ring-amber-400/40"
+          : "border-amber-500/30 hover:border-amber-400/70"
+      }`}
+    >
+      <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/40">
+        {!isBroken ? (
+          <img
+            src={p.image}
+            alt={p.name}
+            loading="lazy"
+            decoding="async"
+            onError={() => onImageError(p.id)}
+            className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div className="grid h-full w-full place-items-center text-3xl">{p.emoji}</div>
+        )}
+        <span className="pointer-events-none absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-amber-300">
+          <Camera className="h-2.5 w-2.5" />
+          Foto
+        </span>
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-display text-sm font-extrabold text-amber-50 transition group-hover:text-amber-300">
+            {p.name}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {isEdited && (
+              <span className="rounded-full bg-primary px-2 py-0.5 text-[9px] font-black text-primary-foreground">
+                Editado
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleAvailable(p);
+              }}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-extrabold transition ${
+                p.available === false
+                  ? "border-destructive/50 bg-destructive/20 text-destructive"
+                  : "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  p.available === false ? "bg-destructive" : "bg-emerald-400"
+                }`}
+              />
+              {p.available === false ? "Oculto" : "Ativo"}
+            </button>
+          </div>
+        </div>
+
+        {/* Miniaturas rápidas das imagens atuais de Gin, Energético e Gelo */}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-amber-100/75">
+          {ginList.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
+              <span className="flex -space-x-1">
+                {ginList.slice(0, 3).map((g, i) => (
+                  <img
+                    key={`g-thumb-${i}`}
+                    src={g.image}
+                    alt={g.name}
+                    className="h-3.5 w-3.5 object-contain"
+                  />
+                ))}
+              </span>
+              <span>{ginList.length} Gin</span>
+            </span>
+          )}
+          {balyList.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
+              <span className="flex -space-x-1">
+                {balyList.slice(0, 3).map((b, i) => (
+                  <img
+                    key={`b-thumb-${i}`}
+                    src={b.image}
+                    alt={b.name}
+                    className="h-3.5 w-3.5 object-contain"
+                  />
+                ))}
+              </span>
+              <span>{balyList.length} Energ.</span>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
+            <span className="flex -space-x-1">
+              {iceList.slice(0, 4).map((ic, i) => (
+                <img
+                  key={`i-thumb-${i}`}
+                  src={ic.image}
+                  alt={ic.name}
+                  className="h-3.5 w-3.5 object-contain"
+                />
+              ))}
+            </span>
+            <span>{iceCount} Gelos</span>
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <div className="rounded-xl border border-amber-500/35 bg-black/50 px-2.5 py-1.5 text-left">
+            <span className="block text-[9px] font-bold text-amber-200/70 uppercase">
+              Só Garrafa
+            </span>
+            <span className="tabular-price text-xs font-black text-amber-100">
+              {brl(p.price)}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(p);
+            }}
+            className="adega-btn-primary flex-1 rounded-xl px-3 py-1.5 text-left"
+          >
+            <span className="block text-[9px] font-black uppercase">
+              {p.comboLabel ?? "Combo"} •{" "}
+              {balyList.length > 0
+                ? `1 Baly + ${iceCount} Gelos`
+                : `4 Red Bull + ${iceCount} Gelos`}
+            </span>
+            <span className="tabular-price inline-flex items-center gap-1 text-xs font-black">
+              <span>{p.comboPrice != null ? brl(p.comboPrice) : "Ativar Combo"}</span>
+              <span>• Editar fotos →</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 type FlavorUploadTarget =
   | { kind: "main" }
   | { kind: "gin"; index: number }
@@ -327,6 +502,7 @@ function AdminContent() {
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [showMainUrlInput, setShowMainUrlInput] = useState(false);
   const [editName, setEditName] = useState("");
   const [editCat, setEditCat] = useState("Cervejas");
   const [editPrice, setEditPrice] = useState("");
@@ -342,6 +518,8 @@ function AdminContent() {
   const [editIceOptions, setEditIceOptions] = useState<FlavorOption[]>(DEFAULT_ICE_OPTIONS);
 
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadingTargetLabel, setUploadingTargetLabel] = useState<string | null>(null);
+  const [modalNotice, setModalNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
@@ -349,10 +527,12 @@ function AdminContent() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<FlavorUploadTarget>({ kind: "main" });
   const toastTimerRef = useRef<number | null>(null);
+  const modalNoticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (modalNoticeTimerRef.current !== null) window.clearTimeout(modalNoticeTimerRef.current);
     };
   }, []);
 
@@ -369,6 +549,12 @@ function AdminContent() {
     setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const notifyModal = useCallback((msg: string) => {
+    setModalNotice(msg);
+    if (modalNoticeTimerRef.current !== null) window.clearTimeout(modalNoticeTimerRef.current);
+    modalNoticeTimerRef.current = window.setTimeout(() => setModalNotice(null), 3200);
   }, []);
 
   const filteredProducts = useMemo(() => {
@@ -413,6 +599,8 @@ function AdminContent() {
     setEditGinFlavors((p.ginFlavors ?? []).map((gf) => ({ name: gf.name, image: gf.image })));
     setEditBalyOptions(getInitialBalyOptions(p));
     setEditIceOptions(getInitialIceOptions(p));
+    setShowMainUrlInput(false);
+    setModalNotice(null);
     setUploadError(null);
   }, []);
 
@@ -429,7 +617,10 @@ function AdminContent() {
     const draft: Product = {
       id: 0,
       name: "",
-      cat: cat !== "Todas" && cat !== "Ofertas" && cat !== "Conveniência" && cat !== "Combos" ? cat : "Destilados",
+      cat:
+        cat !== "Todas" && cat !== "Ofertas" && cat !== "Conveniência" && cat !== "Combos"
+          ? cat
+          : "Destilados",
       price: 0,
       ...(cat === "Combos" ? { comboPrice: 60 } : {}),
       comboIceCount: 3,
@@ -462,8 +653,89 @@ function AdminContent() {
     setBrokenImages((prev) => (prev[productId] ? prev : { ...prev, [productId]: true }));
   }, []);
 
-  const triggerUploadFor = (target: FlavorUploadTarget) => {
+  const persistCurrentComboDraft = useCallback(
+    (overrides?: {
+      nextMainImg?: string;
+      nextGin?: FlavorOption[];
+      nextBaly?: FlavorOption[];
+      nextIce?: FlavorOption[];
+    }) => {
+      if (isCreating || !editingProduct) return;
+      const safeMain =
+        sanitizeImageUrl((overrides?.nextMainImg ?? editImage).trim()) || editingProduct.image;
+      const parsedPrice = parseBrlInput(editPrice);
+      const safePrice =
+        Number.isFinite(parsedPrice) && parsedPrice > 0 ? Number(parsedPrice.toFixed(2)) : editingProduct.price;
+
+      const cleanGin = (overrides?.nextGin ?? editGinFlavors)
+        .map((item) => ({
+          name: item.name.trim(),
+          image: sanitizeImageUrl(item.image) || safeMain,
+        }))
+        .filter((item) => Boolean(item.name));
+
+      const cleanBaly = (overrides?.nextBaly ?? editBalyOptions)
+        .map((item) => ({
+          name: item.name.trim(),
+          image: sanitizeImageUrl(item.image) || "/products/baly-2l.png?v=3",
+        }))
+        .filter((item) => Boolean(item.name));
+
+      const cleanIce = (overrides?.nextIce ?? editIceOptions)
+        .map((item) => ({
+          name: item.name.trim(),
+          image: sanitizeImageUrl(item.image) || "/products/gelo-coco.png?v=2",
+        }))
+        .filter((item) => Boolean(item.name));
+
+      const parsedCp = parseBrlInput(editComboPrice);
+      const safeComboPrice = editHasCombo
+        ? Number.isFinite(parsedCp) && parsedCp > 0
+          ? Number(parsedCp.toFixed(2))
+          : (editingProduct.comboPrice ?? 60)
+        : null;
+
+      updateProductOverride(editingProduct.id, {
+        name: editName.trim() || editingProduct.name,
+        cat: editCat || editingProduct.cat,
+        price: safePrice,
+        image: safeMain,
+        available: editAvailable,
+        ...(editHasCombo
+          ? {
+              comboPrice: safeComboPrice,
+              comboIceCount: Math.max(1, Math.min(12, editComboIceCount)),
+              ginFlavors: cleanGin,
+              comboBalyOptions: cleanBaly,
+              comboBalyFlavors: cleanBaly.map((o) => o.name),
+              comboIceOptions: cleanIce.length > 0 ? cleanIce : DEFAULT_ICE_OPTIONS,
+              comboIceFlavors: (cleanIce.length > 0 ? cleanIce : DEFAULT_ICE_OPTIONS).map(
+                (o) => o.name,
+              ),
+            }
+          : { comboPrice: null }),
+      });
+    },
+    [
+      isCreating,
+      editingProduct,
+      editImage,
+      editPrice,
+      editGinFlavors,
+      editBalyOptions,
+      editIceOptions,
+      editComboPrice,
+      editHasCombo,
+      editName,
+      editCat,
+      editAvailable,
+      editComboIceCount,
+    ],
+  );
+
+  const triggerUploadFor = (target: FlavorUploadTarget, label?: string) => {
     uploadTargetRef.current = target;
+    setUploadingTargetLabel(label ?? null);
     fileInputRef.current?.click();
   };
 
@@ -474,28 +746,111 @@ function AdminContent() {
     setUploadError(null);
     setIsUploading(true);
     try {
-      const dataUrl = await compressImageFileToDataUrl(file);
+      const maxDim = target.kind === "main" ? 480 : 360;
+      const dataUrl = await compressImageFileToDataUrl(file, maxDim);
       if (target.kind === "main") {
         setEditImage(dataUrl);
+        persistCurrentComboDraft({ nextMainImg: dataUrl });
+        if (!isCreating) {
+          notifyModal("✓ Foto da garrafa salva automaticamente na loja!");
+        }
       } else if (target.kind === "gin") {
-        setEditGinFlavors((prev) =>
-          prev.map((item, idx) => (idx === target.index ? { ...item, image: dataUrl } : item)),
+        const nextGin = editGinFlavors.map((item, idx) =>
+          idx === target.index ? { ...item, image: dataUrl } : item,
         );
+        setEditGinFlavors(nextGin);
+        persistCurrentComboDraft({ nextGin });
+        if (!isCreating) {
+          const flavorName = nextGin[target.index]?.name ?? "Gin";
+          notifyModal(`✓ Foto de "${flavorName}" salva na loja! Pode trocar a próxima.`);
+        }
       } else if (target.kind === "baly") {
-        setEditBalyOptions((prev) =>
-          prev.map((item, idx) => (idx === target.index ? { ...item, image: dataUrl } : item)),
+        const nextBaly = editBalyOptions.map((item, idx) =>
+          idx === target.index ? { ...item, image: dataUrl } : item,
         );
+        setEditBalyOptions(nextBaly);
+        persistCurrentComboDraft({ nextBaly });
+        if (!isCreating) {
+          const flavorName = nextBaly[target.index]?.name ?? "Energético";
+          notifyModal(`✓ Foto do energético "${flavorName}" salva na loja!`);
+        }
       } else if (target.kind === "ice") {
-        setEditIceOptions((prev) =>
-          prev.map((item, idx) => (idx === target.index ? { ...item, image: dataUrl } : item)),
+        const nextIce = editIceOptions.map((item, idx) =>
+          idx === target.index ? { ...item, image: dataUrl } : item,
         );
+        setEditIceOptions(nextIce);
+        persistCurrentComboDraft({ nextIce });
+        if (!isCreating) {
+          const flavorName = nextIce[target.index]?.name ?? "Gelo";
+          notifyModal(`✓ Foto do gelo "${flavorName}" salva na loja!`);
+        }
       }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
     } finally {
       setIsUploading(false);
+      setUploadingTargetLabel(null);
       e.target.value = "";
     }
+  };
+
+  const applyEnergeticosToAllBalyCombos = () => {
+    const cleanBaly = editBalyOptions
+      .map((item) => ({
+        name: item.name.trim(),
+        image: sanitizeImageUrl(item.image) || "/products/baly-2l.png?v=3",
+      }))
+      .filter((item) => Boolean(item.name));
+
+    if (cleanBaly.length === 0) {
+      setUploadError("Adicione pelo menos 1 sabor de energético antes de replicar.");
+      return;
+    }
+
+    let count = 0;
+    for (const p of products) {
+      const usesBaly =
+        Boolean(p.comboPrice != null) &&
+        (Boolean(p.comboBalyOptions?.length) ||
+          Boolean(p.comboBalyFlavors?.length) ||
+          p.name.toLowerCase().includes("gin"));
+      if (!usesBaly) continue;
+      updateProductOverride(p.id, {
+        comboBalyOptions: cleanBaly,
+        comboBalyFlavors: cleanBaly.map((o) => o.name),
+      });
+      count++;
+    }
+    notifyModal(`✓ Fotos e sabores de Energético aplicados em ${count} combos de Gin!`);
+    notify(`Energéticos sincronizados em ${count} combos!`);
+  };
+
+  const applyGelosToAllCombos = () => {
+    const cleanIce = editIceOptions
+      .map((item) => ({
+        name: item.name.trim(),
+        image: sanitizeImageUrl(item.image) || "/products/gelo-coco.png?v=2",
+      }))
+      .filter((item) => Boolean(item.name));
+
+    if (cleanIce.length === 0) {
+      setUploadError("Adicione pelo menos 1 sabor de gelo antes de replicar.");
+      return;
+    }
+
+    let count = 0;
+    for (const p of products) {
+      const isCombo = Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false);
+      if (!isCombo) continue;
+      updateProductOverride(p.id, {
+        comboIceCount: Math.max(1, Math.min(12, editComboIceCount)),
+        comboIceOptions: cleanIce,
+        comboIceFlavors: cleanIce.map((o) => o.name),
+      });
+      count++;
+    }
+    notifyModal(`✓ Fotos e sabores de Gelo aplicados em todos os ${count} combos!`);
+    notify(`Gelos sincronizados em todos os ${count} combos!`);
   };
 
   const handleSave = (e?: FormEvent) => {
@@ -525,7 +880,9 @@ function AdminContent() {
     const rawImg = editImage.trim() || (isCreating ? "/logo.png" : editingProduct.image);
     const safeImage = sanitizeImageUrl(rawImg);
     if (!safeImage) {
-      setUploadError("URL de imagem inválida. Use https://..., um arquivo enviado ou caminho /products/...");
+      setUploadError(
+        "URL de imagem inválida. Use https://..., um arquivo enviado ou caminho /products/...",
+      );
       return;
     }
 
@@ -608,6 +965,7 @@ function AdminContent() {
     resetProductOverride(productId);
     if (original && editingProduct?.id === productId) {
       populateFormFromProduct(original);
+      notifyModal("✓ Produto restaurado para o padrão original.");
       notify("Produto restaurado para o padrão original.");
       return;
     }
@@ -615,9 +973,14 @@ function AdminContent() {
     notify(original ? "Produto restaurado para o padrão original." : "Produto removido do catálogo.");
   };
 
+  let comboStep = 1;
+  const ginStepNum = comboStep++;
+  const balyStepNum = comboStep++;
+  const iceStepNum = comboStep;
+
   return (
     <div className="min-h-screen pb-16 text-foreground">
-      {/* Input único oculto para upload de foto principal ou de qualquer card de sabor */}
+      {/* Input único oculto para upload rápido de foto principal ou de qualquer card de Gin / Energético / Gelo */}
       <input
         ref={fileInputRef}
         type="file"
@@ -645,16 +1008,31 @@ function AdminContent() {
                 </h1>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-primary">
                   <Sparkles className="h-3 w-3" />
-                  ADMIN EDITÁVEL
+                  ADMIN • FORMATO DA LOJA
                 </span>
               </div>
               <p className="truncate text-[11px] text-muted-foreground sm:whitespace-normal">
-                Toque em qualquer produto para editar foto, preços e todos os sabores dos combos
+                Entre em Combos igual ao site para trocar rápido as fotos de Gin, Energético e Gelo
               </p>
             </div>
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setCat((prev) => (prev === "Combos" ? "Todas" : "Combos"));
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-black transition ${
+                cat === "Combos"
+                  ? "border-amber-400 bg-amber-500/25 text-amber-200 shadow-glow"
+                  : "border-amber-500/45 bg-amber-500/10 text-amber-300 hover:border-amber-400 hover:bg-amber-500/20"
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5 text-amber-400" />
+              <span>Combos VIP</span>
+            </button>
             <button
               type="button"
               onClick={openCreator}
@@ -685,7 +1063,7 @@ function AdminContent() {
           </div>
         </div>
 
-        {/* Busca e filtro por categoria */}
+        {/* Busca rápida */}
         <div className="mx-auto max-w-6xl space-y-2.5 px-4 pb-3.5">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -694,7 +1072,7 @@ function AdminContent() {
               aria-label="Buscar produto para editar"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar produto para editar (nome, marca ou categoria)..."
+              placeholder="Buscar produto ou combo para editar (nome, marca ou categoria)..."
               className="adega-input w-full rounded-full py-2.5 pr-10 pl-10 text-base outline-none sm:text-sm"
             />
             {search && (
@@ -708,52 +1086,6 @@ function AdminContent() {
               </button>
             )}
           </div>
-
-          {/* Categorias iguais às da loja */}
-          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {CATEGORIES.map((c) => {
-              const active = cat === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCat(c.id)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                    active
-                      ? "adega-btn-primary border-transparent"
-                      : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                  }`}
-                >
-                  {c.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Mesmas sub-abas de Combos da vitrine (Todos / Whisky / Gin / Vodka) */}
-          {cat === "Combos" && (
-            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pt-0.5 scrollbar-none">
-              {[
-                { id: "all" as const, label: "Todos" },
-                { id: "whisky" as const, label: "🥃 Whisky" },
-                { id: "gin" as const, label: "🍸 Gin" },
-                { id: "vodka" as const, label: "🧊 Vodka" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setComboTab(tab.id)}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
-                    comboTab === tab.id
-                      ? "adega-btn-primary"
-                      : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </header>
 
@@ -766,17 +1098,201 @@ function AdminContent() {
         </div>
       )}
 
-      {/* Grid de produtos no mesmo estilo premium da loja */}
-      <main className="mx-auto max-w-6xl px-4 pt-5">
-        <div className="mb-3.5 flex items-center justify-between text-xs text-muted-foreground">
-          <span>
-            Exibindo <strong className="tabular-price text-foreground">{filteredProducts.length}</strong> de{" "}
-            <span className="tabular-price">{products.length}</span> produtos
-          </span>
-          <span className="hidden sm:inline">Sincronização automática em tempo real na vitrine</span>
+      <main className="mx-auto max-w-6xl px-4 pt-4">
+        {/* Grade Visual de Categorias IDÊNTICA à da Loja (2 fileiras horizontais com card VIP de Combos) */}
+        {!search.trim() && (
+          <section className="mb-5">
+            <div className="grid auto-cols-[124px] grid-flow-col grid-rows-2 gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[156px] sm:gap-3">
+              {CATEGORIES.map((c) => {
+                const active = cat === c.id;
+                const isComboTile = c.id === "Combos";
+                if (isComboTile) {
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSearch("");
+                        setCat("Combos");
+                      }}
+                      className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                    >
+                      <div
+                        className={`relative flex h-20 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-24 sm:p-1.5 ${
+                          active
+                            ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
+                            : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between px-0.5">
+                          <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1.5 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
+                            Especial
+                          </span>
+                          <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {c.images.map((img, idx) => (
+                            <div
+                              key={idx}
+                              className="flex h-11 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-14"
+                            >
+                              <img src={img} alt={c.label} className="h-full w-full object-contain" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <span className="line-clamp-1 text-[11px] font-bold text-amber-300 sm:text-xs">
+                        {c.label}
+                      </span>
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setCat(c.id);
+                    }}
+                    className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                  >
+                    <div
+                      className={`relative flex h-20 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-24 sm:px-1.5 ${
+                        active
+                          ? "border-primary ring-2 ring-primary/40 shadow-glow"
+                          : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
+                      }`}
+                    >
+                      {c.badge && (
+                        <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
+                          {c.badge}
+                        </span>
+                      )}
+                      <div
+                        className={`flex h-full w-full items-center justify-center ${
+                          c.images.length >= 5
+                            ? "-space-x-2.5 sm:-space-x-2"
+                            : c.images.length >= 3
+                              ? "-space-x-2"
+                              : "-space-x-1.5"
+                        }`}
+                      >
+                        {c.images.map((img, idx) => (
+                          <img
+                            key={idx}
+                            src={img}
+                            alt={c.label}
+                            className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${
+                              c.images.length >= 5
+                                ? "h-16 w-8 sm:h-20 sm:w-10"
+                                : c.images.length >= 3
+                                  ? "h-16 w-11 sm:h-20 sm:w-14"
+                                  : "h-16 w-14 sm:h-20 sm:w-16"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <span
+                      className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${
+                        active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
+                      }`}
+                    >
+                      {c.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span className="font-display text-sm font-extrabold text-foreground">
+              {search.trim() ? `Busca: "${search}"` : cat === "Todas" ? "Todos os Produtos" : cat}
+            </span>
+            <span className="tabular-price rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold">
+              {filteredProducts.length} {filteredProducts.length === 1 ? "item" : "itens"}
+            </span>
+          </div>
+          {cat !== "Todas" && (
+            <button
+              type="button"
+              onClick={() => {
+                setCat("Todas");
+                setComboTab("all");
+              }}
+              className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-bold text-primary transition hover:border-primary/60 hover:bg-white/[0.08]"
+            >
+              Ver todas as categorias ✕
+            </button>
+          )}
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {/* SEÇÃO DE COMBOS IGUAL À DA LOJA (Header VIP Black & Gold + Cards VIP em 2 colunas) */}
+        {cat === "Combos" ? (
+          <div className="space-y-4">
+            <div className="adega-card-vip relative overflow-hidden rounded-3xl p-4 sm:p-6">
+              <div className="pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full bg-amber-500/20 blur-3xl" />
+              <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
+                    <Crown className="h-3 w-3" /> Adega da Vila • Editar Combos VIP
+                  </span>
+                  <h2 className="mt-2 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 bg-clip-text font-display text-xl font-black text-transparent sm:text-2xl">
+                    Brindar com os Amigos
+                  </h2>
+                  <p className="mt-0.5 text-xs text-amber-100/75">
+                    Toque em qualquer combo abaixo para abrir igual ao site e trocar rápido as fotos de Gin, Energético e Gelo
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none">
+                  {[
+                    { id: "all" as const, label: "Todos" },
+                    { id: "whisky" as const, label: "🥃 Whisky" },
+                    { id: "gin" as const, label: "🍸 Gin" },
+                    { id: "vodka" as const, label: "🧊 Vodka" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setComboTab(tab.id)}
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                        comboTab === tab.id
+                          ? "adega-btn-primary"
+                          : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {filteredProducts.length === 0 ? (
+              <div className="adega-card rounded-3xl p-10 text-center text-sm text-muted-foreground">
+                Nenhum combo encontrado nessa aba.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {filteredProducts.map((p) => (
+                  <AdminVipComboCard
+                    key={`vip-admin-${p.id}`}
+                    product={p}
+                    isEdited={Boolean(productOverrides[p.id])}
+                    isBroken={Boolean(brokenImages[p.id])}
+                    onEdit={openEditor}
+                    onToggleAvailable={handleToggleAvailable}
+                    onImageError={handleBrokenImage}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="adega-card rounded-3xl p-10 text-center text-sm text-muted-foreground">
             Nenhum produto encontrado para esse filtro.
           </div>
@@ -797,203 +1313,275 @@ function AdminContent() {
         )}
       </main>
 
-      {/* Modal de Edição de Produto — Mesma estrutura visual de cards da vitrine */}
+      {/* MODAL DE EDIÇÃO NO MESMO FORMATO DO MODAL DO SITE (index.tsx) */}
       {editingProduct && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-edit-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => setEditingProduct(null)}
         >
           <div
-            className="adega-card-premium max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl p-4 sm:rounded-3xl sm:p-6"
+            className="adega-card-premium max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl px-5 pb-5 sm:rounded-3xl sm:px-6 sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3.5">
-              <div>
-                <h2 id="admin-edit-title" className="text-base font-extrabold">
-                  {isCreating ? (
-                    "Novo Produto"
-                  ) : (
-                    <>
-                      Editar Produto <span className="font-mono text-primary">#{editingProduct.id}</span>
-                    </>
-                  )}
-                </h2>
-                <p className="text-[11px] font-semibold text-muted-foreground">{editCat}</p>
+            {/* Barra superior idêntica ao modal da vitrine */}
+            <div className="sticky top-0 z-20 mb-4 flex items-center justify-between gap-2 border-b border-white/[0.08] bg-card/95 pt-4 pb-3 backdrop-blur-xl sm:pt-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.09]"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Voltar</span>
+                </button>
+                <span className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
+                  {isCreating ? "Novo Produto" : editCat}
+                </span>
+                {editHasCombo && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-black text-amber-300">
+                    <Crown className="h-3 w-3" />
+                    Combo VIP
+                  </span>
+                )}
               </div>
-              <button
-                type="button"
-                aria-label="Fechar editor"
-                onClick={() => setEditingProduct(null)}
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-muted-foreground transition hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
+
+              <div className="flex items-center gap-2">
+                {!isCreating && productOverrides[editingProduct.id] && (
+                  <button
+                    type="button"
+                    onClick={() => handleResetOne(editingProduct.id)}
+                    className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-muted-foreground transition hover:text-foreground"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>
+                      {PRODUCTS.some((p) => p.id === editingProduct.id) ? "Restaurar" : "Excluir"}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Fechar editor"
+                  onClick={() => setEditingProduct(null)}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-foreground shadow-sm transition hover:border-white/20 hover:bg-white/[0.12]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
+            {/* Aviso instantâneo de foto salva automaticamente */}
+            {isUploading && (
+              <div className="mb-3 flex items-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 px-3.5 py-2.5 text-xs font-extrabold text-primary">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>
+                  Processando foto{uploadingTargetLabel ? ` de ${uploadingTargetLabel}` : ""}...
+                </span>
+              </div>
+            )}
+            {modalNotice && !isUploading && (
+              <div className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-extrabold text-emerald-300">
+                <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+                <span>{modalNotice}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSave} className="space-y-4">
-              {/* Preview e troca de foto principal */}
-              <div className="adega-inset flex items-center gap-3.5 rounded-2xl p-3">
-                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-inner">
-                  <img
-                    src={sanitizeImageUrl(editImage) || editingProduct.image}
-                    alt={editName || editingProduct.name}
-                    onError={(e) => {
-                      if (e.currentTarget.src !== editingProduct.image) {
-                        e.currentTarget.src = editingProduct.image;
-                      }
-                    }}
-                    className="max-h-full max-w-full object-contain"
-                  />
-                </div>
-                <div className="min-w-0 flex-1 space-y-2">
+              {/* Cabeçalho lado a lado IDÊNTICO ao modal do site: Foto à esquerda + Título e Botões Só Garrafa / Combo à direita */}
+              <div className="flex flex-row items-start gap-3.5 sm:items-center sm:gap-5">
+                <div className="flex shrink-0 flex-col items-center gap-1.5">
                   <button
                     type="button"
                     disabled={isUploading}
-                    onClick={() => triggerUploadFor({ kind: "main" })}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-primary/40 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25 disabled:opacity-50"
+                    onClick={() => triggerUploadFor({ kind: "main" }, editName || "garrafa")}
+                    title="Toque para trocar a foto principal da garrafa"
+                    className="group relative aspect-square w-24 overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-white to-[#f6f3ec] shadow-md transition hover:border-primary sm:w-40"
                   >
-                    {isUploading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Processando foto...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus className="h-4 w-4" />
-                        <span>Trocar foto principal (JPG/PNG/WebP)</span>
-                      </>
-                    )}
+                    <img
+                      src={sanitizeImageUrl(editImage) || editingProduct.image}
+                      alt={editName || editingProduct.name}
+                      onError={(e) => {
+                        if (e.currentTarget.src !== editingProduct.image) {
+                          e.currentTarget.src = editingProduct.image;
+                        }
+                      }}
+                      className="h-full w-full object-contain p-1.5 transition group-hover:scale-105 sm:p-2"
+                    />
+                    <span className="absolute inset-x-1.5 bottom-1.5 inline-flex items-center justify-center gap-1 rounded-xl bg-black/80 px-2 py-1 text-[10px] font-extrabold text-amber-300 shadow ring-1 ring-white/15">
+                      <ImagePlus className="h-3 w-3 shrink-0" />
+                      <span>Trocar foto</span>
+                    </span>
                   </button>
-                  <input
-                    type="text"
-                    aria-label="URL da foto do produto"
-                    value={editImage}
-                    onChange={(e) => setEditImage(e.target.value)}
-                    placeholder="Ou cole URL HTTPS / caminho (/products/...)"
-                    className="adega-input w-full rounded-xl px-2.5 py-1.5 text-base outline-none sm:text-[11px]"
-                  />
-                </div>
-              </div>
-
-              {/* Título & Categoria */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label htmlFor="admin-prod-name" className="text-xs font-bold text-muted-foreground">
-                    Título do produto
-                  </label>
-                  <input
-                    id="admin-prod-name"
-                    type="text"
-                    maxLength={140}
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    placeholder="Ex: Gin Eternit 900ml"
-                    className="adega-input w-full rounded-xl px-3.5 py-2.5 text-base font-semibold outline-none sm:text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="admin-prod-cat" className="text-xs font-bold text-muted-foreground">
-                    Categoria
-                  </label>
-                  <select
-                    id="admin-prod-cat"
-                    value={editCat}
-                    onChange={(e) => setEditCat(e.target.value)}
-                    className="adega-input w-full rounded-xl px-3 py-2.5 text-base font-semibold outline-none sm:text-sm"
+                  <button
+                    type="button"
+                    onClick={() => setShowMainUrlInput((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-muted-foreground hover:text-primary"
                   >
-                    {CATEGORIES.filter(
-                      (c) =>
-                        c.id !== "Todas" &&
-                        c.id !== "Ofertas" &&
-                        c.id !== "Conveniência" &&
-                        c.id !== "Combos",
-                    ).map((c) => (
-                      <option key={c.id} value={c.id} className="bg-background text-foreground">
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Preço Garrafa + Ativar/Editar Preço do Combo */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="admin-prod-price" className="text-xs font-bold text-muted-foreground">
-                    Só a Garrafa / Unidade (R$)
-                  </label>
-                  <input
-                    id="admin-prod-price"
-                    type="text"
-                    inputMode="decimal"
-                    maxLength={16}
-                    value={editPrice}
-                    onChange={(e) => setEditPrice(e.target.value)}
-                    placeholder="Ex: 30,00"
-                    className="adega-input tabular-price w-full rounded-xl px-3.5 py-2.5 text-base font-black text-primary outline-none sm:text-sm"
-                  />
+                    <Link2 className="h-3 w-3" />
+                    <span>{showMainUrlInput ? "Ocultar link" : "Usar link URL"}</span>
+                  </button>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="admin-prod-combo-price" className="text-xs font-bold text-muted-foreground">
-                      Preço do Combo (R$)
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div>
+                    <label htmlFor="admin-prod-name" className="sr-only">
+                      Título do produto
                     </label>
+                    <input
+                      id="admin-prod-name"
+                      type="text"
+                      maxLength={140}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Nome da bebida (ex: Gin Eternit 900ml)"
+                      className="adega-input w-full rounded-xl px-3 py-2 font-display text-sm font-extrabold tracking-tight outline-none sm:text-lg"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      id="admin-prod-cat"
+                      aria-label="Categoria do produto"
+                      value={editCat}
+                      onChange={(e) => setEditCat(e.target.value)}
+                      className="adega-input rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none"
+                    >
+                      {CATEGORIES.filter(
+                        (c) =>
+                          c.id !== "Todas" &&
+                          c.id !== "Ofertas" &&
+                          c.id !== "Conveniência" &&
+                          c.id !== "Combos",
+                      ).map((c) => (
+                        <option key={c.id} value={c.id} className="bg-background text-foreground">
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditHasCombo((prev) => {
-                          const next = !prev;
-                          if (next && !editComboPrice) {
-                            const base = parseBrlInput(editPrice);
-                            setEditComboPrice(
-                              Number.isFinite(base) && base > 0
-                                ? (base + 30).toFixed(2).replace(".", ",")
-                                : "60,00",
-                            );
-                          }
-                          return next;
-                        });
-                      }}
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-black transition ${
-                        editHasCombo
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-white/10 text-muted-foreground hover:text-foreground"
+                      onClick={() => setEditAvailable((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                        editAvailable
+                          ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
+                          : "border-destructive/50 bg-destructive/15 text-destructive"
                       }`}
                     >
-                      {editHasCombo ? "✓ Combo ativo" : "+ Ativar Combo"}
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          editAvailable ? "bg-emerald-400" : "bg-destructive"
+                        }`}
+                      />
+                      <span>{editAvailable ? "Ativo na loja" : "Indisponível"}</span>
                     </button>
                   </div>
-                  <input
-                    id="admin-prod-combo-price"
-                    type="text"
-                    inputMode="decimal"
-                    maxLength={16}
-                    disabled={!editHasCombo}
-                    value={editComboPrice}
-                    onChange={(e) => setEditComboPrice(e.target.value)}
-                    placeholder={editHasCombo ? "Ex: 50,00" : "Sem combo"}
-                    className="adega-input tabular-price w-full rounded-xl px-3.5 py-2.5 text-base font-black text-amber-300 outline-none disabled:opacity-40 sm:text-sm"
-                  />
+
+                  {/* Os mesmos 2 cards lado a lado do site: "Só a Garrafa" e "Combo" */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl border border-white/12 bg-white/[0.03] px-2.5 py-2">
+                      <label
+                        htmlFor="admin-prod-price"
+                        className="block text-[10px] font-bold text-muted-foreground"
+                      >
+                        Só a Garrafa (R$)
+                      </label>
+                      <input
+                        id="admin-prod-price"
+                        type="text"
+                        inputMode="decimal"
+                        maxLength={16}
+                        value={editPrice}
+                        onChange={(e) => setEditPrice(e.target.value)}
+                        placeholder="Ex: 30,00"
+                        className="tabular-price mt-0.5 w-full bg-transparent text-sm font-black text-foreground outline-none sm:text-base"
+                      />
+                    </div>
+
+                    <div
+                      className={`rounded-xl border px-2.5 py-2 transition ${
+                        editHasCombo
+                          ? "border-primary bg-primary/15 shadow-sm"
+                          : "border-white/10 bg-white/[0.03]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <label
+                          htmlFor="admin-prod-combo-price"
+                          className={`text-[10px] font-extrabold ${
+                            editHasCombo ? "text-primary" : "text-muted-foreground"
+                          }`}
+                        >
+                          Combo (R$)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditHasCombo((prev) => {
+                              const next = !prev;
+                              if (next && !editComboPrice) {
+                                const base = parseBrlInput(editPrice);
+                                setEditComboPrice(
+                                  Number.isFinite(base) && base > 0
+                                    ? (base + 30).toFixed(2).replace(".", ",")
+                                    : "60,00",
+                                );
+                              }
+                              return next;
+                            });
+                          }}
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-black transition ${
+                            editHasCombo
+                              ? "bg-emerald-500/25 text-emerald-300"
+                              : "bg-primary/20 text-primary hover:bg-primary/30"
+                          }`}
+                        >
+                          {editHasCombo ? "✓ Ativo" : "+ Ativar"}
+                        </button>
+                      </div>
+                      <input
+                        id="admin-prod-combo-price"
+                        type="text"
+                        inputMode="decimal"
+                        maxLength={16}
+                        disabled={!editHasCombo}
+                        value={editComboPrice}
+                        onChange={(e) => setEditComboPrice(e.target.value)}
+                        placeholder={editHasCombo ? "Ex: 50,00" : "Desativado"}
+                        className="tabular-price mt-0.5 w-full bg-transparent text-sm font-black text-amber-300 outline-none disabled:opacity-40 sm:text-base"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Estrutura visual idêntica ao site para editar Sabores do Gin, Energético e Gelos */}
+              {showMainUrlInput && (
+                <div className="adega-inset rounded-2xl p-2.5">
+                  <input
+                    type="text"
+                    aria-label="URL da foto principal do produto"
+                    value={editImage}
+                    onChange={(e) => setEditImage(e.target.value)}
+                    placeholder="Cole a URL HTTPS ou caminho (/products/...) da foto principal"
+                    className="adega-input w-full rounded-xl px-3 py-2 text-xs outline-none"
+                  />
+                </div>
+              )}
+
+              {/* SEÇÃO VISUAL IDÊNTICA AO SITE: 1. GIN • 2. ENERGÉTICO • 3. ESCOLHA 3 GELOS */}
               {editHasCombo && (
-                <div className="space-y-5 rounded-2xl border border-primary/25 bg-white/[0.02] p-3.5 sm:p-4">
-                  {/* 1. SABORES DA GARRAFA / GIN */}
+                <div className="space-y-5 border-t border-white/[0.08] pt-4">
+                  {/* 1. ESCOLHA O SABOR DO GIN */}
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="font-display text-sm font-extrabold text-foreground">
-                          1. Sabores da Garrafa / Gin ({editGinFlavors.length})
+                          {ginStepNum}. Escolha o sabor do Gin
                         </h4>
                         <p className="text-[11px] text-muted-foreground">
-                          Adicione 1, 3 ou quantos sabores quiser (edite o nome e a foto em cada card)
+                          Toque na garrafa de qualquer card para trocar a imagem na hora
                         </p>
                       </div>
                       <button
@@ -1010,11 +1598,11 @@ function AdminContent() {
                         className="adega-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        <span>Novo sabor</span>
+                        <span>Adicionar sabor</span>
                       </button>
                     </div>
 
-                    {/* Atalhos rápidos para adicionar garrafas transparentes prontas */}
+                    {/* Atalhos rápidos de garrafas sem fundo */}
                     <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
                       {GIN_PRESETS.map((preset) => {
                         const already = editGinFlavors.some(
@@ -1040,17 +1628,16 @@ function AdminContent() {
                       })}
                     </div>
 
-                    {editGinFlavors.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-white/15 p-3 text-center text-[11px] text-muted-foreground">
-                        Sem escolha de sabor da garrafa (ex: Whisky único). Clique em{" "}
-                        <strong className="text-primary">+ Novo sabor</strong> ou nos atalhos acima se esta bebida tiver sabores.
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                        {editGinFlavors.map((gf, idx) => (
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                      {editGinFlavors.map((gf, idx) => {
+                        const ginImgSrc =
+                          gf.image.startsWith("/products/gins/") && !gf.image.includes("?")
+                            ? `${gf.image}?v=3`
+                            : gf.image;
+                        return (
                           <div
-                            key={`gin-edit-${idx}`}
-                            className="relative flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border border-white/12 bg-white/[0.03] p-2.5"
+                            key={`gin-card-${idx}`}
+                            className="relative flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5 text-center transition hover:border-primary/50"
                           >
                             <button
                               type="button"
@@ -1058,24 +1645,28 @@ function AdminContent() {
                               onClick={() =>
                                 setEditGinFlavors((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="absolute top-1.5 right-1.5 z-10 grid h-6 w-6 place-items-center rounded-full bg-destructive/20 text-destructive transition hover:bg-destructive hover:text-white"
+                              className="absolute top-2 right-2 z-10 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-destructive transition hover:bg-destructive hover:text-white"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => triggerUploadFor({ kind: "gin", index: idx })}
-                              title="Toque para trocar a foto deste sabor"
-                              className="group relative flex h-24 w-full items-center justify-center overflow-hidden p-1"
+                              disabled={isUploading}
+                              onClick={() =>
+                                triggerUploadFor({ kind: "gin", index: idx }, `Gin ${gf.name}`)
+                              }
+                              title="Toque para trocar a imagem deste Gin"
+                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden p-1"
                             >
                               <img
-                                src={gf.image}
+                                src={ginImgSrc}
                                 alt={gf.name}
-                                className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                                className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition group-hover:scale-105"
                               />
-                              <span className="absolute bottom-1 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-extrabold text-amber-300 ring-1 ring-white/15">
-                                Trocar foto
+                              <span className="absolute bottom-1 inline-flex items-center gap-1 rounded-full bg-black/80 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300 shadow ring-1 ring-white/15">
+                                <Camera className="h-3 w-3" />
+                                <span>Trocar foto</span>
                               </span>
                             </button>
 
@@ -1089,41 +1680,72 @@ function AdminContent() {
                                 );
                               }}
                               placeholder="Nome do sabor"
-                              className="adega-input w-full rounded-lg px-2 py-1 text-center text-xs font-bold text-foreground outline-none"
+                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-xs font-bold text-foreground outline-none"
                             />
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        );
+                      })}
+
+                      {/* Card + Adicionar direto no grid */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditGinFlavors((prev) => [
+                            ...prev,
+                            {
+                              name: `Sabor ${prev.length + 1}`,
+                              image: sanitizeImageUrl(editImage) || editingProduct.image,
+                            },
+                          ])
+                        }
+                        className="flex min-h-[168px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-3 text-center text-xs font-bold text-muted-foreground transition hover:border-primary/50 hover:text-primary"
+                      >
+                        <Plus className="h-5 w-5" />
+                        <span>+ Novo sabor de Gin / Garrafa</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {/* 2. SABORES DO ENERGÉTICO / BALY */}
+                  {/* 2. ESCOLHA O SABOR DO ENERGÉTICO */}
                   <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="font-display text-sm font-extrabold text-foreground">
-                          2. Sabores do Energético / Baly ({editBalyOptions.length})
+                          {balyStepNum}. Escolha o sabor do Energético
                         </h4>
                         <p className="text-[11px] text-muted-foreground">
-                          Edite os 3 sabores ou adicione quantos sabores de energético quiser
+                          Toque na foto de cada energético para mudar a imagem rapidamente
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditBalyOptions((prev) => [
-                            ...prev,
-                            {
-                              name: `Sabor ${prev.length + 1}`,
-                              image: "/products/baly-2l.png?v=3",
-                            },
-                          ])
-                        }
-                        className="adega-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Novo energético</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {editBalyOptions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={applyEnergeticosToAllBalyCombos}
+                            title="Copia estas fotos e sabores de energético para todos os combos de Gin"
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-300 transition hover:bg-emerald-500/25"
+                          >
+                            <CopyCheck className="h-3 w-3" />
+                            <span>Aplicar em todos os Gins</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditBalyOptions((prev) => [
+                              ...prev,
+                              {
+                                name: `Energético ${prev.length + 1}`,
+                                image: "/products/baly-2l.png?v=3",
+                              },
+                            ])
+                          }
+                          className="adega-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Adicionar energético</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Atalhos rápidos de energético (Baly e Red Bull) */}
@@ -1152,17 +1774,20 @@ function AdminContent() {
                       })}
                     </div>
 
-                    {editBalyOptions.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-white/15 p-3 text-center text-[11px] text-muted-foreground">
-                        Sem escolha de sabor de energético (padrão: 4x Red Bull fixo). Toque nos sabores acima ou em{" "}
-                        <strong className="text-primary">+ Novo energético</strong> para ativar a escolha!
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                        {editBalyOptions.map((opt, idx) => (
+                    <div
+                      className={`grid grid-cols-2 gap-2.5 ${
+                        editBalyOptions.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-3"
+                      }`}
+                    >
+                      {editBalyOptions.map((opt, idx) => {
+                        const imgSrc =
+                          opt.image === "/products/baly-2l.jpg"
+                            ? "/products/baly-2l.png?v=3"
+                            : opt.image || "/products/baly-2l.png?v=3";
+                        return (
                           <div
-                            key={`baly-edit-${idx}`}
-                            className="relative flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border border-white/12 bg-white/[0.03] p-2.5"
+                            key={`baly-card-${idx}`}
+                            className="relative flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5 text-center transition hover:border-primary/50"
                           >
                             <button
                               type="button"
@@ -1170,24 +1795,31 @@ function AdminContent() {
                               onClick={() =>
                                 setEditBalyOptions((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="absolute top-1.5 right-1.5 z-10 grid h-6 w-6 place-items-center rounded-full bg-destructive/20 text-destructive transition hover:bg-destructive hover:text-white"
+                              className="absolute top-2 right-2 z-10 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-destructive transition hover:bg-destructive hover:text-white"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
 
                             <button
                               type="button"
-                              onClick={() => triggerUploadFor({ kind: "baly", index: idx })}
-                              title="Toque para trocar a foto deste energético"
-                              className="relative flex h-24 w-full items-center justify-center overflow-hidden p-1"
+                              disabled={isUploading}
+                              onClick={() =>
+                                triggerUploadFor(
+                                  { kind: "baly", index: idx },
+                                  `Energético ${opt.name}`,
+                                )
+                              }
+                              title="Toque para trocar a imagem deste Energético"
+                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden p-1"
                             >
                               <img
-                                src={opt.image}
+                                src={imgSrc}
                                 alt={opt.name}
-                                className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                                className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition group-hover:scale-105"
                               />
-                              <span className="absolute bottom-1 rounded-full bg-black/75 px-2 py-0.5 text-[9px] font-extrabold text-amber-300 ring-1 ring-white/15">
-                                Trocar foto
+                              <span className="absolute bottom-1 inline-flex items-center gap-1 rounded-full bg-black/80 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300 shadow ring-1 ring-white/15">
+                                <Camera className="h-3 w-3" />
+                                <span>Trocar foto</span>
                               </span>
                             </button>
 
@@ -1200,27 +1832,48 @@ function AdminContent() {
                                   prev.map((item, i) => (i === idx ? { ...item, name: val } : item)),
                                 );
                               }}
-                              placeholder="Nome do sabor"
-                              className="adega-input w-full rounded-lg px-2 py-1 text-center text-xs font-bold text-foreground outline-none"
+                              placeholder="Nome do energético"
+                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-xs font-bold text-foreground outline-none"
                             />
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditBalyOptions((prev) => [
+                            ...prev,
+                            {
+                              name: `Energético ${prev.length + 1}`,
+                              image: "/products/baly-2l.png?v=3",
+                            },
+                          ])
+                        }
+                        className="flex min-h-[168px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-3 text-center text-xs font-bold text-muted-foreground transition hover:border-primary/50 hover:text-primary"
+                      >
+                        <Plus className="h-5 w-5" />
+                        <span>
+                          {editBalyOptions.length === 0
+                            ? "+ Ativar escolha de Energético (substitui 4x Red Bull fixo)"
+                            : "+ Novo sabor de Energético"}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
-                  {/* 3. ESCOLHA DE GELOS (Qtd + Cards de sabores) */}
+                  {/* 3. ESCOLHA 3 GELOS */}
                   <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="font-display text-sm font-extrabold text-foreground">
-                          3. Escolha {editComboIceCount} gelos ({editIceOptions.length} sabores)
+                          {iceStepNum}. Escolha {editComboIceCount} gelos
                         </h4>
                         <p className="text-[11px] text-muted-foreground">
-                          Defina quantos gelos vêm no combo e quais sabores aparecem
+                          Toque na foto de qualquer gelo para trocar a imagem na hora
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2 py-0.5">
                           <button
                             type="button"
@@ -1240,22 +1893,18 @@ function AdminContent() {
                             +
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditIceOptions((prev) => [
-                              ...prev,
-                              {
-                                name: `Gelo ${prev.length + 1}`,
-                                image: "/products/gelo-coco.png?v=2",
-                              },
-                            ])
-                          }
-                          className="adega-btn-primary inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-black"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Novo gelo</span>
-                        </button>
+
+                        {editIceOptions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={applyGelosToAllCombos}
+                            title="Copia estas fotos e sabores de gelo para todos os combos da loja"
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-300 transition hover:bg-emerald-500/25"
+                          >
+                            <CopyCheck className="h-3 w-3" />
+                            <span>Aplicar em todos os Combos</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1287,81 +1936,88 @@ function AdminContent() {
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {editIceOptions.map((opt, idx) => (
                         <div
-                          key={`ice-edit-${idx}`}
-                          className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/12 bg-white/[0.03] p-2.5"
+                          key={`ice-card-${idx}`}
+                          className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5 transition hover:border-primary/50"
                         >
                           <button
                             type="button"
-                            onClick={() => triggerUploadFor({ kind: "ice", index: idx })}
-                            title="Toque para trocar a foto deste gelo"
-                            className="relative h-14 w-12 shrink-0"
+                            disabled={isUploading}
+                            onClick={() =>
+                              triggerUploadFor({ kind: "ice", index: idx }, `Gelo ${opt.name}`)
+                            }
+                            title="Toque para trocar a foto deste Gelo"
+                            className="group relative flex h-16 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] p-1"
                           >
                             <img
-                              src={opt.image}
+                              src={opt.image || "/products/gelo-coco.png?v=2"}
                               alt={opt.name}
-                              className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
+                              className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)] transition group-hover:scale-105"
                             />
+                            <span className="absolute -bottom-1 inline-flex items-center gap-0.5 rounded-full bg-black/85 px-1.5 py-px text-[8px] font-extrabold text-amber-300 ring-1 ring-white/15">
+                              <Camera className="h-2.5 w-2.5" />
+                              Foto
+                            </span>
                           </button>
-                          <input
-                            type="text"
-                            value={opt.name}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEditIceOptions((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, name: val } : item)),
-                              );
-                            }}
-                            placeholder="Nome do gelo"
-                            className="adega-input min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-xs font-bold text-foreground outline-none"
-                          />
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <input
+                              type="text"
+                              value={opt.name}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setEditIceOptions((prev) =>
+                                  prev.map((item, i) => (i === idx ? { ...item, name: val } : item)),
+                                );
+                              }}
+                              placeholder="Nome do gelo"
+                              className="adega-input w-full rounded-xl px-2.5 py-1.5 text-xs font-bold text-foreground outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={isUploading}
+                              onClick={() =>
+                                triggerUploadFor({ kind: "ice", index: idx }, `Gelo ${opt.name}`)
+                              }
+                              className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-300 hover:underline"
+                            >
+                              <ImagePlus className="h-3 w-3" />
+                              <span>Trocar imagem do gelo</span>
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             aria-label={`Remover gelo ${opt.name}`}
                             onClick={() =>
                               setEditIceOptions((prev) => prev.filter((_, i) => i !== idx))
                             }
-                            className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-destructive/15 text-destructive transition hover:bg-destructive hover:text-white"
+                            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-destructive/15 text-destructive transition hover:bg-destructive hover:text-white"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       ))}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditIceOptions((prev) => [
+                            ...prev,
+                            {
+                              name: `Gelo ${prev.length + 1}`,
+                              image: "/products/gelo-coco.png?v=2",
+                            },
+                          ])
+                        }
+                        className="flex min-h-[76px] items-center justify-center gap-1.5 rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-3 text-xs font-bold text-muted-foreground transition hover:border-primary/50 hover:text-primary"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>+ Adicionar sabor de gelo</span>
+                      </button>
                     </div>
                   </div>
                 </div>
               )}
-
-              {/* Disponibilidade na loja */}
-              <div className="adega-inset flex items-center justify-between gap-3 rounded-2xl p-3">
-                <div>
-                  <p className="text-xs font-extrabold text-foreground">
-                    {editAvailable ? "Produto ativo na loja" : "Produto indisponível"}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {editAvailable
-                      ? "Visível para os clientes comprarem."
-                      : "Oculto na loja enquanto estiver sem estoque."}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={editAvailable}
-                  aria-label={editAvailable ? "Desativar produto" : "Ativar produto"}
-                  onClick={() => setEditAvailable((prev) => !prev)}
-                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition ${
-                    editAvailable
-                      ? "border-emerald-400/60 bg-emerald-500/80"
-                      : "border-white/15 bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                      editAvailable ? "translate-x-6" : "translate-x-1"
-                    }`}
-                  />
-                </button>
-              </div>
 
               {uploadError && (
                 <p
@@ -1372,25 +2028,13 @@ function AdminContent() {
                 </p>
               )}
 
-              <div className="flex items-center gap-2 pt-2">
-                {!isCreating && productOverrides[editingProduct.id] && (
-                  <button
-                    type="button"
-                    onClick={() => handleResetOne(editingProduct.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs font-bold text-muted-foreground transition hover:text-foreground"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    <span>
-                      {PRODUCTS.some((p) => p.id === editingProduct.id) ? "Restaurar" : "Excluir"}
-                    </span>
-                  </button>
-                )}
+              <div className="sticky bottom-0 z-10 -mx-5 border-t border-white/[0.08] bg-card/95 px-5 pt-3 pb-1 backdrop-blur-xl sm:-mx-6 sm:px-6">
                 <button
                   type="submit"
                   disabled={isUploading}
-                  className="adega-btn-primary flex-1 rounded-xl py-3 text-sm font-black disabled:opacity-50"
+                  className="adega-btn-primary w-full rounded-2xl py-3.5 text-sm font-extrabold shadow-lg disabled:opacity-50"
                 >
-                  {isCreating ? "Adicionar produto" : "Salvar alterações"}
+                  {isCreating ? "+ Adicionar produto na Loja" : "Salvar alterações na Loja"}
                 </button>
               </div>
             </form>

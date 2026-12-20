@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 17:26 (-03:00)  
+**Última atualização:** 2026-12-20 17:36 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `cc82ed6` (`feat(combos): remove inner border & white background on Baly cards and bust gin PNG cache`)
+**Último commit antes deste checkpoint:** `1b2d8aa` (`feat(admin,combos): visual card flavor editor for Gin/Energetico/Ice and Escolha 3 gelos default`)
+
+## Painel `/admin` no Mesmo Formato Visual da Loja (Lounge VIP de Combos + Troca Rápida e Auto-Save de Fotos de Gin, Energético e Gelo) — CONCLUÍDA
+- **Grade visual de categorias e seção Combos VIP idênticas à loja (`src/routes/admin.tsx`)**:
+  - Adicionada a mesma grade visual de categorias em 2 fileiras horizontais da vitrine (incluindo o card VIP **Combos** com selo *Especial* + atalho **Combos VIP** no cabeçalho).
+  - Ao entrar em **Combos**, o `/admin` agora abre exatamente no mesmo formato Black & Gold da loja (*"Adega da Vila • Editar Combos VIP / Brindar com os Amigos"*) com as abas **Todos**, **🥃 Whisky**, **🍸 Gin** e **🧊 Vodka** e os cards VIP em 2 colunas (`AdminVipComboCard`) com prévia das miniaturas de Gin, Energético e Gelos.
+- **Modal do Combo igual ao site + troca rápida com salvamento automático de fotos (`src/routes/admin.tsx`)**:
+  - Cabeçalho lado a lado idêntico ao modal do site (foto principal da garrafa à esquerda com troca em 1 toque + título e cards lado a lado **Só a Garrafa** / **Combo** à direita).
+  - Fluxo visual em 3 etapas igual ao site (`1. Escolha o sabor do Gin`, `2. Escolha o sabor do Energético`, `3. Escolha 3 gelos`), permitindo tocar direto na imagem de qualquer card de **Gin**, **Energético** ou **Gelo** para trocar a foto na hora (preservando fundo transparente em PNG/WebP).
+  - **Auto-save imediato ao escolher foto**: cada imagem enviada já salva automaticamente na loja e no Supabase sem fechar o modal, permitindo trocar várias imagens seguidas rapidamente.
+  - Botões rápidos **`Aplicar em todos os Gins`** (energéticos) e **`Aplicar em todos os Combos`** (gelos) para replicar as novas imagens em 1 clique para todos os combos.
+- **Arquivos alterados**: `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar o deploy automático na Vercel via `origin/main` e trocar rapidamente as imagens dos sabores no `/admin`.
 
 ## Editor Visual de Combos e Sabores no `/admin` (Gin, Energético e Gelos) + Padrão "Escolha 3 gelos" — CONCLUÍDA
 - **Padrão "Escolha 3 gelos" na vitrine (`src/routes/index.tsx`)**:
