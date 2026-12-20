@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 19:33 (-03:00)  
+**Última atualização:** 2026-12-20 19:47 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `7ad34e8` (`fix(baly): brighten baly-coco-acai.png for dark combo cards and bump cache to v=5`)
+**Último commit antes deste checkpoint:** `56c1680` (`feat(copao): switch studio image to pure white background (v=4)`)
+
+## Novos Sabores de Ice + Pack 6x Smirnoff Ice — CONCLUÍDA
+- **`public/products/ice/`**: adicionadas as 6 imagens enviadas (`smirnoff-ice-original.png`, `smirnoff-ice-raspberry.png`, `smirnoff-ice-pack-6.jpg`, `askov-ice-blueberry.png`, `askov-ice-frutas-vermelhas.png`, `askov-ice-limao.png`).
+- **`src/lib/store.ts`**: adicionados os 5 sabores individuais de Ice (em **Drinks Prontos**) e o **Pack 6x Smirnoff Ice Original 275ml** (em **Drinks Prontos** e **Packs**, selo `PACK 6`).
+- **Arquivos alterados**: `public/products/ice/*`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` (preços iniciais podem ser ajustados no `/admin`).
 
 ## Copão de 10 com Foto Nova, Símbolo em Grandes Marcas e Escolha de Sabores (Padrão Combo) — CONCLUÍDA
 - **`public/products/copao-de-10.jpg`**: substituída por foto profissional de estúdio (copo vermelho com gelo, gotículas de condensação e canudo preto em **fundo branco puro `#FFFFFF`**, cache `?v=4`), usada tanto no filtro do topo quanto nos 6 produtos.
