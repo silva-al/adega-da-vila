@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 09:51 (-03:00)  
+**Última atualização:** 2026-12-20 09:53 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `37cac59` (`feat: allow adding custom products with image, description and price in /admin`)
+**Último commit antes deste checkpoint:** `412c1e3` (`feat: replace wine catalog with only Vinho Pergola Suave`)
+
+## Remoção do "×" Azul Duplicado na Busca + Validação `tsc` — CONCLUÍDA
+- **`src/styles.css`**: ocultado o botão nativo `::-webkit-search-cancel-button` em `input[type="search"]`, mantendo apenas o botão **`X`** branco customizado.
+- **`src/lib/store.ts`**: confirmado com `npx tsc --noEmit` (**0 erros**); os erros `ts(1117)` da captura eram de um estado anterior da edição de `store.ts`.
+- **Arquivos alterados**: `src/styles.css`, `STATE_CHECKPOINT.md`.
 
 ## Vinhos: Mantido Apenas "Vinho Pérgola Suave" — CONCLUÍDA
 - Salva a imagem enviada em `public/products/vinho-pergola-suave.png`.

@@ -360,3 +360,12 @@
 .adega-uber-map .leaflet-popup-tip {
   background: rgba(17, 15, 13, 0.94);
 }
+
+/* Remove o botão "×" azul nativo dos navegadores em inputs de busca (mantendo apenas o botão branco customizado) */
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  display: none;
+  -webkit-appearance: none;
+}
