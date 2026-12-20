@@ -186,12 +186,12 @@ interface BeforeInstallPromptEvent extends Event {
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
 
 const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
-  "Gelo de Coco": { image: "/products/gelo.jpg", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
-  Coco: { image: "/products/gelo.jpg", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
-  Melancia: { image: "/products/gelo.jpg", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
-  Morango: { image: "/products/gelo.jpg", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
-  Maracujá: { image: "/products/gelo.jpg", emoji: "🥭", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
-  Tropical: { image: "/products/gelo.jpg", emoji: "🍍", accent: "from-yellow-400/20 to-white/5 border-yellow-400/30" },
+  "Gelo de Coco": { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Coco: { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Melancia: { image: "/products/gelo-melancia.png", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
+  Morango: { image: "/products/gelo-morango.png", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
+  Maracujá: { image: "/products/gelo-maracuja.png", emoji: "🥭", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
+  Tropical: { image: "/products/gelo-maracuja.png", emoji: "🍍", accent: "from-yellow-400/20 to-white/5 border-yellow-400/30" },
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {

@@ -1,8 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:22 (-03:00)  
+**Última atualização:** 2026-12-20 10:30 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `68fa382` (`feat: add Baly and 3 flavored ice options to Beefeater combo`)
+**Último commit antes deste checkpoint:** `4514554` (`feat: full-width combo flavor screen with images and full names`)
+
+## Imagens Reais dos Gelos Coco Leve nos Combos — CONCLUÍDA
+- Salvas as 4 imagens enviadas pelo usuário em `public/products/`:
+  - `gelo-coco.png` (`Coco` / `Gelo de Coco`)
+  - `gelo-melancia.png` (`Melancia`)
+  - `gelo-morango.png` (`Morango`)
+  - `gelo-maracuja.png` (`Maracujá` / `Tropical`)
+- Atualizado `ICE_FLAVOR_VISUALS` em `src/routes/index.tsx` para exibir as fotos reais de cada sabor.
+- **Arquivos alterados**: `public/products/gelo-coco.png`, `public/products/gelo-melancia.png`, `public/products/gelo-morango.png`, `public/products/gelo-maracuja.png`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Tela Completa de Personalização de Combos (Imagens + Nomes Completos) — CONCLUÍDA
 - **`src/routes/index.tsx`**:
