@@ -660,7 +660,7 @@ function Index() {
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState<string | null>(null);
-  const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin">("all");
+  const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin" | "vodka">("all");
   const hasRestoredComboTabRef = useRef(false);
 
   // Ao abrir a sacola/endereço com sincronização ativa, captura snapshot do local do pedido
@@ -689,7 +689,7 @@ function Index() {
     if (typeof window === "undefined") return;
     try {
       const saved = window.sessionStorage.getItem("adega_combo_tab");
-      if (saved === "all" || saved === "whisky" || saved === "gin") {
+      if (saved === "all" || saved === "whisky" || saved === "gin" || saved === "vodka") {
         setComboTab(saved);
       }
     } catch {
@@ -3292,15 +3292,13 @@ function Index() {
                         <h3 className="mt-2 bg-gradient-to-r from-amber-100 via-yellow-300 to-amber-500 bg-clip-text font-display text-xl font-black text-transparent sm:text-2xl">
                           Brindar com os Amigos
                         </h3>
-                        <p className="mt-1 text-xs text-amber-100/80 sm:text-sm">
-                          Todo Combo inclui <strong className="text-amber-300">1 Garrafa + 4x Red Bull + 4x Gelos Saborizados</strong> (Coco, Melancia, Maracujá ou Morango).
-                        </p>
                       </div>
                       <div className="flex shrink-0 flex-wrap gap-1.5">
                         {[
                           { id: "all" as const, label: "Todos" },
                           { id: "whisky" as const, label: "🥃 Whisky" },
-                          { id: "gin" as const, label: "🍸 Gin & Vodka" },
+                          { id: "gin" as const, label: "🍸 Gin" },
+                          { id: "vodka" as const, label: "🧊 Vodka" },
                         ].map((tab) => (
                           <button
                             key={tab.id}
@@ -3322,8 +3320,10 @@ function Index() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {list
                       .filter((p) => {
-                        if (comboTab === "whisky") return p.name.toLowerCase().includes("whisky");
-                        if (comboTab === "gin") return !p.name.toLowerCase().includes("whisky");
+                        const lower = p.name.toLowerCase();
+                        if (comboTab === "whisky") return lower.includes("whisky");
+                        if (comboTab === "gin") return lower.includes("gin");
+                        if (comboTab === "vodka") return lower.includes("vodka");
                         return true;
                       })
                       .map((p) => {
@@ -3347,9 +3347,6 @@ function Index() {
                             </button>
 
                             <div className="min-w-0 flex-1">
-                              <span className="text-[10px] font-black tracking-widest text-amber-400 uppercase">
-                                {isWhisky ? "Whisky" : "Gin / Vodka"}
-                              </span>
                               <button
                                 type="button"
                                 onClick={() => setSelectedProduct(p)}
@@ -3742,26 +3739,25 @@ function Index() {
                         <div className={`grid gap-2.5 ${ginFlavorList.length === 1 ? "max-w-[200px] grid-cols-1" : ginFlavorList.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
                           {ginFlavorList.map((gf) => {
                             const selected = ginFlavor === gf.name;
-                            const accent = gf.accent ?? "from-slate-300/20 to-white/5 border-white/25";
                             return (
                               <button
                                 key={gf.name}
                                 type="button"
                                 onClick={() => setGinFlavor(gf.name)}
-                                className={`flex flex-col items-center gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
+                                className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
                                   selected
                                     ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
                                     : "border-white/10 bg-white/[0.03] hover:border-white/25"
                                 }`}
                               >
-                                <div className={`relative h-24 w-full overflow-hidden rounded-xl border bg-gradient-to-b p-1.5 ${accent}`}>
+                                <div className="relative flex h-28 w-full items-center justify-center overflow-hidden p-1">
                                   <img
                                     src={gf.image}
                                     alt={`${selectedProduct.name} ${gf.name}`}
-                                    className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+                                    className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                                   />
                                 </div>
-                                <span className="text-xs font-bold leading-tight text-foreground">
+                                <span className="flex min-h-[2rem] items-center justify-center text-xs font-bold leading-tight text-foreground">
                                   {gf.name}
                                 </span>
                               </button>
