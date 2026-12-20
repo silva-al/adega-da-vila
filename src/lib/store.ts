@@ -143,7 +143,6 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Combos", label: "Brindar & Combos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
   { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/carvao.jpg", "/products/lacta-caixa.jpg"] },
   { id: "Drinks Prontos", label: "Drinks Prontos", images: ["/products/beats-pink-269.jpg", "/products/beats-senses-ln.jpg", "/products/beats-red-269.jpg"] },
-  { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-chardonnay.jpg", "/products/espumante-salton.jpg"] },
   { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-pergola-suave.png"] },
   { id: "Salgadinhos", label: "Salgadinhos", images: ["/products/doritos-75g.jpg"] },
   { id: "Refri e Energ", label: "Refri e Energ", images: ["/products/guarana-2l.jpg", "/products/redbull-250.jpg", "/products/pepsi-black-350.jpg"] },

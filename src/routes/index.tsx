@@ -186,12 +186,12 @@ interface BeforeInstallPromptEvent extends Event {
 const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Maracujá", "Morango"] as const;
 
 const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
-  "Gelo de Coco": { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
-  Coco: { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
-  Melancia: { image: "/products/gelo-melancia.png", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
-  Morango: { image: "/products/gelo-morango.png", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
-  Maracujá: { image: "/products/gelo-maracuja.png", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
-  Tropical: { image: "/products/gelo-maracuja.png", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
+  "Gelo de Coco": { image: "/products/gelo-coco.png?v=2", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Coco: { image: "/products/gelo-coco.png?v=2", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
+  Melancia: { image: "/products/gelo-melancia.png?v=2", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
+  Morango: { image: "/products/gelo-morango.png?v=2", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
+  Maracujá: { image: "/products/gelo-maracuja.png?v=2", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
+  Tropical: { image: "/products/gelo-maracuja.png?v=2", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
@@ -3817,15 +3817,12 @@ function Index() {
                               }`}
                             >
                               <div className="flex min-w-0 items-center gap-3">
-                                <div className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-gradient-to-b p-1 ${vis.accent}`}>
+                                <div className="relative h-14 w-12 shrink-0">
                                   <img
                                     src={vis.image}
                                     alt={flavor}
-                                    className="h-full w-full object-contain"
+                                    className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
                                   />
-                                  <span className="absolute right-0.5 bottom-0 text-xs drop-shadow">
-                                    {vis.emoji}
-                                  </span>
                                 </div>
                                 <span className="text-sm font-bold leading-snug text-foreground">
                                   {flavor}

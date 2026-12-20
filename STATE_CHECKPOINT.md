@@ -1,8 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:39 (-03:00)  
+**Última atualização:** 2026-12-20 10:45 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `b4e0bbe` (`fix: rename Tropical ice flavor to Maracuja and replace pineapple icon`)
+**Último commit antes deste checkpoint:** `10b59ab` (`fix: remove duplicate JSX attributes and store object keys breaking build`)
+
+## Gelos Coco Leve Sem Fundo Branco + Correção de Categoria Duplicada "Vinhos" — CONCLUÍDA
+- **Remoção do fundo branco das 4 imagens dos gelos (`public/products/gelo-*.png`)**:
+  - Processadas `gelo-coco.png`, `gelo-melancia.png`, `gelo-maracuja.png` e `gelo-morango.png` com transparência real (`RGBA`), remoção da borda escura lateral e recorte limpo sem halo branco.
+- **Exibição limpa apenas das imagens no seletor de combos (`src/routes/index.tsx`)**:
+  - Removida a caixinha/moldura e o emoji sobreposto nos cards de gelo, exibindo apenas os sachês recortados com fundo transparente e cache-busting (`?v=2`).
+- **Correção de chave duplicada em `CATEGORIES` (`src/lib/store.ts`)**:
+  - Removida a entrada antiga duplicada `{ id: "Vinhos" }` que causava conflito de `key` no React tanto na vitrine (`/`) quanto no painel de edição (`/admin`).
+- **Arquivos alterados**: `public/products/gelo-coco.png`, `public/products/gelo-melancia.png`, `public/products/gelo-maracuja.png`, `public/products/gelo-morango.png`, `src/routes/index.tsx`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Correção de Erros TS/JSX que Quebravam a Compilação e Filtros — CONCLUÍDA
 - **`src/routes/index.tsx`**: removidos atributos duplicados `inputMode="search"` e `enterKeyHint="search"` no input de busca (`ts(17001)`).
