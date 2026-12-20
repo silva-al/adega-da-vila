@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:07 (-03:00)  
+**Última atualização:** 2026-12-20 18:13 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `3b67ef8` (`feat(combos): auto background removal for flavor overrides and compact 3-col cards`)
+**Último commit antes deste checkpoint:** `a16a6c3` (`feat(combos): add all 6 Baly energy drink flavors to every combo`)
+
+## Fotos Individuais dos 6 Sabores de Energético Baly em Todos os Combos — CONCLUÍDA
+- **Novas imagens em `public/products/baly/`**:
+  - `baly-morango-pessego.png` (`Morango & Pêssego`)
+  - `baly-coco-acai.png` (`Coco & Açaí`)
+  - `baly-melancia.png` (`Melancia`)
+  - `baly-maca-verde.png` (`Maçã Verde`)
+  - `baly-tropical.png` (`Tropical`)
+  - `baly-tradicional.png` (`Tradicional`)
+- **`src/routes/index.tsx` & `src/routes/admin.tsx`**: atualizados `BALY_FLAVOR_VISUALS` e `ENERGETICO_PRESETS` para apontar cada sabor para sua garrafa oficial individual com cache-busting (`?v=1`).
+- **Arquivos alterados**: `public/products/baly/*.png`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir as 6 fotos nos combos.
 
 ## Todos os Combos com os 6 Sabores de Energético Baly — CONCLUÍDA
 - **`src/lib/store.ts`**: adicionados os **6 sabores de energético Baly** com nomes (`Tropical`, `Morango & Pêssego`, `Melancia`, `Tradicional`, `Maçã Verde` e `Coco & Açaí`) em **todos os 11 combos** do catálogo (Vodka Absolut, Red Label, Old Parr, Jack Daniel's, White Horse, Ballantine's e os 5 Gins: Beefeater, Gordon's, Rocks, Dobber e Eternit).
