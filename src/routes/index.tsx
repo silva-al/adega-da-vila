@@ -1045,7 +1045,7 @@ function Index() {
   }, [comboTab]);
   const [purchaseMode, setPurchaseMode] = useState<"bottle" | "combo">("bottle");
   const [iceFlavors, setIceFlavors] = useState<Record<string, number>>({
-    "Gelo de Coco": 3,
+    "Gelo de Coco": 0,
     Melancia: 0,
     Maracujá: 0,
     Morango: 0,
@@ -1513,8 +1513,8 @@ function Index() {
     const iceOpts = resolveProductIceOptions(selectedProduct);
     const count = selectedProduct.comboIceCount ?? 3;
     const initialIce: Record<string, number> = {};
-    iceOpts.forEach((opt, idx) => {
-      initialIce[opt.name] = idx === 0 ? count : 0;
+    iceOpts.forEach((opt) => {
+      initialIce[opt.name] = 0;
     });
     setIceFlavors(initialIce);
     const balyOpts = resolveProductBalyOptions(selectedProduct);

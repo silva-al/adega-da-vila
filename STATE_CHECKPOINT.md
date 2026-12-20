@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:46 (-03:00)  
+**Última atualização:** 2026-12-20 18:50 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `e19e578` (`fix(baly): remove residual border lines from PNG cutouts and bump cache to v=3`)
+**Último commit antes deste checkpoint:** `5af4ef0` (`fix(baly): strip 1px solid border from baly-tropical.png and bump cache to v=4`)
+
+## Seleção de Gelos Iniciada Zerada nos Combos — CONCLUÍDA
+- **`src/routes/index.tsx`**: alterado o estado inicial de `iceFlavors` e o `useEffect` de abertura do modal do combo para iniciar todos os sabores de gelo em `0` (antes vinha `3` pré-selecionados no primeiro sabor), para que o próprio cliente escolha os sabores.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Remoção Definitiva da Linha de 1px em `baly-tropical.png` (`?v=4`) — CONCLUÍDA
 - **`public/products/baly/baly-tropical.png`**: detectada e removida a linha sólida de 1px (`alpha=255`) na última coluna da direita e última linha de baixo (`123x409 -> 120x406`). Confirmado que os demais sabores já não tinham linhas sólidas nas bordas.
