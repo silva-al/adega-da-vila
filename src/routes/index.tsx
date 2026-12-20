@@ -3090,13 +3090,21 @@ function Index() {
                         {c.badge}
                       </span>
                     )}
-                    <div className="flex h-full items-center justify-center -space-x-2">
+                    <div
+                      className={`flex h-full items-center justify-center ${
+                        c.images.length >= 4 ? "-space-x-2.5 sm:-space-x-2" : "-space-x-2"
+                      }`}
+                    >
                       {c.images.map((img, idx) => (
                         <img
                           key={idx}
                           src={img}
                           alt={c.label}
-                          className="h-12 w-10 rounded object-contain transition duration-300 group-hover:scale-105 sm:h-14 sm:w-12"
+                          className={`rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${
+                            c.images.length >= 4
+                              ? "h-12 w-7 sm:h-14 sm:w-8"
+                              : "h-12 w-10 sm:h-14 sm:w-12"
+                          }`}
                         />
                       ))}
                     </div>

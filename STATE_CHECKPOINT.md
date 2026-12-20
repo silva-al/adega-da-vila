@@ -1,8 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:49 (-03:00)  
+**Última atualização:** 2026-12-20 11:00 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `35ae23b` (`fix: remove white background from ice images and deduplicate Vinhos category`)
+**Último commit antes deste checkpoint:** `77633ec` (`feat(admin): remove Restaurar tudo button from header`)
+
+## Imagens Variadas nos Filtros "Tudo" e "Cerveja Gelada" — CONCLUÍDA
+- **`src/lib/store.ts`**:
+  - **`Tudo` (`Todas`)**: substituídas as 2 fotos de cerveja por variedade real de categorias (`Red Label 1L`, `Spaten 350ml`, `Guaraná 2L` e `Doritos`).
+  - **`Cerveja Gelada` (`Cervejas`)**: substituída por variedade de marcas de cerveja (`Corona Long Neck`, `Spaten`, `Brahma Chopp` e `Original`).
+- **`src/routes/index.tsx`**: ajustado espaçamento responsivo para cards de categoria com 4 miniaturas e adicionado `mix-blend-multiply` para eliminar os retângulos brancos entre as imagens sobrepostas no fundo creme do card.
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Remoção do Botão "Restaurar tudo" no Painel `/admin` — CONCLUÍDA
 - **`src/routes/admin.tsx`**: removido o botão **`Restaurar tudo`** (e a confirmação inline) do cabeçalho do painel de edição `/admin` para evitar perda acidental das edições/produtos cadastrados.
