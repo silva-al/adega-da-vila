@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 19:47 (-03:00)  
+**Última atualização:** 2026-12-20 19:54 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `56c1680` (`feat(copao): switch studio image to pure white background (v=4)`)
+**Último commit antes deste checkpoint:** `c588b2c` (`feat(ice): add Smirnoff Ice, Askov Ice flavors and 6-pack`)
+
+## Filtro/Símbolo Ice + Cards Compactos sem Espaço Vazio — CONCLUÍDA
+- **`public/brands/ice.svg`**: criado símbolo oficial **ICE GELADA** em azul gelo, adicionado em `BRANDS` logo ao lado de **Copão de 10** em **Grandes Marcas**.
+- **`src/lib/store.ts`**: adicionado o card de categoria **`Ice`** no topo de `CATEGORIES` (logo após `Copão de 10`) e `brand: "Ice"` nos 6 produtos de Ice (`id: 950..955`) para filtrar corretamente.
+- **`src/routes/index.tsx`**:
+  - Cards de categoria do topo ficaram menores e mais compactos (`auto-cols-[96px] sm:auto-cols-[118px]`, altura `h-16 sm:h-[72px]`).
+  - Cards compactos de produto (`ProductCard`) agora usam `self-start` e espaçamento justo (`pt-1.5` sem `mt-auto`), eliminando o espaço vazio grande entre o título e o preço e permitindo que títulos longos quebrem linha sem corte.
+  - Adicionado suporte ao filtro `cat === "Ice"` em `matchesCat`.
+- **Arquivos alterados**: `public/brands/ice.svg`, `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Novos Sabores de Ice + Pack 6x Smirnoff Ice — CONCLUÍDA
 - **`public/products/ice/`**: adicionadas as 6 imagens enviadas (`smirnoff-ice-original.png`, `smirnoff-ice-raspberry.png`, `smirnoff-ice-pack-6.jpg`, `askov-ice-blueberry.png`, `askov-ice-frutas-vermelhas.png`, `askov-ice-limao.png`).

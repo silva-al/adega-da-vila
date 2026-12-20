@@ -283,7 +283,7 @@ const ProductCard = memo(function ProductCard({
 
   return (
     <div
-      className={`adega-card adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[126px] shrink-0 sm:w-[144px]" : ""
+      className={`adega-card adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[132px] shrink-0 self-start sm:w-[148px]" : ""
         }`}
     >
       {/* Image Area (clickable to open quick view) */}
@@ -337,7 +337,7 @@ const ProductCard = memo(function ProductCard({
       </button>
 
       {/* Content */}
-      <div className={`flex flex-1 flex-col ${compact ? "p-2.5" : "p-3 sm:p-3.5"}`}>
+      <div className={`flex flex-col ${compact ? "p-2" : "flex-1 p-3 sm:p-3.5"}`}>
         {!compact && (
           <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
             {p.cat}
@@ -346,7 +346,7 @@ const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`break-words text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+          className={`break-words text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
             }`}
         >
           {p.name}
@@ -355,7 +355,7 @@ const ProductCard = memo(function ProductCard({
           <p className="mt-1 break-words text-[11px] leading-snug text-muted-foreground">{p.desc}</p>
         )}
 
-        <div className={`mt-auto ${compact ? "pt-2" : "pt-3"}`}>
+        <div className={compact ? "pt-1.5" : "mt-auto pt-2.5"}>
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className={`tabular-price font-display font-extrabold tracking-tight text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
@@ -1719,7 +1719,9 @@ function Index() {
             : cat === "Energéticos"
               ? (p.sections?.includes("energeticos") ?? false) ||
                 /energ[eé]tico|\bbaly\b|red\s*bull/i.test(p.name)
-              : cat === "Destilados"
+              : cat === "Ice"
+                ? /\bice\b/i.test(p.name) && !/ice\s*edition/i.test(p.desc)
+                : cat === "Destilados"
                 ? p.cat === "Destilados" || Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
                 : p.cat === cat ||
                   (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
@@ -3359,7 +3361,7 @@ function Index() {
         {!search.trim() && (
           <>
             <section className="mb-4">
-              <div className="grid grid-flow-col grid-rows-2 auto-cols-[124px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[156px] sm:gap-3">
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[96px] gap-2 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[118px] sm:gap-2.5">
                 {CATEGORIES.map((c) => {
                   const active = cat === c.id;
                   const isComboTile = c.id === "Combos";
@@ -3377,7 +3379,7 @@ function Index() {
                         className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                       >
                         <div
-                          className={`relative flex h-20 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-24 sm:p-1.5 ${active
+                          className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-[72px] sm:p-1 ${active
                             ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
                             : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                             }`}
@@ -3425,13 +3427,13 @@ function Index() {
                       className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
                     >
                       <div
-                        className={`relative flex h-20 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-24 sm:px-1.5 ${active
+                        className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-[72px] sm:px-1.5 ${active
                           ? "border-primary ring-2 ring-primary/40 shadow-glow"
                           : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
                           }`}
                       >
                         {c.badge && (
-                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
+                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[8px] font-black text-white shadow-sm">
                             {c.badge}
                           </span>
                         )}
@@ -3449,10 +3451,10 @@ function Index() {
                               src={img}
                               alt={c.label}
                               className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${c.images.length >= 5
-                                ? "h-16 w-8 sm:h-20 sm:w-10"
+                                ? "h-12 w-6 sm:h-14 sm:w-8"
                                 : c.images.length >= 3
-                                  ? "h-16 w-11 sm:h-20 sm:w-14"
-                                  : "h-16 w-14 sm:h-20 sm:w-16"
+                                  ? "h-12 w-8 sm:h-14 sm:w-10"
+                                  : "h-12 w-10 sm:h-14 sm:w-12"
                                 }`}
                             />
                           ))}
