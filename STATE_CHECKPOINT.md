@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:37 (-03:00)  
+**Última atualização:** 2026-12-20 18:40 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `3f90eb6` (`fix(combos): match whole words in Whisky/Gin/Vodka tabs so Original vodka does not appear in Gin`)
+**Último commit antes deste checkpoint:** `cd576e5` (`feat(catalog): show all combo drinks individually under Destilados`)
+
+## Filtro de Energéticos no Topo + 6 Sabores Individuais de Baly 2L — CONCLUÍDA
+- **`src/lib/store.ts`**:
+  - Adicionado o tile/filtro **`Energéticos`** no topo de `CATEGORIES` (logo após `Brindar & Combos`) com as fotos transparentes dos Baly.
+  - Adicionados os **6 sabores individuais de Energético Baly 2L** (`Morango & Pêssego`, `Coco & Açaí`, `Melancia`, `Maçã Verde`, `Tropical` e `Tradicional`) com fotos transparentes (`?v=2`), e atualizada a imagem do `Energético Baly 2L` (`id: 78`) para PNG transparente.
+- **`src/routes/index.tsx`**: adicionado o filtro `cat === "Energéticos"` em `matchesCat` para exibir todos os energéticos (incluindo os 6 Baly 2L e Red Bulls).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Todos os Produtos de Combo Também Exibidos em Destilados — CONCLUÍDA
 - **`src/routes/index.tsx`**: atualizado o filtro de categoria `matchesCat` para que, ao selecionar **`Destilados`**, sejam exibidos todos os produtos de `Destilados` **e** também todos os produtos de `Combos` (`comboPrice` ou `sections.includes("combos")`) para venda avulsa.

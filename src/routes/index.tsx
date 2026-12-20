@@ -1716,10 +1716,13 @@ function Index() {
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
-            : cat === "Destilados"
-              ? p.cat === "Destilados" || Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
-              : p.cat === cat ||
-                (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+            : cat === "Energéticos"
+              ? (p.sections?.includes("energeticos") ?? false) ||
+                /energ[eé]tico|\bbaly\b|red\s*bull/i.test(p.name)
+              : cat === "Destilados"
+                ? p.cat === "Destilados" || Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
+                : p.cat === cat ||
+                  (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       if (terms.length > 0) {
         const haystack = normalizeText(
