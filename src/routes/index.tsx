@@ -183,15 +183,15 @@ interface BeforeInstallPromptEvent extends Event {
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
   prompt(): Promise<void>;
 }
-const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Tropical", "Morango"] as const;
+const ICE_FLAVORS = ["Gelo de Coco", "Melancia", "Maracujá", "Morango"] as const;
 
 const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
   "Gelo de Coco": { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
   Coco: { image: "/products/gelo-coco.png", emoji: "🥥", accent: "from-sky-400/20 to-white/5 border-sky-400/30" },
   Melancia: { image: "/products/gelo-melancia.png", emoji: "🍉", accent: "from-rose-500/20 to-white/5 border-rose-400/30" },
   Morango: { image: "/products/gelo-morango.png", emoji: "🍓", accent: "from-red-500/20 to-white/5 border-red-400/30" },
-  Maracujá: { image: "/products/gelo-maracuja.png", emoji: "🥭", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
-  Tropical: { image: "/products/gelo-maracuja.png", emoji: "🍍", accent: "from-yellow-400/20 to-white/5 border-yellow-400/30" },
+  Maracujá: { image: "/products/gelo-maracuja.png", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
+  Tropical: { image: "/products/gelo-maracuja.png", emoji: "🟡", accent: "from-amber-400/20 to-white/5 border-amber-400/30" },
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
@@ -710,7 +710,7 @@ function Index() {
   const [iceFlavors, setIceFlavors] = useState<Record<string, number>>({
     "Gelo de Coco": 4,
     Melancia: 0,
-    Tropical: 0,
+    Maracujá: 0,
     Morango: 0,
   });
   const [balyFlavor, setBalyFlavor] = useState<string>("");
@@ -3279,7 +3279,7 @@ function Index() {
                           Brindar com os Amigos
                         </h3>
                         <p className="mt-1 text-xs text-amber-100/80 sm:text-sm">
-                          Todo Combo inclui <strong className="text-amber-300">1 Garrafa + 4x Red Bull + 4x Gelos Saborizados</strong> (Coco, Melancia, Tropical ou Morango).
+                          Todo Combo inclui <strong className="text-amber-300">1 Garrafa + 4x Red Bull + 4x Gelos Saborizados</strong> (Coco, Melancia, Maracujá ou Morango).
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-wrap gap-1.5">

@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:30 (-03:00)  
+**Última atualização:** 2026-12-20 10:33 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `4514554` (`feat: full-width combo flavor screen with images and full names`)
+**Último commit antes deste checkpoint:** `9c7fc8d` (`feat: add real Coco Leve flavor images for combo ice selector`)
+
+## Renomeado Gelo "Tropical" → "Maracujá" + Removido Ícone de Abacaxi — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Alterado `"Tropical"` para `"Maracujá"` em `ICE_FLAVORS`, estado inicial `iceFlavors` e texto do banner VIP de combos.
+  - Removido o ícone de abacaxi (`🍍`) de `ICE_FLAVOR_VISUALS` para `Maracujá` (e fallback `Tropical`), substituído por `🟡` (mantendo a foto real `/products/gelo-maracuja.png`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Imagens Reais dos Gelos Coco Leve nos Combos — CONCLUÍDA
 - Salvas as 4 imagens enviadas pelo usuário em `public/products/`:
