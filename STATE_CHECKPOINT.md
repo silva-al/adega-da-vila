@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:54 (-03:00)  
+**Última atualização:** 2026-12-20 19:33 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `7ad34e8` (`fix(baly): brighten baly-coco-acai.png for dark combo cards and bump cache to v=5`)
+
+## Copão de 10 com Foto Nova, Símbolo em Grandes Marcas e Escolha de Sabores (Padrão Combo) — CONCLUÍDA
+- **`public/products/copao-de-10.png`**: substituída pela nova foto enviada do Copão de 10 (copo vermelho com gelo e canudo preto).
+- **`public/brands/copao-de-10.svg`**: criado símbolo oficial estilizado do **Copão de 10** no mesmo padrão 200x200 arredondado das Grandes Marcas (Heineken, Corona, Brahma, Skol, etc.).
+- **`src/lib/store.ts`**:
+  - Adicionada a marca **`Copão de 10`** em `BRANDS` (`/brands/copao-de-10.svg`).
+  - Atualizado o cache-busting de `copao-de-10.png` para `?v=2` em `CATEGORIES` e nos produtos `Copão de 10` (`id: 940..945`).
+  - Aplicado o mesmo padrão dos combos nos 6 produtos de **Copão de 10**: agora incluem `comboPrice: 10.0`, `comboLabel: "Copão"`, `comboIceCount: 1`, `comboIceFlavors` (`Morango`, `Maracujá`, `Melancia`, `Coco`) e `comboBalyFlavors` (`Tropical`, `Morango & Pêssego`, `Melancia`, `Tradicional`, `Maçã Verde`, `Coco & Açaí`).
+- **Arquivos alterados**: `public/products/copao-de-10.png`, `public/brands/copao-de-10.svg`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` após `git push`.
 
 ## Preenchimento Opaco da Silhueta de `baly-coco-acai.png` (`?v=6`) — CONCLUÍDA
 - **`public/products/baly/baly-coco-acai.png`**: a lateral direita da garrafa branca estava com transparência (`alpha=0`), deixando o fundo marrom/escuro dos cards de combo vazar através dela. Preenchida toda a silhueta interna da garrafa com branco sólido (`#f4f5f7`, `alpha=255`).
