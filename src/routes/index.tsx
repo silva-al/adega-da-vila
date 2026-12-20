@@ -3293,7 +3293,7 @@ function Index() {
                           Brindar com os Amigos
                         </h3>
                       </div>
-                      <div className="flex shrink-0 flex-wrap gap-1.5">
+                      <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none">
                         {[
                           { id: "all" as const, label: "Todos" },
                           { id: "whisky" as const, label: "🥃 Whisky" },
@@ -3304,7 +3304,7 @@ function Index() {
                             key={tab.id}
                             type="button"
                             onClick={() => setComboTab(tab.id)}
-                            className={`rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${comboTab === tab.id
+                            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold transition ${comboTab === tab.id
                                 ? "adega-btn-primary"
                                 : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
                               }`}
