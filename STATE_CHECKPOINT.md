@@ -1,8 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 19:54 (-03:00)  
+**Última atualização:** 2026-12-20 20:11 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `c588b2c` (`feat(ice): add Smirnoff Ice, Askov Ice flavors and 6-pack`)
+
+## Pack/Fardo no Modal + Categorias Compactas + Copão Único + Card Energéticos — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Adicionados botões rápidos **`+ Pack (6 un)`** e **`+ Fardo (12 un)`** no modal do produto (para itens fora de `Packs`/`Combos`).
+  - Prateleira **`Outras bebidas e packs para você`** agora prioriza packs/fardos da mesma marca, outros packs e mesma categoria, **deduplicando por nome e imagem**.
+  - Grade de categorias do topo compactada (`auto-cols-[84px] sm:auto-cols-[100px]`, `h-14 sm:h-16`, `gap-1.5`) com sobreposição negativa maior (`-space-x-4`/`-space-x-3.5`/`-space-x-3`) e `scale-110` para eliminar os espaços vazios entre produtos.
+- **`src/lib/store.ts`**:
+  - Removidos os 5 itens duplicados de Copão de 10 (IDs `941..945`), mantendo apenas `id: 940` com título **`Copão de 10 - Escolher sabor`** (abre direto a escolha de sabor do Baly e do gelo).
+  - Atualizado o card **`Energéticos`** em `CATEGORIES` para exibir 3 energéticos diferentes (`baly-tropical.png?v=4`, `redbull-250.jpg`, `redbull-melancia-250.jpg`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Filtro/Símbolo Ice + Cards Compactos sem Espaço Vazio — CONCLUÍDA
 - **`public/brands/ice.svg`**: criado símbolo oficial **ICE GELADA** em azul gelo, adicionado em `BRANDS` logo ao lado de **Copão de 10** em **Grandes Marcas**.

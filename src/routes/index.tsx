@@ -3360,8 +3360,8 @@ function Index() {
         {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
         {!search.trim() && (
           <>
-            <section className="mb-4">
-              <div className="grid grid-flow-col grid-rows-2 auto-cols-[96px] gap-2 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[118px] sm:gap-2.5">
+            <section className="mb-3">
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[84px] gap-1.5 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[100px] sm:gap-2">
                 {CATEGORIES.map((c) => {
                   const active = cat === c.id;
                   const isComboTile = c.id === "Combos";
@@ -3376,36 +3376,36 @@ function Index() {
                           setCat("Combos");
                           scrollToCatalog();
                         }}
-                        className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                        className="group flex flex-col items-center gap-1 text-center transition active:scale-95"
                       >
                         <div
-                          className={`relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-[72px] sm:p-1 ${active
+                          className={`relative flex h-14 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-16 ${active
                             ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
                             : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                             }`}
                         >
                           <div className="flex items-center justify-between px-0.5">
-                            <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1.5 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
+                            <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
                               Especial
                             </span>
                             <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
                           </div>
-                          <div className="grid grid-cols-3 gap-1">
+                          <div className="grid grid-cols-3 gap-0.5">
                             {c.images.map((img, idx) => (
                               <div
                                 key={idx}
-                                className="flex h-11 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-14"
+                                className="flex h-9 items-center justify-center overflow-hidden rounded-md bg-white p-0 shadow-sm sm:h-11"
                               >
                                 <img
                                   src={img}
                                   alt={c.label}
-                                  className="h-full w-full object-contain"
+                                  className="h-full w-full scale-110 object-contain"
                                 />
                               </div>
                             ))}
                           </div>
                         </div>
-                        <span className="line-clamp-1 text-[11px] font-bold text-amber-300 sm:text-xs">
+                        <span className="line-clamp-1 text-[10px] font-bold text-amber-300 sm:text-[11px]">
                           {c.label}
                         </span>
                       </button>
@@ -3424,25 +3424,25 @@ function Index() {
                           scrollToCatalog();
                         }
                       }}
-                      className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                      className="group flex flex-col items-center gap-1 text-center transition active:scale-95"
                     >
                       <div
-                        className={`relative flex h-16 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-[72px] sm:px-1.5 ${active
+                        className={`relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-0.5 py-0.5 shadow-md transition duration-200 sm:h-16 sm:px-1 ${active
                           ? "border-primary ring-2 ring-primary/40 shadow-glow"
                           : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
                           }`}
                       >
                         {c.badge && (
-                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[8px] font-black text-white shadow-sm">
+                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1 py-px text-[7px] font-black text-white shadow-sm sm:text-[8px]">
                             {c.badge}
                           </span>
                         )}
                         <div
                           className={`flex h-full w-full items-center justify-center ${c.images.length >= 5
-                            ? "-space-x-2.5 sm:-space-x-2"
+                            ? "-space-x-4 sm:-space-x-3.5"
                             : c.images.length >= 3
-                              ? "-space-x-2"
-                              : "-space-x-1.5"
+                              ? "-space-x-3.5 sm:-space-x-3"
+                              : "-space-x-3 sm:-space-x-2.5"
                             }`}
                         >
                           {c.images.map((img, idx) => (
@@ -3450,18 +3450,18 @@ function Index() {
                               key={idx}
                               src={img}
                               alt={c.label}
-                              className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${c.images.length >= 5
-                                ? "h-12 w-6 sm:h-14 sm:w-8"
+                              className={`shrink-0 scale-110 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-125 ${c.images.length >= 5
+                                ? "h-12 w-7 sm:h-14 sm:w-8"
                                 : c.images.length >= 3
-                                  ? "h-12 w-8 sm:h-14 sm:w-10"
-                                  : "h-12 w-10 sm:h-14 sm:w-12"
+                                  ? "h-12 w-9 sm:h-14 sm:w-10"
+                                  : "h-12 w-11 sm:h-14 sm:w-12"
                                 }`}
                             />
                           ))}
                         </div>
                       </div>
                       <span
-                        className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
+                        className={`line-clamp-1 text-[10px] font-bold sm:text-[11px] ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
                           }`}
                       >
                         {c.label}
@@ -3979,28 +3979,61 @@ function Index() {
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
                     <div className="flex flex-col items-start gap-2">
-                      <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
-                        <button
-                          type="button"
-                          onClick={() => change(selectedProduct.id, -1)}
-                          disabled={(cart[selectedProduct.id] ?? 0) === 0}
-                          aria-label="Diminuir quantidade"
-                          className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95 disabled:opacity-40"
-                        >
-                          −
-                        </button>
-                        <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
-                          {cart[selectedProduct.id] ?? 0}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => change(selectedProduct.id, 1)}
-                          aria-label="Aumentar quantidade"
-                          className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
-                        >
-                          +
-                        </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
+                          <button
+                            type="button"
+                            onClick={() => change(selectedProduct.id, -1)}
+                            disabled={(cart[selectedProduct.id] ?? 0) === 0}
+                            aria-label="Diminuir quantidade"
+                            className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95 disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
+                            {cart[selectedProduct.id] ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => change(selectedProduct.id, 1)}
+                            aria-label="Aumentar quantidade"
+                            className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
+
+                      {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (
+                        <div className="flex w-full flex-col gap-1">
+                          <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                            Ou adicione pack / fardo fechado:
+                          </span>
+                          <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:min-w-[240px]">
+                            <button
+                              type="button"
+                              onClick={() => change(selectedProduct.id, 6)}
+                              className="flex flex-col items-start rounded-xl border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-left transition hover:border-primary hover:bg-primary/20 active:scale-95"
+                            >
+                              <span className="text-[10px] font-black text-primary">+ Pack (6 un)</span>
+                              <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                {brl(selectedProduct.price * 6)}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => change(selectedProduct.id, 12)}
+                              className="flex flex-col items-start rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-left transition hover:border-amber-400 hover:bg-amber-500/20 active:scale-95"
+                            >
+                              <span className="text-[10px] font-black text-amber-300">+ Fardo (12 un)</span>
+                              <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                {brl(selectedProduct.price * 12)}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => {
@@ -4039,8 +4072,33 @@ function Index() {
             {/* Horizontal Related Products inside modal */}
             <div className="mt-4 border-t border-white/[0.08] pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
-                title="Outras bebidas para você"
-                products={catalogProducts.filter((p) => p.id !== selectedProduct.id).slice(0, 10)}
+                title="Outras bebidas e packs para você"
+                products={(() => {
+                  const brandKey = (selectedProduct.brand || "").toLowerCase();
+                  const isPackName = (p: Product) =>
+                    p.cat === "Packs" || /pack|fardo|caixa/i.test(p.name);
+                  const candidates = catalogProducts.filter((p) => p.id !== selectedProduct.id);
+                  const matchingPacks = candidates.filter(
+                    (p) => isPackName(p) && (brandKey ? p.name.toLowerCase().includes(brandKey) || (p.brand || "").toLowerCase() === brandKey : false),
+                  );
+                  const sameCategory = candidates.filter(
+                    (p) => p.cat === selectedProduct.cat && !matchingPacks.includes(p),
+                  );
+                  const otherPacks = candidates.filter(
+                    (p) => isPackName(p) && !matchingPacks.includes(p) && !sameCategory.includes(p),
+                  );
+                  const ordered = [...matchingPacks, ...otherPacks, ...sameCategory, ...candidates];
+                  const seen = new Set<string>();
+                  const deduped: Product[] = [];
+                  for (const p of ordered) {
+                    const key = `${p.name.toLowerCase().replace(/\s+/g, " ").trim()}|${p.image}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    deduped.push(p);
+                    if (deduped.length >= 10) break;
+                  }
+                  return deduped;
+                })()}
                 cart={cart}
                 onChange={change}
                 onSelect={setSelectedProduct}
