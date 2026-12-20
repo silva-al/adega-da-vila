@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 10:45 (-03:00)  
+**Última atualização:** 2026-12-20 10:49 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `10b59ab` (`fix: remove duplicate JSX attributes and store object keys breaking build`)
+**Último commit antes deste checkpoint:** `35ae23b` (`fix: remove white background from ice images and deduplicate Vinhos category`)
+
+## Remoção do Botão "Restaurar tudo" no Painel `/admin` — CONCLUÍDA
+- **`src/routes/admin.tsx`**: removido o botão **`Restaurar tudo`** (e a confirmação inline) do cabeçalho do painel de edição `/admin` para evitar perda acidental das edições/produtos cadastrados.
+- **Arquivos alterados**: `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Gelos Coco Leve Sem Fundo Branco + Correção de Categoria Duplicada "Vinhos" — CONCLUÍDA
 - **Remoção do fundo branco das 4 imagens dos gelos (`public/products/gelo-*.png`)**:

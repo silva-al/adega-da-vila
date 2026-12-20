@@ -18,7 +18,6 @@ import {
   PRODUCTS,
   addCustomProduct,
   brl,
-  resetAllProductOverrides,
   resetProductOverride,
   sanitizeImageUrl,
   updateProductOverride,
@@ -110,7 +109,6 @@ function AdminContent() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -323,39 +321,6 @@ function AdminContent() {
           </div>
 
           <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
-            {editedCount > 0 &&
-              (confirmResetAll ? (
-                <div className="flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/15 px-3 py-1 text-xs">
-                  <span className="font-bold text-destructive">Restaurar {editedCount}?</span>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmResetAll(false)}
-                    className="rounded-full border border-white/15 bg-background px-2.5 py-0.5 text-[11px] font-bold text-foreground"
-                  >
-                    Não
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetAllProductOverrides();
-                      setConfirmResetAll(false);
-                      notify("Todos os produtos restaurados ao catálogo original.");
-                    }}
-                    className="rounded-full bg-destructive px-2.5 py-0.5 text-[11px] font-extrabold text-destructive-foreground"
-                  >
-                    Sim
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmResetAll(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-3.5 py-1.5 text-xs font-bold text-destructive transition hover:bg-destructive/20"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Restaurar tudo ({editedCount})</span>
-                </button>
-              ))}
             <button
               type="button"
               onClick={openCreator}
