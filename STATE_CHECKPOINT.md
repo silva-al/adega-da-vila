@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:02 (-03:00)  
+**Última atualização:** 2026-12-20 18:07 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `940b56b` (`feat(admin): match store VIP combos layout with 1-tap auto-saved Gin/Energetico/Ice image swaps`)
+**Último commit antes deste checkpoint:** `3b67ef8` (`feat(combos): auto background removal for flavor overrides and compact 3-col cards`)
+
+## Todos os Combos com os 6 Sabores de Energético Baly — CONCLUÍDA
+- **`src/lib/store.ts`**: adicionados os **6 sabores de energético Baly** com nomes (`Tropical`, `Morango & Pêssego`, `Melancia`, `Tradicional`, `Maçã Verde` e `Coco & Açaí`) em **todos os 11 combos** do catálogo (Vodka Absolut, Red Label, Old Parr, Jack Daniel's, White Horse, Ballantine's e os 5 Gins: Beefeater, Gordon's, Rocks, Dobber e Eternit).
+- **`src/routes/index.tsx`**: adicionados `Maçã Verde` e `Coco & Açaí` em `BALY_FLAVOR_VISUALS`.
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir os 6 sabores nos combos.
 
 ## Remoção Automática de Fundo nos Combos + Cards Compactos em 3 Colunas — CONCLUÍDA
 - **Motor de remoção de fundo (`src/lib/imageBgRemoval.ts`, `src/test/image-bg-removal.test.ts`)**:

@@ -198,10 +198,12 @@ const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent:
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
-  Tradicional: { image: "/products/baly-2l.png?v=3", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
-  "Morango & Pêssego": { image: "/products/baly-2l.png?v=3", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
   Tropical: { image: "/products/baly-2l.png?v=3", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
+  "Morango & Pêssego": { image: "/products/baly-2l.png?v=3", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
   Melancia: { image: "/products/baly-2l.png?v=3", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
+  Tradicional: { image: "/products/baly-2l.png?v=3", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
+  "Maçã Verde": { image: "/products/baly-2l.png?v=3", emoji: "🍏", accent: "from-emerald-400/25 to-white/5 border-emerald-400/40" },
+  "Coco & Açaí": { image: "/products/baly-2l.png?v=3", emoji: "🥥", accent: "from-purple-400/25 to-white/5 border-purple-400/40" },
 };
 
 interface ComboCartItem {
