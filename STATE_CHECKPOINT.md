@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 09:55 (-03:00)  
+**Última atualização:** 2026-12-20 10:12 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `7ae30ca` (`fix: hide native blue clear button on search inputs`)
+
+## Combo Beefeater com Escolha de Sabor do Baly + 3 Gelos Saborizados — CONCLUÍDA
+- **`src/lib/store.ts`**: adicionados campos opcionais `comboIceCount`, `comboIceFlavors` e `comboBalyFlavors` na interface `Product` e configurados no **Gin Beefeater London Dry 750ml** (`id: 54`):
+  - **3 gelos de sabor**: `Morango`, `Maracujá`, `Melancia`, `Coco`.
+  - **1 Baly**: `Tradicional`, `Morango & Pêssego`, `Tropical`, `Melancia`.
+- **`src/routes/index.tsx`**:
+  - Adicionado estado `balyFlavor` e inicialização dinâmica de sabores/quantidade de gelo ao abrir o modal de cada produto.
+  - No modal de combo, quando o produto possui `comboBalyFlavors`, exibe o seletor de sabor do **Baly** e o contador dinâmico de **3/3 gelos** (mantendo os demais combos com `4x Red Bull + 4x Gelos Saborizados`).
+  - Atualizado o resumo enviado para a sacola (`Baly: <sabor> + Gelos: ...`) e o rótulo do card na vitrine (`Combo • 1 Baly + 3 Gelos`).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Busca Instantânea por Relevância (1ª Letra) + Correção de Tipos TS — CONCLUÍDA
 - **`src/routes/index.tsx`**: adicionada ordenação por relevância na busca a partir da 1ª letra (`name.startsWith` +120, `brand.startsWith` +90, palavra iniciando com o termo +70/+45, substring +25/+20).

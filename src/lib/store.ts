@@ -143,6 +143,7 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Combos", label: "Brindar & Combos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
   { id: "Conveniência", label: "Conveniência", images: ["/products/gelo.jpg", "/products/carvao.jpg", "/products/lacta-caixa.jpg"] },
   { id: "Drinks Prontos", label: "Drinks Prontos", images: ["/products/beats-pink-269.jpg", "/products/beats-senses-ln.jpg", "/products/beats-red-269.jpg"] },
+  { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-chardonnay.jpg", "/products/espumante-salton.jpg"] },
   { id: "Vinhos", label: "Vinhos", images: ["/products/vinho-pergola-suave.png"] },
   { id: "Salgadinhos", label: "Salgadinhos", images: ["/products/doritos-75g.jpg"] },
   { id: "Refri e Energ", label: "Refri e Energ", images: ["/products/guarana-2l.jpg", "/products/redbull-250.jpg", "/products/pepsi-black-350.jpg"] },
@@ -184,6 +185,9 @@ export interface Product {
   originalPrice?: number;
   comboPrice?: number;
   comboLabel?: string;
+  comboIceCount?: number;
+  comboIceFlavors?: string[];
+  comboBalyFlavors?: string[];
   badge?: string;
   image: string;
   emoji: string;
@@ -848,6 +852,9 @@ export const PRODUCTS: Product[] = [
     price: 100.0,
     comboPrice: 139.99,
     comboLabel: "Combo",
+    comboIceCount: 3,
+    comboIceFlavors: ["Morango", "Maracujá", "Melancia", "Coco"],
+    comboBalyFlavors: ["Tradicional", "Morango & Pêssego", "Tropical", "Melancia"],
     image: "/products/beefeater-750.jpg",
     emoji: "🍸",
     desc: "Gin inglês clássico 750ml",
@@ -1024,14 +1031,100 @@ export const PRODUCTS: Product[] = [
   // FESTIVAL DE VINHOS
   {
     id: 59,
+    name: "Vinho Branco Chardonnay Casillero Del Diablo 750ml",
     name: "Vinho Pérgola Suave",
     cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 59.9,
+    originalPrice: 63.1,
+    image: "/products/vinho-chardonnay.jpg",
     sections: ["vinhos"],
     price: 29.9,
     image: "/products/vinho-pergola-suave.png",
     emoji: "🍷",
+    desc: "Chileno branco refrescante",
+    temp: "10°C",
     desc: "Vinho de mesa tinto suave",
     temp: "14°C",
+  },
+  {
+    id: 60,
+    name: "Vinho Tinto Cabernet Sauvignon Reservado 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 39.9,
+    originalPrice: 42.0,
+    image: "/products/vinho-cabernet-res.jpg",
+    emoji: "🍷",
+    desc: "Demi-sec chileno 750ml",
+    temp: "16°C",
+  },
+  {
+    id: 61,
+    name: "Vinho Tinto Seco Cabernet Sauvignon 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 41.9,
+    originalPrice: 44.1,
+    image: "/products/vinho-cabernet-seco.jpg",
+    emoji: "🍷",
+    desc: "Tinto seco encorpado 750ml",
+    temp: "16°C",
+  },
+  {
+    id: 62,
+    name: "Espumante Brut Salton 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 44.9,
+    originalPrice: 47.3,
+    image: "/products/espumante-salton.jpg",
+    emoji: "🥂",
+    desc: "Espumante brasileiro gelado",
+    temp: "6°C",
+  },
+  {
+    id: 63,
+    name: "Vinho Tinto Carménère Reservado Concha y Toro 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 39.9,
+    originalPrice: 42.0,
+    image: "/products/vinho-carmenere.jpg",
+    emoji: "🍷",
+    desc: "Carménère chileno suave",
+    temp: "16°C",
+  },
+  {
+    id: 64,
+    name: "Vinho Rosé Suave Reservado Sweet Concha y Toro 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 39.9,
+    originalPrice: 42.0,
+    image: "/products/vinho-rose.jpg",
+    emoji: "🍷",
+    desc: "Rosé leve e frutado",
+    temp: "10°C",
+  },
+  {
+    id: 65,
+    name: "Vinho Tinto Cabernet Novecento 750ml",
+    cat: "Vinhos",
+    sections: ["vinhos", "ofertas"],
+    discountPct: 5,
+    price: 36.9,
+    originalPrice: 38.9,
+    image: "/products/vinho-novecento.jpg",
+    emoji: "🍷",
+    desc: "Tinto argentino seco 750ml",
+    temp: "16°C",
   },
 
   // DRINKS PRONTOS PRO SEU ROLÊ
@@ -2370,17 +2463,17 @@ function fetchAndReconcileSupabaseOrders(force = false) {
     const ownQuery =
       myIds.length > 0
         ? client
-            .from("orders")
-            .select("*")
-            .or(`cliente->>id.eq.${customerUid},id.in.(${myIds.join(",")})`)
-            .order("created_at", { ascending: false })
-            .limit(40)
+          .from("orders")
+          .select("*")
+          .or(`cliente->>id.eq.${customerUid},id.in.(${myIds.join(",")})`)
+          .order("created_at", { ascending: false })
+          .limit(40)
         : client
-            .from("orders")
-            .select("*")
-            .eq("cliente->>id", customerUid)
-            .order("created_at", { ascending: false })
-            .limit(40);
+          .from("orders")
+          .select("*")
+          .eq("cliente->>id", customerUid)
+          .order("created_at", { ascending: false })
+          .limit(40);
 
     // 2) Busca apenas metadados anônimos de fila (id, status, lat, lng) para calcular "Entrega X de Y"
     const queueQuery = client
@@ -2401,12 +2494,12 @@ function fetchAndReconcileSupabaseOrders(force = false) {
       const queueStops =
         !queueRes.error && Array.isArray(queueRes.data)
           ? extractRouteQueueStops(
-              queueRes.data as Array<{
-                id?: string;
-                status?: OrderStatus;
-                cliente?: { lat?: number; lng?: number };
-              }>,
-            )
+            queueRes.data as Array<{
+              id?: string;
+              status?: OrderStatus;
+              cliente?: { lat?: number; lng?: number };
+            }>,
+          )
           : memoryState.routeQueueStops;
 
       setState((prev) => {
@@ -2774,11 +2867,9 @@ export function checkGeofenceAndNotify(
   const order = memoryState.orders.find((o) => o.id === orderId);
   if (!order) return null;
 
-  const msg = `🍺 Olá, ${order.cliente.nome.split(" ")[0]}! Seu entregador ${
-    order.entregador?.nome ?? DEFAULT_DRIVER.nome
-  } está a apenas ${distanciaMetros}m do seu endereço (${
-    order.cliente.endereco
-  }). Prepare-se para receber seu pedido ${order.codigo} trincando! (+18: apresente documento se solicitado).`;
+  const msg = `🍺 Olá, ${order.cliente.nome.split(" ")[0]}! Seu entregador ${order.entregador?.nome ?? DEFAULT_DRIVER.nome
+    } está a apenas ${distanciaMetros}m do seu endereço (${order.cliente.endereco
+    }). Prepare-se para receber seu pedido ${order.codigo} trincando! (+18: apresente documento se solicitado).`;
 
   const logEntry: WhatsAppNotificationLog = {
     id: `wa-${Date.now()}`,
@@ -2806,10 +2897,10 @@ export function checkGeofenceAndNotify(
     orders: prev.orders.map((o) =>
       o.id === orderId
         ? {
-            ...o,
-            notificadoGeofence: true,
-            status: distanciaMetros === 0 ? "ENTREGUE" : "PROXIMO_500M",
-          }
+          ...o,
+          notificadoGeofence: true,
+          status: distanciaMetros === 0 ? "ENTREGUE" : "PROXIMO_500M",
+        }
         : o,
     ),
   }));
@@ -3599,9 +3690,9 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
       : {}),
     ...(typeof patch.image === "string"
       ? (() => {
-          const safe = sanitizeImageUrl(patch.image);
-          return safe ? { image: safe } : {};
-        })()
+        const safe = sanitizeImageUrl(patch.image);
+        return safe ? { image: safe } : {};
+      })()
       : {}),
     ...(typeof patch.available === "boolean" ? { available: patch.available } : {}),
     ...(typeof patch.isCustom === "boolean" ? { isCustom: patch.isCustom } : {}),
@@ -3729,12 +3820,12 @@ export function resetGeofenceCacheForOrder(orderId: string) {
       orders: prev.orders.map((o) =>
         o.id === orderId
           ? {
-              ...o,
-              entregador: freshDriver,
-              notificadoGeofence: false,
-              distanciaMetros: 1200,
-              status: "EM_ROTA",
-            }
+            ...o,
+            entregador: freshDriver,
+            notificadoGeofence: false,
+            distanciaMetros: 1200,
+            status: "EM_ROTA",
+          }
           : o,
       ),
     };
