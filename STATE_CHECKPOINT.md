@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 16:36 (-03:00)  
+**Última atualização:** 2026-12-20 16:39 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `62c8dc4` (`feat(categories,admin): 5 larger product thumbnails in Tudo/Cervejas and lighter admin catalog`)
+**Último commit antes deste checkpoint:** `43cecf1` (`feat(gins,combo): add Eternity/Dober gin flavors, 3-step combo selector and admin flavor overrides`)
+
+## Sincronização de Produtos Customizados / Sabores Entre Celulares (`product_overrides`) — CONCLUÍDA
+- **`src/lib/store.ts`**: corrigido `fetchProductOverridesFromSupabase()` para preservar `isCustom`, `cat`, `desc`, `brand`, `comboBalyFlavors` e `comboIceFlavors` locais ao sincronizar com o Supabase (evitando que o sync remoto apague campos extras ainda não presentes na tabela remota ou oculte produtos criados no `/admin` em outros dispositivos).
+- **Arquivos alterados**: `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: recarregar ambos os celulares após o deploy da Vercel (`origin/main`).
 
 ## Sabores de Gin (Eternity, Döber, Beefeater, Gordon's, Rocks) + Fluxo de Combo em 3 Passos + Edição de Sabores no `/admin` — CONCLUÍDA
 - **Imagens e sabores de Gin (`public/products/gins/`, `src/lib/store.ts`)**:

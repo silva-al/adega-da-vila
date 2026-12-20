@@ -3654,9 +3654,18 @@ export function fetchProductOverridesFromSupabase() {
     }>,
   ) => {
     const remoteOverrides: Record<number, ProductOverride> = {};
+    const baseIds = new Set(PRODUCTS.map((p) => p.id));
     for (const row of data) {
       const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
+      const prevLocal = memoryState.productOverrides[row.product_id];
+      const isCustom = !baseIds.has(row.product_id) || Boolean(prevLocal?.isCustom);
       remoteOverrides[row.product_id] = {
+        ...(prevLocal?.cat ? { cat: prevLocal.cat } : {}),
+        ...(prevLocal?.desc ? { desc: prevLocal.desc } : {}),
+        ...(prevLocal?.brand ? { brand: prevLocal.brand } : {}),
+        ...(prevLocal?.comboBalyFlavors ? { comboBalyFlavors: prevLocal.comboBalyFlavors } : {}),
+        ...(prevLocal?.comboIceFlavors ? { comboIceFlavors: prevLocal.comboIceFlavors } : {}),
+        ...(isCustom ? { isCustom: true } : {}),
         ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
         ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
           ? { price: Number(row.price) }
