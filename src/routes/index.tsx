@@ -498,8 +498,10 @@ const HorizontalShelf = memo(function HorizontalShelf({
 
 function resolveProductBalyOptions(p: Product): FlavorOption[] {
   if (p.comboBalyOptions && p.comboBalyOptions.length > 0) {
-    const hasMissingName = p.comboBalyOptions.some((o) => !o.name || !o.name.trim());
-    if (hasMissingName) {
+    const hasMissingOrGenericName = p.comboBalyOptions.some(
+      (o) => !o.name || !o.name.trim() || /^energ[eé]tico\s*\d*$/i.test(o.name.trim()),
+    );
+    if (hasMissingOrGenericName) {
       return CANONICAL_BALY_OPTIONS;
     }
     return p.comboBalyOptions.map((o) => ({

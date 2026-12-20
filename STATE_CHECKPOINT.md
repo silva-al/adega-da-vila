@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:16 (-03:00)  
+**Última atualização:** 2026-12-20 18:33 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `d77ce04` (`feat(combos): add individual photos for all 6 Baly flavors across all combos`)
+**Último commit antes deste checkpoint:** `88342eb` (`fix(combos): transparent Baly PNGs and ensure flavor titles on all combos`)
+
+## Substituição Automática de Nomes Genéricos (`Energético 1..6`) pelos Sabores Reais de Baly — CONCLUÍDA
+- **`src/routes/index.tsx`**: atualizado `resolveProductBalyOptions` para detectar também nomes genéricos (`/^energ[eé]tico\s*\d*$/i`, além de vazios) e substituir automaticamente por `CANONICAL_BALY_OPTIONS` com os 6 sabores reais (`Morango & Pêssego`, `Coco & Açaí`, `Melancia`, `Maçã Verde`, `Tropical`, `Tradicional`) e fotos transparentes (`?v=2`).
+- **Validação**: `npx tsc --noEmit` (**0 erros**).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main` e conferir os nomes dos 6 sabores nos combos.
 
 ## Fundos Removidos das 6 Fotos de Baly + Títulos Garantidos em Todos os Combos — CONCLUÍDA
 - **Remoção de fundo branco (`public/products/baly/*.png`)**:
