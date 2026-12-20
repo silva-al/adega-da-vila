@@ -14,7 +14,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import StaffAuthGate from "@/components/StaffAuthGate";
+import StaffAuthGate, { fetchStaffSessionStatus } from "@/components/StaffAuthGate";
+import { getInitialStaffSessionFn } from "@/lib/staffSession";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   acceptOrderForDelivery,
@@ -52,6 +53,16 @@ import {
 export { buildMultiStopMapsUrl };
 
 export const Route = createFileRoute("/motoboy")({
+  loader: async () => {
+    try {
+      if (typeof window === "undefined") {
+        return await getInitialStaffSessionFn({ data: "motoboy" });
+      }
+      return await fetchStaffSessionStatus("motoboy");
+    } catch {
+      return null;
+    }
+  },
   head: () => ({
     meta: [
       { title: "App do Motoboy • Adega da Vila" },
@@ -1218,11 +1229,13 @@ function MotoboyContent() {
 }
 
 function MotoboyPage() {
+  const initialAuth = Route.useLoaderData();
   return (
     <StaffAuthGate
       role="motoboy"
       title="App do Motoboy • Adega da Vila"
       subtitle="Acesso restrito aos entregadores cadastrados."
+      initialAuth={initialAuth}
     >
       <MotoboyContent />
     </StaffAuthGate>

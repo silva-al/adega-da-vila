@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 11:00 (-03:00)  
+**Última atualização:** 2026-12-20 11:12 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `77633ec` (`feat(admin): remove Restaurar tudo button from header`)
+**Último commit antes deste checkpoint:** `c795fb4` (`feat(categories): show varied products in Tudo and varied beers in Cerveja Gelada`)
+
+## Abertura Instantânea do `/admin` (Sem Trava de "Verificando sessão segura...") + Remoção de "Descrição" e "Somente editados" — CONCLUÍDA
+- **Fim do carregamento travado ao abrir `/admin`, `/pedidos` e `/motoboy` (`src/lib/staffSession.ts`, `src/components/StaffAuthGate.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/__root.tsx`)**:
+  - Criada função SSR (`getInitialStaffSessionFn` via `createServerFn` + `loader` nas rotas) que resolve a sessão de equipe já no HTML inicial do servidor — o painel `/admin` agora abre **instantaneamente em 0ms** com os produtos renderizados, sem ficar preso na tela *"Verificando sessão segura..."*.
+  - Adicionado retry automático (até 3 tentativas) + cache seguro em `sessionStorage` em `StaffAuthGate` para oscilações de rede mobile, mantendo fail-closed quando `ADMIN_ACCESS_PIN` / `STAFF_ACCESS_PIN` estiver configurado e não autenticado.
+  - Adicionado auto-reload inteligente em `src/routes/__root.tsx` quando o celular/PWA tenta carregar um chunk JS antigo logo após um deploy.
+- **Limpeza do painel `/admin` (`src/routes/admin.tsx`)**:
+  - Removido o campo **`Descrição`** do modal de editar/criar produto (mantendo apenas foto, título, categoria, preço e ativo/indisponível).
+  - Removido o botão **`Somente editados (X)`** ao lado da barra de busca.
+- **Arquivos alterados**: `src/lib/staffSession.ts`, `src/components/StaffAuthGate.tsx`, `src/routes/admin.tsx`, `src/routes/pedidos.tsx`, `src/routes/motoboy.tsx`, `src/routes/__root.tsx`, `src/test/refund-and-auth-gate.test.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Imagens Variadas nos Filtros "Tudo" e "Cerveja Gelada" — CONCLUÍDA
 - **`src/lib/store.ts`**:

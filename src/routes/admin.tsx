@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import StaffAuthGate from "@/components/StaffAuthGate";
+import StaffAuthGate, { fetchStaffSessionStatus } from "@/components/StaffAuthGate";
+import { getInitialStaffSessionFn } from "@/lib/staffSession";
 import {
   CATEGORIES,
   PRODUCTS,
@@ -26,6 +27,16 @@ import {
 } from "@/lib/store";
 
 export const Route = createFileRoute("/admin")({
+  loader: async () => {
+    try {
+      if (typeof window === "undefined") {
+        return await getInitialStaffSessionFn({ data: "admin" });
+      }
+      return await fetchStaffSessionStatus("admin");
+    } catch {
+      return null;
+    }
+  },
   head: () => ({
     meta: [
       { title: "Admin • Adega da Vila" },
@@ -96,12 +107,10 @@ function AdminContent() {
   const { products, productOverrides } = useStore();
   const [cat, setCat] = useState("Todas");
   const [search, setSearch] = useState("");
-  const [onlyEdited, setOnlyEdited] = useState(false);
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [editName, setEditName] = useState("");
-  const [editDesc, setEditDesc] = useState("");
   const [editCat, setEditCat] = useState("Cervejas");
   const [editPrice, setEditPrice] = useState("");
   const [editImage, setEditImage] = useState("");
@@ -135,12 +144,9 @@ function AdminContent() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   };
 
-  const editedCount = Object.keys(productOverrides).length;
-
   const filteredProducts = useMemo(() => {
     const convenienciaCats = new Set(["Churrasco", "Chocolates", "Salgadinhos"]);
     return products.filter((p) => {
-      if (onlyEdited && !productOverrides[p.id]) return false;
       const matchesCat =
         cat === "Todas" ||
         (cat === "Conveniência"
@@ -156,13 +162,12 @@ function AdminContent() {
         (p.brand?.toLowerCase().includes(search.toLowerCase()) ?? false);
       return matchesCat && matchesSearch;
     });
-  }, [products, productOverrides, onlyEdited, cat, search]);
+  }, [products, cat, search]);
 
   const openEditor = (p: Product) => {
     setIsCreating(false);
     setEditingProduct(p);
     setEditName(p.name);
-    setEditDesc(p.desc || "");
     setEditCat(p.cat || "Cervejas");
     setEditPrice(p.price.toFixed(2).replace(".", ","));
     setEditImage(p.image);
@@ -184,7 +189,6 @@ function AdminContent() {
       available: true,
     });
     setEditName("");
-    setEditDesc("");
     setEditCat("Cervejas");
     setEditPrice("");
     setEditImage("");
@@ -222,7 +226,6 @@ function AdminContent() {
     e?.preventDefault();
     if (!editingProduct || isUploading) return;
     const trimmedName = editName.trim();
-    const trimmedDesc = editDesc.trim();
     const parsedPrice = parseBrlInput(editPrice);
     if (!trimmedName) {
       setUploadError("Informe o título do produto.");
@@ -243,7 +246,7 @@ function AdminContent() {
     if (isCreating) {
       addCustomProduct({
         name: trimmedName,
-        desc: trimmedDesc || trimmedName,
+        desc: trimmedName,
         cat: editCat || "Cervejas",
         price: Number(parsedPrice.toFixed(2)),
         image: safeImage,
@@ -257,7 +260,6 @@ function AdminContent() {
 
     updateProductOverride(editingProduct.id, {
       name: trimmedName,
-      desc: trimmedDesc || editingProduct.desc,
       cat: editCat || editingProduct.cat,
       price: Number(parsedPrice.toFixed(2)),
       image: safeImage,
@@ -278,7 +280,6 @@ function AdminContent() {
     resetProductOverride(productId);
     if (original && editingProduct?.id === productId) {
       setEditName(original.name);
-      setEditDesc(original.desc || "");
       setEditCat(original.cat || "Cervejas");
       setEditPrice(original.price.toFixed(2).replace(".", ","));
       setEditImage(original.image);
@@ -351,40 +352,28 @@ function AdminContent() {
           </div>
         </div>
 
-        {/* Busca + filtro de editados */}
+        {/* Busca e filtro por categoria */}
         <div className="mx-auto max-w-6xl space-y-2.5 px-4 pb-3.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                aria-label="Buscar produto para editar"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar produto para editar (nome, marca ou categoria)..."
-                className="adega-input w-full rounded-full py-2.5 pr-10 pl-10 text-base outline-none sm:text-sm"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Limpar busca"
-                  onClick={() => setSearch("")}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setOnlyEdited((v) => !v)}
-              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-extrabold transition ${onlyEdited
-                ? "adega-btn-primary border-transparent"
-                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                }`}
-            >
-              Somente editados ({editedCount})
-            </button>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              aria-label="Buscar produto para editar"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar produto para editar (nome, marca ou categoria)..."
+              className="adega-input w-full rounded-full py-2.5 pr-10 pl-10 text-base outline-none sm:text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setSearch("")}
+                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {/* Categorias iguais às da loja */}
@@ -623,22 +612,6 @@ function AdminContent() {
                 />
               </div>
 
-              {/* Descrição */}
-              <div className="space-y-1.5">
-                <label htmlFor="admin-prod-desc" className="text-xs font-bold text-muted-foreground">
-                  Descrição
-                </label>
-                <textarea
-                  id="admin-prod-desc"
-                  rows={2}
-                  maxLength={240}
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                  placeholder="Ex: Pack com 6 garrafas long neck de 330ml geladas"
-                  className="adega-input w-full resize-none rounded-xl px-3.5 py-2 text-base font-medium outline-none sm:text-sm"
-                />
-              </div>
-
               {/* Categoria */}
               <div className="space-y-1.5">
                 <label htmlFor="admin-prod-cat" className="text-xs font-bold text-muted-foreground">
@@ -750,11 +723,13 @@ function AdminContent() {
 }
 
 function AdminPage() {
+  const initialAuth = Route.useLoaderData();
   return (
     <StaffAuthGate
       role="admin"
       title="Painel Admin • Adega da Vila"
       subtitle="Acesso restrito para edição de preços, fotos e catálogo."
+      initialAuth={initialAuth}
     >
       <AdminContent />
     </StaffAuthGate>

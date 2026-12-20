@@ -31,6 +31,11 @@ describe("StaffAuthGate sem aviso amarelo indesejado", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // ignore
+    }
     vi.restoreAllMocks();
   });
 
@@ -91,7 +96,7 @@ describe("StaffAuthGate sem aviso amarelo indesejado", () => {
   });
 
   it("falha de forma segura (fail-closed) se /api/auth/session retornar erro de rede ou HTTP 500", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({ ok: false }), {
         status: 500,
         headers: { "content-type": "application/json" },
@@ -120,6 +125,11 @@ describe("Segurança CSP e integridade de cancelamento/estorno", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // ignore
+    }
     vi.restoreAllMocks();
   });
 
@@ -433,6 +443,11 @@ describe("Estorno automático PIX/Cartão no Mercado Pago", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // ignore
+    }
     vi.restoreAllMocks();
   });
 

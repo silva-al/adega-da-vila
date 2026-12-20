@@ -52,6 +52,27 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+
+    // Auto-reload 1x se o navegador/PWA pediu um chunk JS antigo de antes do último deploy
+    if (typeof window !== "undefined") {
+      const msg = error instanceof Error ? error.message : String(error ?? "");
+      const isChunkLoadErr =
+        /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|error loading dynamically imported module/i.test(
+          msg,
+        );
+      if (isChunkLoadErr) {
+        try {
+          const reloadKey = "adega_chunk_reload_at";
+          const lastReload = Number(window.sessionStorage.getItem(reloadKey) ?? "0");
+          if (Date.now() - lastReload > 15_000) {
+            window.sessionStorage.setItem(reloadKey, String(Date.now()));
+            window.location.reload();
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+    }
   }, [error]);
 
   return (

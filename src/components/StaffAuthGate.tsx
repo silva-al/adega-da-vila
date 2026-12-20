@@ -4,61 +4,181 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 export type PanelRole = "admin" | "pedidos" | "motoboy";
 
+export interface InitialStaffAuthState {
+  authConfigured: boolean;
+  authenticated: boolean;
+}
+
 interface StaffAuthGateProps {
   role: PanelRole;
   title: string;
   subtitle: string;
+  initialAuth?: InitialStaffAuthState | null;
   children: ReactNode;
+}
+
+const SESSION_CACHE_KEY_PREFIX = "adega_staff_gate_cache_v1:";
+const SESSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas
+
+function readCachedAuthState(role: PanelRole): InitialStaffAuthState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${SESSION_CACHE_KEY_PREFIX}${role}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      authConfigured?: boolean;
+      authenticated?: boolean;
+      at?: number;
+    };
+    if (
+      typeof parsed.authenticated !== "boolean" ||
+      typeof parsed.authConfigured !== "boolean" ||
+      typeof parsed.at !== "number" ||
+      Date.now() - parsed.at > SESSION_CACHE_TTL_MS
+    ) {
+      return null;
+    }
+    return {
+      authConfigured: parsed.authConfigured,
+      authenticated: parsed.authenticated,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAuthState(role: PanelRole, state: InitialStaffAuthState) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      `${SESSION_CACHE_KEY_PREFIX}${role}`,
+      JSON.stringify({ ...state, at: Date.now() }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearCachedAuthState(role?: PanelRole) {
+  if (typeof window === "undefined") return;
+  try {
+    if (role) {
+      window.sessionStorage.removeItem(`${SESSION_CACHE_KEY_PREFIX}${role}`);
+      return;
+    }
+    for (const r of ["admin", "pedidos", "motoboy"] as const) {
+      window.sessionStorage.removeItem(`${SESSION_CACHE_KEY_PREFIX}${r}`);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function fetchStaffSessionStatus(
+  role: PanelRole,
+  signal?: AbortSignal,
+): Promise<InitialStaffAuthState> {
+  const maxAttempts = 3;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort();
+    signal?.addEventListener("abort", onParentAbort, { once: true });
+    const timer =
+      typeof window !== "undefined"
+        ? window.setTimeout(() => controller.abort(), 5000)
+        : setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(`/api/auth/session?role=${encodeURIComponent(role)}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { authConfigured?: boolean; authenticated?: boolean };
+      const result: InitialStaffAuthState = {
+        authConfigured: Boolean(data.authConfigured),
+        authenticated: Boolean(data.authenticated),
+      };
+      writeCachedAuthState(role, result);
+      return result;
+    } catch (err) {
+      lastErr = err;
+      if (signal?.aborted) throw err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 120 * attempt));
+      }
+    } finally {
+      signal?.removeEventListener("abort", onParentAbort);
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Falha ao verificar sessão");
 }
 
 export default function StaffAuthGate({
   role,
   title,
   subtitle,
+  initialAuth,
   children,
 }: StaffAuthGateProps) {
-  const [status, setStatus] = useState<"loading" | "locked" | "open" | "error">("loading");
-  const [authConfigured, setAuthConfigured] = useState(true);
+  const [status, setStatus] = useState<"loading" | "locked" | "open" | "error">(() => {
+    if (initialAuth) {
+      return initialAuth.authenticated ? "open" : "locked";
+    }
+    return "loading";
+  });
+  const [authConfigured, setAuthConfigured] = useState<boolean>(() =>
+    initialAuth ? initialAuth.authConfigured : true,
+  );
   const [sessionRetryCount, setSessionRetryCount] = useState(0);
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initialAuth && sessionRetryCount === 0) {
+      setAuthConfigured(initialAuth.authConfigured);
+      setStatus(initialAuth.authenticated ? "open" : "locked");
+      writeCachedAuthState(role, initialAuth);
+      return;
+    }
+
     let cancelled = false;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    setStatus("loading");
+    const cached = sessionRetryCount === 0 ? readCachedAuthState(role) : null;
+    if (cached && cached.authenticated) {
+      setAuthConfigured(cached.authConfigured);
+      setStatus("open");
+    } else {
+      setStatus("loading");
+    }
 
-    void fetch(`/api/auth/session?role=${encodeURIComponent(role)}`, {
-      credentials: "same-origin",
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
+    void fetchStaffSessionStatus(role, controller.signal)
+      .then((data) => {
+        if (cancelled) return;
+        setAuthConfigured(data.authConfigured);
+        setStatus(data.authenticated ? "open" : "locked");
       })
-      .then(
-        (data: { authConfigured?: boolean; authenticated?: boolean }) => {
-          if (cancelled) return;
-          const configured = Boolean(data.authConfigured);
-          setAuthConfigured(configured);
-          setStatus(data.authenticated ? "open" : "locked");
-        },
-      )
       .catch(() => {
         if (cancelled) return;
-        // Fail-secure: nunca libera painel restrito quando a verificação de sessão falha
+        // Se já havia cache válido na mesma aba e a rede oscilou momentaneamente, mantém aberto;
+        // caso contrário, fail-secure (nunca libera painel restrito sem sessão confirmada).
+        if (cached && cached.authenticated && !cached.authConfigured) {
+          setAuthConfigured(false);
+          setStatus("open");
+          return;
+        }
+        clearCachedAuthState(role);
         setStatus("error");
-      })
-      .finally(() => window.clearTimeout(timer));
+      });
 
     return () => {
       cancelled = true;
       controller.abort();
-      window.clearTimeout(timer);
     };
-  }, [role, sessionRetryCount]);
+  }, [role, initialAuth, sessionRetryCount]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -78,6 +198,7 @@ export default function StaffAuthGate({
         return;
       }
       setPin("");
+      writeCachedAuthState(role, { authConfigured: true, authenticated: true });
       setStatus("open");
     } catch {
       setError("Erro de conexão ao validar o acesso. Tente novamente.");
@@ -95,6 +216,7 @@ export default function StaffAuthGate({
     } catch {
       // ignore
     }
+    clearCachedAuthState();
     if (authConfigured) {
       setStatus("locked");
     }

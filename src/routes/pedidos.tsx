@@ -9,7 +9,8 @@ import {
   Store,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import StaffAuthGate from "@/components/StaffAuthGate";
+import StaffAuthGate, { fetchStaffSessionStatus } from "@/components/StaffAuthGate";
+import { getInitialStaffSessionFn } from "@/lib/staffSession";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   brl,
@@ -20,6 +21,16 @@ import {
 import { isOrderReadyForStorePreparation } from "@/lib/payments";
 
 export const Route = createFileRoute("/pedidos")({
+  loader: async () => {
+    try {
+      if (typeof window === "undefined") {
+        return await getInitialStaffSessionFn({ data: "pedidos" });
+      }
+      return await fetchStaffSessionStatus("pedidos");
+    } catch {
+      return null;
+    }
+  },
   head: () => ({
     meta: [
       { title: "Separar Pedidos • Adega da Vila" },
@@ -395,11 +406,13 @@ function SepararPedidosContent() {
 }
 
 function SepararPedidosPage() {
+  const initialAuth = Route.useLoaderData();
   return (
     <StaffAuthGate
       role="pedidos"
       title="Painel da Adega • Separar Pedidos"
       subtitle="Acesso restrito à equipe da Adega da Vila."
+      initialAuth={initialAuth}
     >
       <SepararPedidosContent />
     </StaffAuthGate>
