@@ -688,11 +688,11 @@ function ComboCustomizerSection({
                       : "border-white/10 bg-white/[0.03] hover:border-white/25"
                     }`}
                 >
-                  <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden p-0.5 sm:h-20 sm:w-20">
+                  <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-sm sm:h-20 sm:w-20">
                     <img
                       src={imgSrc}
                       alt={opt.name}
-                      className="max-h-full max-w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                      className="max-h-full max-w-full object-contain"
                     />
                   </div>
                   <span className="flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight text-foreground sm:text-xs">
