@@ -290,7 +290,7 @@ const ProductCard = memo(function ProductCard({
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-gradient-to-b from-white to-[#f6f3ec] text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
+        className={`relative w-full overflow-hidden bg-gradient-to-b from-white to-[#f6f3ec] text-left ${compact ? "h-20 sm:h-24" : "aspect-square"
           }`}
       >
         {!imgError ? (
@@ -337,7 +337,7 @@ const ProductCard = memo(function ProductCard({
       </button>
 
       {/* Content */}
-      <div className={`flex flex-col ${compact ? "p-2" : "flex-1 p-3 sm:p-3.5"}`}>
+      <div className={`flex flex-col ${compact ? "px-2 py-1.5" : "flex-1 p-2.5 sm:p-3"}`}>
         {!compact && (
           <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
             {p.cat}
@@ -346,17 +346,17 @@ const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`break-words text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+          className={`break-words text-left font-bold leading-tight tracking-tight transition hover:text-primary ${compact ? "text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
             }`}
         >
           {p.name}
         </button>
         {!compact && (
-          <p className="mt-1 break-words text-[11px] leading-snug text-muted-foreground">{p.desc}</p>
+          <p className="mt-0.5 break-words text-[11px] leading-snug text-muted-foreground">{p.desc}</p>
         )}
 
-        <div className={compact ? "pt-1.5" : "mt-auto pt-2.5"}>
-          <div className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <div className={compact ? "pt-1" : "pt-2"}>
+          <div className={`${compact ? "mb-1" : "mb-1.5"} flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5`}>
             <span className={`tabular-price font-display font-extrabold tracking-tight text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
