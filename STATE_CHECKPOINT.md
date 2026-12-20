@@ -5,7 +5,7 @@
 **Último commit antes deste checkpoint:** `7ad34e8` (`fix(baly): brighten baly-coco-acai.png for dark combo cards and bump cache to v=5`)
 
 ## Copão de 10 com Foto Nova, Símbolo em Grandes Marcas e Escolha de Sabores (Padrão Combo) — CONCLUÍDA
-- **`public/products/copao-de-10.jpg`**: substituída por foto profissional de estúdio (copo vermelho com gelo, gotículas de condensação e canudo preto em fundo escuro `#14110f`, cache `?v=3`), muito mais limpa no filtro do topo e nos cards dos produtos.
+- **`public/products/copao-de-10.jpg`**: substituída por foto profissional de estúdio (copo vermelho com gelo, gotículas de condensação e canudo preto em **fundo branco puro `#FFFFFF`**, cache `?v=4`), usada tanto no filtro do topo quanto nos 6 produtos.
 - **`public/brands/copao-de-10.svg`**: criado símbolo oficial estilizado do **Copão de 10** no mesmo padrão 200x200 arredondado das Grandes Marcas (Heineken, Corona, Brahma, Skol, etc.).
 - **`src/lib/store.ts`**:
   - Adicionada a marca **`Copão de 10`** em `BRANDS` (`/brands/copao-de-10.svg`), posicionada logo em primeiro lugar ao lado do card VIP **Combos** em **Grandes Marcas**.
