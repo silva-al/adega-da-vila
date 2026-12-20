@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:33 (-03:00)  
+**Última atualização:** 2026-12-20 18:35 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `88342eb` (`fix(combos): transparent Baly PNGs and ensure flavor titles on all combos`)
+**Último commit antes deste checkpoint:** `804f015` (`fix(combos): replace generic Energetico 1-6 labels with real Baly flavor names`)
+
+## Filtro da Aba Gin Corrigido (Sem Aparecer Vodka Absolut Original) — CONCLUÍDA
+- **`src/routes/index.tsx`**: alterado o filtro das abas `Whisky`, `Gin` e `Vodka` de `lower.includes("gin")` (que casava com `"Vodka Absolut Ori**gin**al 1L"`) para regex com word boundary (`/\bwhisky\b/`, `/\bgin\b/`, `/\bvodka\b/`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Substituição Automática de Nomes Genéricos (`Energético 1..6`) pelos Sabores Reais de Baly — CONCLUÍDA
 - **`src/routes/index.tsx`**: atualizado `resolveProductBalyOptions` para detectar também nomes genéricos (`/^energ[eé]tico\s*\d*$/i`, além de vazios) e substituir automaticamente por `CANONICAL_BALY_OPTIONS` com os 6 sabores reais (`Morango & Pêssego`, `Coco & Açaí`, `Melancia`, `Maçã Verde`, `Tropical`, `Tradicional`) e fotos transparentes (`?v=2`).

@@ -3662,9 +3662,9 @@ function Index() {
                     {list
                       .filter((p) => {
                         const lower = p.name.toLowerCase();
-                        if (comboTab === "whisky") return lower.includes("whisky");
-                        if (comboTab === "gin") return lower.includes("gin");
-                        if (comboTab === "vodka") return lower.includes("vodka");
+                        if (comboTab === "whisky") return /\bwhisky\b/.test(lower);
+                        if (comboTab === "gin") return /\bgin\b/.test(lower);
+                        if (comboTab === "vodka") return /\bvodka\b/.test(lower);
                         return true;
                       })
                       .map((p) => {
