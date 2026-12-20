@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 16:39 (-03:00)  
+**Última atualização:** 2026-12-20 17:13 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `43cecf1` (`feat(gins,combo): add Eternity/Dober gin flavors, 3-step combo selector and admin flavor overrides`)
+**Último commit antes deste checkpoint:** `1a33f7e` (`fix(combos): keep Todos, Whisky, Gin and Vodka tabs on a single horizontal row`)
+
+## Cards Uniformes Sem Moldura/Fundo nos Combos (Gin + Baly) e Abas Separadas (Whisky / Gin / Vodka) — CONCLUÍDA
+- **Remoção de fundo e recorte transparente (`public/products/gins/*.png`, `public/products/baly-2l.png`)**:
+  - Removido o fundo branco/escuro de todas as 13 imagens de Gin e criada `public/products/baly-2l.png` com fundo 100% transparente e cache-busting (`?v=3`).
+- **Cards de seleção de sabor do Gin e do Baly (`src/routes/index.tsx`)**:
+  - Padronizado o tamanho de todos os cards (`h-full w-full`, área de imagem `h-28` e rótulo com `min-h-[2rem]`).
+  - Removida a caixinha/borda interna com gradiente (`rounded-xl border bg-gradient-to-b`) e o emoji sobreposto nos cards do Baly e do Gin, exibindo apenas a garrafa recortada.
+- **Divisão dos Combos e limpeza de textos (`src/routes/index.tsx`)**:
+  - Separadas as abas de filtro de combos em uma única linha horizontal: **Todos**, **🥃 Whisky**, **🍸 Gin** e **🧊 Vodka**.
+  - Removidos o subtítulo `"Todo Combo inclui..."` e os rótulos `"GIN / VODKA"` / `"WHISKY"` dos cards VIP.
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/lib/store.ts`, `public/products/baly-2l.png`, `public/products/gins/*.png`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar o deploy automático a partir de `origin/main` e validar no celular.
 
 ## Sincronização de Produtos Customizados / Sabores Entre Celulares (`product_overrides`) — CONCLUÍDA
 - **`src/lib/store.ts`**: corrigido `fetchProductOverridesFromSupabase()` para preservar `isCustom`, `cat`, `desc`, `brand`, `comboBalyFlavors` e `comboIceFlavors` locais ao sincronizar com o Supabase (evitando que o sync remoto apague campos extras ainda não presentes na tabela remota ou oculte produtos criados no `/admin` em outros dispositivos).

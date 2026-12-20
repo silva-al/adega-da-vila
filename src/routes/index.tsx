@@ -195,10 +195,10 @@ const ICE_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent:
 };
 
 const BALY_FLAVOR_VISUALS: Record<string, { image: string; emoji: string; accent: string }> = {
-  Tradicional: { image: "/products/baly-2l.jpg", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
-  "Morango & Pêssego": { image: "/products/baly-2l.jpg", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
-  Tropical: { image: "/products/baly-2l.jpg", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
-  Melancia: { image: "/products/baly-2l.jpg", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
+  Tradicional: { image: "/products/baly-2l.png?v=3", emoji: "⚡", accent: "from-amber-400/25 to-white/5 border-amber-400/40" },
+  "Morango & Pêssego": { image: "/products/baly-2l.png?v=3", emoji: "🍑", accent: "from-pink-400/25 to-white/5 border-pink-400/40" },
+  Tropical: { image: "/products/baly-2l.png?v=3", emoji: "🍍", accent: "from-yellow-400/25 to-white/5 border-yellow-400/40" },
+  Melancia: { image: "/products/baly-2l.png?v=3", emoji: "🍉", accent: "from-rose-500/25 to-white/5 border-rose-400/40" },
 };
 
 interface ComboCartItem {
@@ -2014,8 +2014,8 @@ function Index() {
         : null);
     const validatedGps =
       preciseGps &&
-      (!matchingGeo ||
-        haversineMeters(matchingGeo.lat, matchingGeo.lng, preciseGps.lat, preciseGps.lng) <= 1000)
+        (!matchingGeo ||
+          haversineMeters(matchingGeo.lat, matchingGeo.lng, preciseGps.lat, preciseGps.lng) <= 1000)
         ? preciseGps
         : null;
     const initialCoords = validatedGps ?? matchingGeo;
@@ -2024,17 +2024,17 @@ function Index() {
       pixOverride?.distanceKmOverride ??
       (initialCoords
         ? Number(
-            (
-              (haversineMeters(
-                ADEGA_ORIGIN.lat,
-                ADEGA_ORIGIN.lng,
-                initialCoords.lat,
-                initialCoords.lng,
-              ) *
-                1.25) /
-              1000
-            ).toFixed(1),
-          )
+          (
+            (haversineMeters(
+              ADEGA_ORIGIN.lat,
+              ADEGA_ORIGIN.lng,
+              initialCoords.lat,
+              initialCoords.lng,
+            ) *
+              1.25) /
+            1000
+          ).toFixed(1),
+        )
         : selectedZone.distanciaKm);
     const resolvedFee = pixOverride?.feeOverride ?? fee;
 
@@ -2191,32 +2191,32 @@ function Index() {
         useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
       const useGps =
         preciseGps &&
-        (!resolvedCoords ||
-          haversineMeters(
-            resolvedCoords.lat,
-            resolvedCoords.lng,
-            preciseGps.lat,
-            preciseGps.lng,
-          ) <= 1000)
+          (!resolvedCoords ||
+            haversineMeters(
+              resolvedCoords.lat,
+              resolvedCoords.lng,
+              preciseGps.lat,
+              preciseGps.lng,
+            ) <= 1000)
           ? preciseGps
           : null;
       const activeCoords = useGps ?? resolvedCoords;
       const resolvedKm = activeCoords
         ? Math.max(
-            0.2,
-            Number(
-              (
-                (haversineMeters(
-                  ADEGA_ORIGIN.lat,
-                  ADEGA_ORIGIN.lng,
-                  activeCoords.lat,
-                  activeCoords.lng,
-                ) *
-                  1.25) /
-                1000
-              ).toFixed(1),
-            ),
-          )
+          0.2,
+          Number(
+            (
+              (haversineMeters(
+                ADEGA_ORIGIN.lat,
+                ADEGA_ORIGIN.lng,
+                activeCoords.lat,
+                activeCoords.lng,
+              ) *
+                1.25) /
+              1000
+            ).toFixed(1),
+          ),
+        )
         : deliveryDistanceInfo.km;
       const resolvedFee = calculateDeliveryFeeByKm(resolvedKm, {
         isAfterMidnight,
@@ -2399,7 +2399,7 @@ function Index() {
   // sem roubar foco enquanto o cliente digita e sem criar pedidos fantasmas em outras abas
   const hasVerifiedAddressForAutoPix = Boolean(
     (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()) ||
-      (useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150),
+    (useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150),
   );
   const canAutoStartPix =
     cartOpen &&
@@ -3016,216 +3016,214 @@ function Index() {
         {!search.trim() && (
           <>
             <section className="mb-4">
-          <div className="grid grid-flow-col grid-rows-2 auto-cols-[124px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[156px] sm:gap-3">
-            {CATEGORIES.map((c) => {
-              const active = cat === c.id;
-              const isComboTile = c.id === "Combos";
-              if (isComboTile) {
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setSearch("");
-                      setSelectedBrand(null);
-                      setCat("Combos");
-                      scrollToCatalog();
-                    }}
-                    className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
-                  >
-                    <div
-                      className={`relative flex h-20 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-24 sm:p-1.5 ${active
-                          ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
-                          : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
-                        }`}
-                    >
-                      <div className="flex items-center justify-between px-0.5">
-                        <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1.5 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
-                          Especial
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[124px] gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:auto-cols-[156px] sm:gap-3">
+                {CATEGORIES.map((c) => {
+                  const active = cat === c.id;
+                  const isComboTile = c.id === "Combos";
+                  if (isComboTile) {
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          setSelectedBrand(null);
+                          setCat("Combos");
+                          scrollToCatalog();
+                        }}
+                        className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                      >
+                        <div
+                          className={`relative flex h-20 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-24 sm:p-1.5 ${active
+                            ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
+                            : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
+                            }`}
+                        >
+                          <div className="flex items-center justify-between px-0.5">
+                            <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1.5 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
+                              Especial
+                            </span>
+                            <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
+                          </div>
+                          <div className="grid grid-cols-3 gap-1">
+                            {c.images.map((img, idx) => (
+                              <div
+                                key={idx}
+                                className="flex h-11 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-14"
+                              >
+                                <img
+                                  src={img}
+                                  alt={c.label}
+                                  className="h-full w-full object-contain"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <span className="line-clamp-1 text-[11px] font-bold text-amber-300 sm:text-xs">
+                          {c.label}
                         </span>
-                        <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-1">
-                        {c.images.map((img, idx) => (
-                          <div
-                            key={idx}
-                            className="flex h-11 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 shadow-sm sm:h-14"
-                          >
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        if (c.id === "Todas") {
+                          resetToHome();
+                        } else {
+                          setSearch("");
+                          setCat(c.id);
+                          if (c.id !== "Cervejas") setSelectedBrand(null);
+                          scrollToCatalog();
+                        }
+                      }}
+                      className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
+                    >
+                      <div
+                        className={`relative flex h-20 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-24 sm:px-1.5 ${active
+                          ? "border-primary ring-2 ring-primary/40 shadow-glow"
+                          : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
+                          }`}
+                      >
+                        {c.badge && (
+                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
+                            {c.badge}
+                          </span>
+                        )}
+                        <div
+                          className={`flex h-full w-full items-center justify-center ${c.images.length >= 5
+                            ? "-space-x-2.5 sm:-space-x-2"
+                            : c.images.length >= 3
+                              ? "-space-x-2"
+                              : "-space-x-1.5"
+                            }`}
+                        >
+                          {c.images.map((img, idx) => (
                             <img
+                              key={idx}
                               src={img}
                               alt={c.label}
-                              className="h-full w-full object-contain"
+                              className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${c.images.length >= 5
+                                ? "h-16 w-8 sm:h-20 sm:w-10"
+                                : c.images.length >= 3
+                                  ? "h-16 w-11 sm:h-20 sm:w-14"
+                                  : "h-16 w-14 sm:h-20 sm:w-16"
+                                }`}
                             />
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <span className="line-clamp-1 text-[11px] font-bold text-amber-300 sm:text-xs">
-                      {c.label}
-                    </span>
-                  </button>
-                );
-              }
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    if (c.id === "Todas") {
-                      resetToHome();
-                    } else {
-                      setSearch("");
-                      setCat(c.id);
-                      if (c.id !== "Cervejas") setSelectedBrand(null);
-                      scrollToCatalog();
-                    }
-                  }}
-                  className="group flex flex-col items-center gap-1.5 text-center transition active:scale-95"
-                >
-                  <div
-                    className={`relative flex h-20 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-1 py-1 shadow-md transition duration-200 sm:h-24 sm:px-1.5 ${active
-                        ? "border-primary ring-2 ring-primary/40 shadow-glow"
-                        : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
-                      }`}
-                  >
-                    {c.badge && (
-                      <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
-                        {c.badge}
-                      </span>
-                    )}
-                    <div
-                      className={`flex h-full w-full items-center justify-center ${
-                        c.images.length >= 5
-                          ? "-space-x-2.5 sm:-space-x-2"
-                          : c.images.length >= 3
-                            ? "-space-x-2"
-                            : "-space-x-1.5"
-                      }`}
-                    >
-                      {c.images.map((img, idx) => (
-                        <img
-                          key={idx}
-                          src={img}
-                          alt={c.label}
-                          className={`shrink-0 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-105 ${
-                            c.images.length >= 5
-                              ? "h-16 w-8 sm:h-20 sm:w-10"
-                              : c.images.length >= 3
-                                ? "h-16 w-11 sm:h-20 sm:w-14"
-                                : "h-16 w-14 sm:h-20 sm:w-16"
+                      <span
+                        className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
                           }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <span
-                    className={`line-clamp-1 text-[11px] font-bold sm:text-xs ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
-                      }`}
-                  >
-                    {c.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Grandes Marcas (Logo acima para o cliente escolher) */}
-        <section className="mb-5">
-          <div className="mb-2.5 flex items-baseline justify-between">
-            <div>
-              <h2 className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
-                Cerveja Gelada
-              </h2>
-              <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-                Grandes Marcas
-              </p>
-            </div>
-            {selectedBrand && (
-              <button
-                onClick={() => setSelectedBrand(null)}
-                className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition hover:bg-primary/25"
-              >
-                Marca: {selectedBrand} ✕
-              </button>
-            )}
-          </div>
-
-          <div className="flex gap-3 overflow-x-auto pb-1.5 scrollbar-none">
-            {/* First card in Grandes Marcas: VIP Combos */}
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setSelectedBrand(null);
-                const next = cat === "Combos" ? "Todas" : "Combos";
-                setCat(next);
-                if (next !== "Todas") scrollToCatalog();
-              }}
-              aria-label="Abrir Combos de Whisky e Gin"
-              className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
-            >
-              <div
-                className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center shadow-lg transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
-                    ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
-                    : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
-                  }`}
-              >
-                <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/20 blur-lg" />
-                <Crown className="relative h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
-                <span className="relative mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
-                  COMBO
-                </span>
-                <span className="relative text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
-                  Whisky &amp; Gin
-                </span>
+                      >
+                        {c.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <span
-                className={`text-[11px] font-bold ${cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
-                  }`}
-              >
-                Combos
-              </span>
-            </button>
+            </section>
 
-            {BRANDS.map((b) => {
-              const active = selectedBrand === b.id;
-              return (
+            {/* Grandes Marcas (Logo acima para o cliente escolher) */}
+            <section className="mb-5">
+              <div className="mb-2.5 flex items-baseline justify-between">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
+                    Cerveja Gelada
+                  </h2>
+                  <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
+                    Grandes Marcas
+                  </p>
+                </div>
+                {selectedBrand && (
+                  <button
+                    onClick={() => setSelectedBrand(null)}
+                    className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition hover:bg-primary/25"
+                  >
+                    Marca: {selectedBrand} ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-3 overflow-x-auto pb-1.5 scrollbar-none">
+                {/* First card in Grandes Marcas: VIP Combos */}
                 <button
-                  key={b.id}
+                  type="button"
                   onClick={() => {
-                    const next = active ? null : b.id;
                     setSearch("");
-                    setCat("Todas");
-                    setSelectedBrand(next);
-                    if (next) scrollToCatalog();
+                    setSelectedBrand(null);
+                    const next = cat === "Combos" ? "Todas" : "Combos";
+                    setCat(next);
+                    if (next !== "Todas") scrollToCatalog();
                   }}
-                  aria-label={`Filtrar por ${b.name}`}
-                  className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${active ? "opacity-100" : "opacity-90 hover:opacity-100"
-                    }`}
+                  aria-label="Abrir Combos de Whisky e Gin"
+                  className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
                 >
                   <div
-                    className={`h-20 w-20 overflow-hidden rounded-2xl border shadow-md transition duration-200 sm:h-24 sm:w-24 ${active
-                        ? "border-primary ring-2 ring-primary/45 shadow-glow"
-                        : "border-white/12 group-hover:-translate-y-0.5 group-hover:border-primary/60"
+                    className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center shadow-lg transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
+                      ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
+                      : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                       }`}
                   >
-                    <img
-                      src={b.image}
-                      alt={b.name}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                    />
+                    <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/20 blur-lg" />
+                    <Crown className="relative h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
+                    <span className="relative mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
+                      COMBO
+                    </span>
+                    <span className="relative text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
+                      Whisky &amp; Gin
+                    </span>
                   </div>
                   <span
-                    className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                    className={`text-[11px] font-bold ${cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
                       }`}
                   >
-                    {b.name}
+                    Combos
                   </span>
                 </button>
-              );
-            })}
-          </div>
-        </section>
+
+                {BRANDS.map((b) => {
+                  const active = selectedBrand === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      onClick={() => {
+                        const next = active ? null : b.id;
+                        setSearch("");
+                        setCat("Todas");
+                        setSelectedBrand(next);
+                        if (next) scrollToCatalog();
+                      }}
+                      aria-label={`Filtrar por ${b.name}`}
+                      className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${active ? "opacity-100" : "opacity-90 hover:opacity-100"
+                        }`}
+                    >
+                      <div
+                        className={`h-20 w-20 overflow-hidden rounded-2xl border shadow-md transition duration-200 sm:h-24 sm:w-24 ${active
+                          ? "border-primary ring-2 ring-primary/45 shadow-glow"
+                          : "border-white/12 group-hover:-translate-y-0.5 group-hover:border-primary/60"
+                          }`}
+                      >
+                        <img
+                          src={b.image}
+                          alt={b.name}
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                      <span
+                        className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                          }`}
+                      >
+                        {b.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           </>
         )}
 
@@ -3305,8 +3303,8 @@ function Index() {
                             type="button"
                             onClick={() => setComboTab(tab.id)}
                             className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold transition ${comboTab === tab.id
-                                ? "adega-btn-primary"
-                                : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
+                              ? "adega-btn-primary"
+                              : "border border-amber-500/30 bg-black/40 text-amber-200 hover:border-amber-400"
                               }`}
                           >
                             {tab.label}
@@ -3431,96 +3429,96 @@ function Index() {
 
         {/* Horizontal Category Carousels (only when no filter is active) */}
         {!hasActiveFilter && (
-        <div id="catalogo" className="space-y-5">
-          {orderedSections.map((sec) => {
-            const secItems = dedupedSectionProducts[sec.id] ?? [];
-            if (sec.id === "combos" && secItems.length > 0) {
-              return (
-                <section
-                  key={sec.id}
-                  className="adega-card-vip rounded-3xl p-4 sm:p-5"
-                >
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="grid h-6 w-6 place-items-center rounded-lg bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/30">
-                        <Crown className="h-3.5 w-3.5" />
-                      </span>
-                      <h2 className="bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-widest text-transparent uppercase sm:text-sm">
-                        {sec.title}
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedBrand(null);
-                        setCat("Combos");
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                      }}
-                      className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-500/20"
-                    >
-                      Ver Cardápio VIP →
-                    </button>
-                  </div>
-                  <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
-                    {secItems.map((p) => (
-                      <div
-                        key={`home-vip-${p.id}`}
-                        className="adega-card-hover flex w-[158px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2.5 sm:w-[174px]"
+          <div id="catalogo" className="space-y-5">
+            {orderedSections.map((sec) => {
+              const secItems = dedupedSectionProducts[sec.id] ?? [];
+              if (sec.id === "combos" && secItems.length > 0) {
+                return (
+                  <section
+                    key={sec.id}
+                    className="adega-card-vip rounded-3xl p-4 sm:p-5"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="grid h-6 w-6 place-items-center rounded-lg bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/30">
+                          <Crown className="h-3.5 w-3.5" />
+                        </span>
+                        <h2 className="bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-widest text-transparent uppercase sm:text-sm">
+                          {sec.title}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedBrand(null);
+                          setCat("Combos");
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-500/20"
                       >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProduct(p)}
-                          className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
+                        Ver Cardápio VIP →
+                      </button>
+                    </div>
+                    <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+                      {secItems.map((p) => (
+                        <div
+                          key={`home-vip-${p.id}`}
+                          className="adega-card-hover flex w-[158px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2.5 sm:w-[174px]"
                         >
-                          <img
-                            src={p.image}
-                            alt={p.name}
-                            className="h-full w-full object-contain"
-                          />
-                        </button>
-                        <p className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-snug text-amber-50">
-                          {p.name}
-                        </p>
-                        <p className="tabular-price mt-1 text-[11px] font-semibold text-amber-200/80">
-                          Garrafa {brl(p.price)}
-                        </p>
-                        {p.comboPrice != null ? (
                           <button
                             type="button"
                             onClick={() => setSelectedProduct(p)}
-                            className="adega-btn-primary tabular-price mt-1.5 w-full rounded-xl py-1.5 text-[11px] font-black"
+                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
                           >
-                            Combo {brl(p.comboPrice)}
+                            <img
+                              src={p.image}
+                              alt={p.name}
+                              className="h-full w-full object-contain"
+                            />
                           </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => change(p.id, 1)}
-                            className="tabular-price mt-1.5 w-full rounded-xl border border-amber-500/40 bg-black/50 py-1.5 text-[11px] font-extrabold text-amber-200 transition hover:border-amber-400"
-                          >
-                            + Garrafa {brl(p.price)}
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                          <p className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-snug text-amber-50">
+                            {p.name}
+                          </p>
+                          <p className="tabular-price mt-1 text-[11px] font-semibold text-amber-200/80">
+                            Garrafa {brl(p.price)}
+                          </p>
+                          {p.comboPrice != null ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProduct(p)}
+                              className="adega-btn-primary tabular-price mt-1.5 w-full rounded-xl py-1.5 text-[11px] font-black"
+                            >
+                              Combo {brl(p.comboPrice)}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => change(p.id, 1)}
+                              className="tabular-price mt-1.5 w-full rounded-xl border border-amber-500/40 bg-black/50 py-1.5 text-[11px] font-extrabold text-amber-200 transition hover:border-amber-400"
+                            >
+                              + Garrafa {brl(p.price)}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              }
+              return (
+                <HorizontalShelf
+                  key={sec.id}
+                  title={sec.title}
+                  catId={sec.catId}
+                  products={secItems}
+                  cart={cart}
+                  onChange={change}
+                  onSelect={setSelectedProduct}
+                  onViewAllCat={handleViewAllSection}
+                />
               );
-            }
-            return (
-              <HorizontalShelf
-                key={sec.id}
-                title={sec.title}
-                catId={sec.catId}
-                products={secItems}
-                cart={cart}
-                onChange={change}
-                onSelect={setSelectedProduct}
-                onViewAllCat={handleViewAllSection}
-              />
-            );
-          })}
-        </div>
+            })}
+          </div>
         )}
       </main>
 
@@ -3604,8 +3602,8 @@ function Index() {
                       type="button"
                       onClick={() => setPurchaseMode("bottle")}
                       className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "bottle"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                        ? "border-primary bg-primary/15 text-primary shadow-sm"
+                        : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span className="block">Só a Garrafa</span>
@@ -3615,8 +3613,8 @@ function Index() {
                       type="button"
                       onClick={() => setPurchaseMode("combo")}
                       className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "combo"
-                          ? "border-primary bg-primary/15 text-primary shadow-sm"
-                          : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
+                        ? "border-primary bg-primary/15 text-primary shadow-sm"
+                        : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span className="block">{selectedProduct.comboLabel ?? "Combo"}</span>
@@ -3736,23 +3734,26 @@ function Index() {
                             </span>
                           )}
                         </div>
-                        <div className={`grid gap-2.5 ${ginFlavorList.length === 1 ? "max-w-[200px] grid-cols-1" : ginFlavorList.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                           {ginFlavorList.map((gf) => {
                             const selected = ginFlavor === gf.name;
+                            const ginImgSrc =
+                              gf.image.startsWith("/products/gins/") && !gf.image.includes("?")
+                                ? `${gf.image}?v=3`
+                                : gf.image;
                             return (
                               <button
                                 key={gf.name}
                                 type="button"
                                 onClick={() => setGinFlavor(gf.name)}
-                                className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
-                                  selected
-                                    ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
-                                    : "border-white/10 bg-white/[0.03] hover:border-white/25"
-                                }`}
+                                className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${selected
+                                  ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
+                                  : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                                  }`}
                               >
                                 <div className="relative flex h-28 w-full items-center justify-center overflow-hidden p-1">
                                   <img
-                                    src={gf.image}
+                                    src={ginImgSrc}
                                     alt={`${selectedProduct.name} ${gf.name}`}
                                     className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                                   />
@@ -3789,7 +3790,7 @@ function Index() {
                           {balyFlavorList.map((flavor) => {
                             const selected = balyFlavor === flavor;
                             const vis = BALY_FLAVOR_VISUALS[flavor] ?? {
-                              image: "/products/baly-2l.jpg",
+                              image: "/products/baly-2l.png?v=3",
                               emoji: "⚡",
                               accent: "from-amber-400/20 to-white/5 border-amber-400/30",
                             };
@@ -3798,23 +3799,19 @@ function Index() {
                                 key={flavor}
                                 type="button"
                                 onClick={() => setBalyFlavor(flavor)}
-                                className={`flex flex-col items-center gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${
-                                  selected
-                                    ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
-                                    : "border-white/10 bg-white/[0.03] hover:border-white/25"
-                                }`}
+                                className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl border p-2.5 text-center transition active:scale-[0.98] ${selected
+                                  ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
+                                  : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                                  }`}
                               >
-                                <div className={`relative h-16 w-full overflow-hidden rounded-xl border bg-gradient-to-b p-1.5 ${vis.accent}`}>
+                                <div className="relative flex h-28 w-full items-center justify-center overflow-hidden p-1">
                                   <img
                                     src={vis.image}
                                     alt={`Baly ${flavor}`}
-                                    className="h-full w-full object-contain"
+                                    className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                                   />
-                                  <span className="absolute right-1.5 bottom-1 text-base drop-shadow">
-                                    {vis.emoji}
-                                  </span>
                                 </div>
-                                <span className="text-xs font-bold leading-tight text-foreground">
+                                <span className="flex min-h-[2rem] items-center justify-center text-xs font-bold leading-tight text-foreground">
                                   {flavor}
                                 </span>
                               </button>
@@ -3840,11 +3837,10 @@ function Index() {
                           </p>
                         </div>
                         <span
-                          className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
-                            totalIce === targetIceCount
-                              ? "bg-emerald-500/15 text-emerald-400"
-                              : "bg-amber-500/15 text-amber-400"
-                          }`}
+                          className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${totalIce === targetIceCount
+                            ? "bg-emerald-500/15 text-emerald-400"
+                            : "bg-amber-500/15 text-amber-400"
+                            }`}
                         >
                           {totalIce}/{targetIceCount} gelos
                         </span>
@@ -3881,11 +3877,10 @@ function Index() {
                           return (
                             <div
                               key={flavor}
-                              className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 transition ${
-                                q > 0
-                                  ? "border-primary/45 bg-primary/10"
-                                  : "border-white/10 bg-white/[0.03]"
-                              }`}
+                              className={`flex items-center justify-between gap-3 rounded-2xl border p-2.5 transition ${q > 0
+                                ? "border-primary/45 bg-primary/10"
+                                : "border-white/10 bg-white/[0.03]"
+                                }`}
                             >
                               <div className="flex min-w-0 items-center gap-3">
                                 <div className="relative h-14 w-12 shrink-0">
@@ -4088,14 +4083,14 @@ function Index() {
             <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
               <span
                 className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
-                    ? "bg-amber-400"
-                    : "bg-emerald-400"
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
                   }`}
               />
               <span
                 className={`relative inline-flex h-2 w-2 rounded-full ${trackingOrder.status === "PENDENTE" || trackingOrder.status === "PREPARANDO"
-                    ? "bg-amber-400"
-                    : "bg-emerald-400"
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
                   }`}
               />
             </span>
@@ -4179,18 +4174,17 @@ function Index() {
 
               <div className="my-6 space-y-4">
                 {cancelledTrackingOrder.metodoPgto === "PIX" ||
-                cancelledTrackingOrder.metodoPgto === "CARTAO_CREDITO" ||
-                cancelledTrackingOrder.metodoPgto === "CARTAO_DEBITO" ? (
+                  cancelledTrackingOrder.metodoPgto === "CARTAO_CREDITO" ||
+                  cancelledTrackingOrder.metodoPgto === "CARTAO_DEBITO" ? (
                   <div
-                    className={`rounded-3xl border p-5 text-center space-y-3 ${
-                      cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
-                        ? "border-emerald-500/40 bg-emerald-500/10"
-                        : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
-                          ? "border-destructive/40 bg-destructive/10"
-                          : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
-                            ? "border-white/10 bg-white/5"
-                            : "border-amber-500/35 bg-amber-500/10"
-                    }`}
+                    className={`rounded-3xl border p-5 text-center space-y-3 ${cancelledTrackingOrder.pagamento?.status === "ESTORNADO"
+                      ? "border-emerald-500/40 bg-emerald-500/10"
+                      : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
+                        ? "border-destructive/40 bg-destructive/10"
+                        : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
+                          ? "border-white/10 bg-white/5"
+                          : "border-amber-500/35 bg-amber-500/10"
+                      }`}
                   >
                     <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-black/30">
                       {cancelledTrackingOrder.pagamento?.status === "ESTORNADO" ? (
@@ -4217,10 +4211,10 @@ function Index() {
                         ? getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).completedTimeline
                         : cancelledTrackingOrder.pagamento?.status === "FALHA_ESTORNO"
                           ? cancelledTrackingOrder.pagamento.refundError ||
-                            "Toque abaixo para tentar estornar novamente."
+                          "Toque abaixo para tentar estornar novamente."
                           : cancelledTrackingOrder.pagamento?.status === "NAO_APLICAVEL"
                             ? cancelledTrackingOrder.pagamento?.refundMessage ||
-                              "Nenhuma cobrança foi realizada."
+                            "Nenhuma cobrança foi realizada."
                             : getRefundCustomerGuidance(cancelledTrackingOrder.metodoPgto).inProgressSubtitle}
                     </p>
                     {cancelledTrackingOrder.pagamento?.refundId && (
@@ -4394,16 +4388,14 @@ function Index() {
 
                     <div className="flex flex-col items-end gap-1">
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black ${
-                          trackingDriverLive.isLive
-                            ? "bg-emerald-500 text-black"
-                            : "border border-amber-400/40 bg-amber-500/15 text-amber-300"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-black ${trackingDriverLive.isLive
+                          ? "bg-emerald-500 text-black"
+                          : "border border-amber-400/40 bg-amber-500/15 text-amber-300"
+                          }`}
                       >
                         <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            trackingDriverLive.isLive ? "bg-black animate-ping" : "bg-amber-400"
-                          }`}
+                          className={`h-1.5 w-1.5 rounded-full ${trackingDriverLive.isLive ? "bg-black animate-ping" : "bg-amber-400"
+                            }`}
                         />
                         {trackingDriverLive.isLive
                           ? trackingDriverLive.isAtStore
@@ -4449,20 +4441,18 @@ function Index() {
                             return (
                               <div key={st.n} className="flex flex-col items-center gap-1.5 text-center">
                                 <div
-                                  className={`h-1.5 w-full rounded-full transition-all ${
-                                    done
-                                      ? "bg-gradient-to-r from-emerald-500 to-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.5)]"
-                                      : "bg-white/10"
-                                  }`}
+                                  className={`h-1.5 w-full rounded-full transition-all ${done
+                                    ? "bg-gradient-to-r from-emerald-500 to-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.5)]"
+                                    : "bg-white/10"
+                                    }`}
                                 />
                                 <span
-                                  className={`text-[11px] font-extrabold tracking-tight ${
-                                    current
-                                      ? "text-emerald-300"
-                                      : done
-                                        ? "text-white/90"
-                                        : "text-white/40"
-                                  }`}
+                                  className={`text-[11px] font-extrabold tracking-tight ${current
+                                    ? "text-emerald-300"
+                                    : done
+                                      ? "text-white/90"
+                                      : "text-white/40"
+                                    }`}
                                 >
                                   {st.label}
                                 </span>
@@ -4545,8 +4535,8 @@ function Index() {
                           </p>
                           <p className="text-[11px] leading-relaxed text-white/75">
                             {trackingOrder.metodoPgto === "PIX" ||
-                            trackingOrder.metodoPgto === "CARTAO_DEBITO" ||
-                            trackingOrder.metodoPgto === "CARTAO_CREDITO"
+                              trackingOrder.metodoPgto === "CARTAO_DEBITO" ||
+                              trackingOrder.metodoPgto === "CARTAO_CREDITO"
                               ? "Se você pagou via Pix, Débito ou Crédito, o estorno é solicitado automaticamente na hora pelo Mercado Pago."
                               : "O pedido será cancelado imediatamente."}
                           </p>
@@ -4659,10 +4649,10 @@ function Index() {
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${o.status === "CANCELADO"
-                            ? "bg-destructive/15 text-destructive"
-                            : isAwaitingOnlinePayment(o)
-                              ? "bg-amber-500/20 text-amber-300"
-                              : "bg-accent/15 text-accent"
+                          ? "bg-destructive/15 text-destructive"
+                          : isAwaitingOnlinePayment(o)
+                            ? "bg-amber-500/20 text-amber-300"
+                            : "bg-accent/15 text-accent"
                           }`}
                       >
                         {o.status === "CANCELADO" ? (
@@ -4807,15 +4797,14 @@ function Index() {
                         o.metodoPgto === "CARTAO_CREDITO" ||
                         o.metodoPgto === "CARTAO_DEBITO") && (
                         <div
-                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${
-                            o.pagamento?.status === "ESTORNADO"
-                              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                              : o.pagamento?.status === "NAO_APLICAVEL"
-                                ? "border-border bg-muted/40 text-muted-foreground"
-                                : o.pagamento?.status === "FALHA_ESTORNO"
-                                  ? "border-destructive/35 bg-destructive/10 text-destructive"
-                                  : "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                          }`}
+                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${o.pagamento?.status === "ESTORNADO"
+                            ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                            : o.pagamento?.status === "NAO_APLICAVEL"
+                              ? "border-border bg-muted/40 text-muted-foreground"
+                              : o.pagamento?.status === "FALHA_ESTORNO"
+                                ? "border-destructive/35 bg-destructive/10 text-destructive"
+                                : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                            }`}
                         >
                           <p>
                             {o.pagamento?.status === "ESTORNADO"
@@ -5277,8 +5266,8 @@ function Index() {
                         }
                       }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "PIX"
-                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
-                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
+                        ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                        : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <QrCode className="h-4 w-4" />
@@ -5291,8 +5280,8 @@ function Index() {
                         setPaymentMethod("PAGAR_NA_ENTREGA");
                       }}
                       className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 font-extrabold transition ${paymentMethod === "PAGAR_NA_ENTREGA"
-                          ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
-                          : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
+                        ? "border-primary bg-primary/20 text-primary shadow-sm ring-1 ring-primary/45"
+                        : "border-white/15 bg-white/[0.06] text-white hover:border-white/30"
                         }`}
                     >
                       <Bike className="h-4 w-4" />
@@ -5316,7 +5305,7 @@ function Index() {
                             </div>
 
                             {pendingPixPayment.qrCodeBase64 &&
-                            pixImageErrorForId !== pendingPixPayment.mpPaymentId ? (
+                              pixImageErrorForId !== pendingPixPayment.mpPaymentId ? (
                               <img
                                 src={`data:image/png;base64,${pendingPixPayment.qrCodeBase64}`}
                                 alt="QR Code Pix"
@@ -5487,29 +5476,29 @@ function Index() {
                   )}
 
                   {!(paymentMethod === "PIX" && isMercadoPagoConfigured && pendingPixPayment) && (
-                      <button
-                        disabled={!customAddress.trim() || pixGenerating}
-                        onClick={() => {
-                          if (paymentMethod === "PIX" && isMercadoPagoConfigured) {
-                            void handleStartPixPayment();
-                          } else {
-                            void verifyCheckoutAddressAsync().then((verified) => {
-                              if (!verified) return;
-                              handleFinalizeOrder();
-                            });
-                          }
-                        }}
-                        className="adega-btn-primary tabular-price mt-2 w-full rounded-full py-3.5 text-sm font-extrabold disabled:opacity-40"
-                      >
-                        {paymentMethod === "PIX"
-                          ? pixGenerating
-                            ? "Gerando QR Code Pix..."
-                            : isMercadoPagoConfigured
-                              ? `Mostrar QR Code Pix (${brl(total)})`
-                              : `Confirmar Pedido via Pix (${brl(total)})`
-                          : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
-                      </button>
-                    )}
+                    <button
+                      disabled={!customAddress.trim() || pixGenerating}
+                      onClick={() => {
+                        if (paymentMethod === "PIX" && isMercadoPagoConfigured) {
+                          void handleStartPixPayment();
+                        } else {
+                          void verifyCheckoutAddressAsync().then((verified) => {
+                            if (!verified) return;
+                            handleFinalizeOrder();
+                          });
+                        }
+                      }}
+                      className="adega-btn-primary tabular-price mt-2 w-full rounded-full py-3.5 text-sm font-extrabold disabled:opacity-40"
+                    >
+                      {paymentMethod === "PIX"
+                        ? pixGenerating
+                          ? "Gerando QR Code Pix..."
+                          : isMercadoPagoConfigured
+                            ? `Mostrar QR Code Pix (${brl(total)})`
+                            : `Confirmar Pedido via Pix (${brl(total)})`
+                        : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
+                    </button>
+                  )}
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
                   </p>
@@ -5694,12 +5683,12 @@ function Index() {
           rel="noreferrer"
           title="Falar com a Adega no WhatsApp"
           className={`fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-xl transition-transform hover:scale-110 active:scale-95 md:bottom-6 md:right-6 ${trackingOrder
-              ? count > 0
-                ? "bottom-[198px]"
-                : "bottom-[132px]"
-              : count > 0
-                ? "bottom-36"
-                : "bottom-20"
+            ? count > 0
+              ? "bottom-[198px]"
+              : "bottom-[132px]"
+            : count > 0
+              ? "bottom-36"
+              : "bottom-20"
             }`}
         >
           <MessageCircle className="h-6 w-6 fill-white" />
@@ -5714,16 +5703,16 @@ function Index() {
         >
           <div
             className={`adega-card-premium w-full max-w-md animate-in fade-in zoom-in-95 duration-200 rounded-3xl p-6 ${isAwaitingOnlinePayment(confirmedOrder)
-                ? "border-amber-500/45"
-                : "border-emerald-500/45"
+              ? "border-amber-500/45"
+              : "border-emerald-500/45"
               }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center space-y-2">
               <div
                 className={`mx-auto grid h-16 w-16 place-items-center rounded-2xl ring-1 ${isAwaitingOnlinePayment(confirmedOrder)
-                    ? "bg-amber-500/20 text-amber-400 ring-amber-400/35"
-                    : "bg-emerald-500/20 text-emerald-400 ring-emerald-400/35"
+                  ? "bg-amber-500/20 text-amber-400 ring-amber-400/35"
+                  : "bg-emerald-500/20 text-emerald-400 ring-emerald-400/35"
                   }`}
               >
                 {isAwaitingOnlinePayment(confirmedOrder) ? (
@@ -5734,8 +5723,8 @@ function Index() {
               </div>
               <span
                 className={`inline-block rounded-full px-3 py-1 text-xs font-black tracking-wide ${isAwaitingOnlinePayment(confirmedOrder)
-                    ? "bg-amber-500/15 text-amber-300"
-                    : "bg-emerald-500/15 text-emerald-400"
+                  ? "bg-amber-500/15 text-amber-300"
+                  : "bg-emerald-500/15 text-emerald-400"
                   }`}
               >
                 {isAwaitingOnlinePayment(confirmedOrder)
