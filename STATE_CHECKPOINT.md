@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 09:49 (-03:00)  
+**Última atualização:** 2026-12-20 09:51 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `4557500` (`feat: add Heineken brand filter and Fardo Heineken Long Neck product`)
+**Último commit antes deste checkpoint:** `37cac59` (`feat: allow adding custom products with image, description and price in /admin`)
+
+## Vinhos: Mantido Apenas "Vinho Pérgola Suave" — CONCLUÍDA
+- Salva a imagem enviada em `public/products/vinho-pergola-suave.png`.
+- Removidos todos os outros vinhos/espumante (IDs `59` a `65`) em `src/lib/store.ts`, deixando apenas **`Vinho Pérgola Suave`** (`id: 59`, `cat: "Vinhos"`, preço inicial `29.90` editável no `/admin`).
+- Atualizada a miniatura da categoria **`Vinhos`** em `CATEGORIES` para `/products/vinho-pergola-suave.png`.
+- **Arquivos alterados**: `public/products/vinho-pergola-suave.png`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Botão "+ Novo produto" no Painel `/admin` (Imagem, Descrição, Categoria e Preço) — CONCLUÍDA
 - **`src/lib/store.ts`**:
