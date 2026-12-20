@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 18:35 (-03:00)  
+**Última atualização:** 2026-12-20 18:37 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `804f015` (`fix(combos): replace generic Energetico 1-6 labels with real Baly flavor names`)
+**Último commit antes deste checkpoint:** `3f90eb6` (`fix(combos): match whole words in Whisky/Gin/Vodka tabs so Original vodka does not appear in Gin`)
+
+## Todos os Produtos de Combo Também Exibidos em Destilados — CONCLUÍDA
+- **`src/routes/index.tsx`**: atualizado o filtro de categoria `matchesCat` para que, ao selecionar **`Destilados`**, sejam exibidos todos os produtos de `Destilados` **e** também todos os produtos de `Combos` (`comboPrice` ou `sections.includes("combos")`) para venda avulsa.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Filtro da Aba Gin Corrigido (Sem Aparecer Vodka Absolut Original) — CONCLUÍDA
 - **`src/routes/index.tsx`**: alterado o filtro das abas `Whisky`, `Gin` e `Vodka` de `lower.includes("gin")` (que casava com `"Vodka Absolut Ori**gin**al 1L"`) para regex com word boundary (`/\bwhisky\b/`, `/\bgin\b/`, `/\bvodka\b/`).

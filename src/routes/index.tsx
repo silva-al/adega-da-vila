@@ -628,11 +628,10 @@ function ComboCustomizerSection({
                   key={gf.name}
                   type="button"
                   onClick={() => setGinFlavor(gf.name)}
-                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${
-                    selected
+                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${selected
                       ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
                       : "border-white/10 bg-white/[0.03] hover:border-white/25"
-                  }`}
+                    }`}
                 >
                   <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden p-0.5 sm:h-20 sm:w-20">
                     <img
@@ -670,9 +669,8 @@ function ComboCustomizerSection({
             )}
           </div>
           <div
-            className={`grid grid-cols-3 gap-2 ${
-              balyOptionList.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"
-            }`}
+            className={`grid grid-cols-3 gap-2 ${balyOptionList.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"
+              }`}
           >
             {balyOptionList.map((opt) => {
               const selected = balyFlavor === opt.name;
@@ -685,11 +683,10 @@ function ComboCustomizerSection({
                   key={opt.name}
                   type="button"
                   onClick={() => setBalyFlavor(opt.name)}
-                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${
-                    selected
+                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${selected
                       ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
                       : "border-white/10 bg-white/[0.03] hover:border-white/25"
-                  }`}
+                    }`}
                 >
                   <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden p-0.5 sm:h-20 sm:w-20">
                     <img
@@ -724,11 +721,10 @@ function ComboCustomizerSection({
             </p>
           </div>
           <span
-            className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${
-              totalIce === targetIceCount
+            className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${totalIce === targetIceCount
                 ? "bg-emerald-500/15 text-emerald-400"
                 : "bg-amber-500/15 text-amber-400"
-            }`}
+              }`}
           >
             {totalIce}/{targetIceCount} gelos
           </span>
@@ -760,9 +756,8 @@ function ComboCustomizerSection({
             return (
               <div
                 key={opt.name}
-                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2 transition ${
-                  q > 0 ? "border-primary/45 bg-primary/10" : "border-white/10 bg-white/[0.03]"
-                }`}
+                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2 transition ${q > 0 ? "border-primary/45 bg-primary/10" : "border-white/10 bg-white/[0.03]"
+                  }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div className="relative h-10 w-9 shrink-0 sm:h-11 sm:w-10">
@@ -1721,8 +1716,10 @@ function Index() {
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
-            : p.cat === cat ||
-            (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+            : cat === "Destilados"
+              ? p.cat === "Destilados" || Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
+              : p.cat === cat ||
+                (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       const matchesBrand = !selectedBrand || p.brand === selectedBrand;
       if (terms.length > 0) {
         const haystack = normalizeText(
