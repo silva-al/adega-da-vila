@@ -346,13 +346,13 @@ const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`line-clamp-2 text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+          className={`break-words text-left font-bold leading-snug tracking-tight transition hover:text-primary ${compact ? "min-h-[2rem] text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
             }`}
         >
           {p.name}
         </button>
         {!compact && (
-          <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{p.desc}</p>
+          <p className="mt-1 break-words text-[11px] leading-snug text-muted-foreground">{p.desc}</p>
         )}
 
         <div className={`mt-auto ${compact ? "pt-2" : "pt-3"}`}>
@@ -3691,11 +3691,11 @@ function Index() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedProduct(p)}
-                                className="mt-0.5 block w-full truncate text-left font-display text-sm font-extrabold text-amber-50 transition hover:text-amber-300"
+                                className="mt-0.5 block w-full break-words text-left font-display text-sm font-extrabold leading-snug text-amber-50 transition hover:text-amber-300"
                               >
                                 {p.name}
                               </button>
-                              <p className="truncate text-[11px] text-amber-100/60">{p.desc}</p>
+                              <p className="break-words text-[11px] leading-snug text-amber-100/60">{p.desc}</p>
 
                               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                                 {qty > 0 ? (
@@ -3819,7 +3819,7 @@ function Index() {
                               className="h-full w-full object-contain"
                             />
                           </button>
-                          <p className="line-clamp-2 min-h-[2rem] text-xs font-bold leading-snug text-amber-50">
+                          <p className="min-h-[2rem] break-words text-xs font-bold leading-snug text-amber-50">
                             {p.name}
                           </p>
                           <p className="tabular-price mt-1 text-[11px] font-semibold text-amber-200/80">
@@ -3920,7 +3920,7 @@ function Index() {
                 <h3 className="font-display text-base font-extrabold leading-tight tracking-tight sm:text-xl">
                   {selectedProduct.name}
                 </h3>
-                <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground sm:text-sm">
+                <p className="mt-1 break-words text-[11px] leading-snug text-muted-foreground sm:text-sm">
                   {selectedProduct.desc} · {selectedProduct.temp}
                 </p>
 

@@ -162,6 +162,12 @@ export const CATEGORIES: CategoryTile[] = [
   },
   { id: "Combos", label: "Brindar & Combos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
   {
+    id: "Copão de 10",
+    label: "Copão de 10",
+    images: ["/products/baly/baly-tropical.png?v=4", "/products/gelo-coco.png?v=2"],
+    badge: "R$ 10",
+  },
+  {
     id: "Energéticos",
     label: "Energéticos",
     images: [
