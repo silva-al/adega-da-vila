@@ -333,7 +333,6 @@ const CleanProductImage = memo(function CleanProductImage({
   src,
   alt,
   className,
-  maxDim = 900,
   loading = "lazy",
   onError,
 }: {
@@ -344,33 +343,9 @@ const CleanProductImage = memo(function CleanProductImage({
   loading?: "lazy" | "eager";
   onError?: () => void;
 }) {
-  const [resolvedSrc, setResolvedSrc] = useState<string>(
-    () => cleanedProductImgCache.get(src) ?? src,
-  );
-
-  useEffect(() => {
-    const cached = cleanedProductImgCache.get(src);
-    if (cached) {
-      setResolvedSrc(cached);
-      return;
-    }
-    setResolvedSrc(src);
-    if (isAlreadyTransparentSrc(src)) {
-      cleanedProductImgCache.set(src, src);
-      return;
-    }
-    let cancelled = false;
-    void getCleanedProductSrc(src, maxDim).then((cleanUrl) => {
-      if (!cancelled) setResolvedSrc(cleanUrl);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [src, maxDim]);
-
   return (
     <img
-      src={resolvedSrc}
+      src={src}
       alt={alt}
       loading={loading}
       decoding="async"
