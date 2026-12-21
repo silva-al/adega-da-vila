@@ -668,10 +668,7 @@ function ComboCustomizerSection({
               </span>
             )}
           </div>
-          <div
-            className={`grid grid-cols-3 gap-2 ${balyOptionList.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"
-              }`}
-          >
+          <div className="grid grid-cols-3 gap-2.5">
             {balyOptionList.map((opt) => {
               const selected = balyFlavor === opt.name;
               const imgSrc =
@@ -683,19 +680,19 @@ function ComboCustomizerSection({
                   key={opt.name}
                   type="button"
                   onClick={() => setBalyFlavor(opt.name)}
-                  className={`flex h-full w-full flex-col items-center justify-between gap-1.5 rounded-2xl border p-2 text-center transition active:scale-[0.98] ${selected
-                      ? "border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
-                      : "border-white/10 bg-white/[0.03] hover:border-white/25"
+                  className={`flex h-full w-full flex-col items-center justify-between gap-2 rounded-2xl p-2.5 text-center transition active:scale-[0.98] ${selected
+                      ? "adega-gold-glow-card scale-[1.02]"
+                      : "adega-gold-glow-card-subtle hover:border-amber-400/65"
                     }`}
                 >
-                  <div className="relative mx-auto flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-sm sm:h-20 sm:w-20">
+                  <div className="relative mx-auto flex h-20 w-16 items-center justify-center sm:h-24 sm:w-20">
                     <img
                       src={imgSrc}
                       alt={opt.name}
-                      className="max-h-full max-w-full object-contain"
+                      className="max-h-full max-w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
                     />
                   </div>
-                  <span className="flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight text-foreground sm:text-xs">
+                  <span className={`flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight sm:text-xs ${selected ? "text-amber-300" : "text-foreground"}`}>
                     {opt.name}
                   </span>
                 </button>
@@ -758,53 +755,53 @@ function ComboCustomizerSection({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5">
           {iceOptionList.map((opt) => {
             const q = iceFlavors[opt.name] ?? 0;
             const visual = ICE_FLAVOR_VISUALS[opt.name];
             return (
               <div
                 key={opt.name}
-                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2.5 transition ${
+                className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 transition ${
                   q > 0
-                    ? "border-primary/60 bg-gradient-to-r from-[#1f1b13] to-[#141316] shadow-[0_0_0_1px_rgba(245,158,11,0.25)]"
-                    : "border-primary/20 bg-gradient-to-r from-[#19181b] to-[#121214] hover:border-primary/40"
+                    ? "adega-gold-glow-card"
+                    : "adega-gold-glow-card-subtle hover:border-amber-400/55"
                 }`}
               >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="relative h-11 w-10 shrink-0 sm:h-12 sm:w-11">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="relative h-14 w-12 shrink-0 sm:h-16 sm:w-14">
                     <img
                       src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
+                      className="h-full w-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
                     />
                   </div>
                   <div className="min-w-0">
-                    <span className="block truncate text-xs font-extrabold leading-snug text-foreground sm:text-sm">
+                    <span className="block truncate text-sm font-extrabold leading-snug text-white sm:text-base">
                       {opt.name}
                     </span>
-                    <span className="block text-[10px] text-muted-foreground">
+                    <span className="block text-[11px] text-amber-100/65">
                       Gelo sabor {opt.name.replace("Gelo de ", "")}
                     </span>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-primary/25 bg-black/40 p-1">
+                <div className="flex shrink-0 items-center gap-2 rounded-full border border-amber-400/35 bg-black/55 p-1 shadow-inner">
                   <button
                     type="button"
                     onClick={() => updateIce(opt.name, -1)}
                     disabled={q === 0}
-                    className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.08] text-base font-bold text-foreground transition hover:bg-white/[0.15] active:scale-95 disabled:opacity-30"
+                    className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.1] text-lg font-bold text-white transition hover:bg-white/[0.18] active:scale-95 disabled:opacity-30"
                   >
                     −
                   </button>
-                  <span className="tabular-price w-5 text-center text-sm font-extrabold text-foreground">
+                  <span className="tabular-price w-6 text-center text-base font-extrabold text-white">
                     {q}
                   </span>
                   <button
                     type="button"
                     onClick={() => updateIce(opt.name, 1)}
                     disabled={totalIce >= targetIceCount}
-                    className="adega-btn-primary grid h-7 w-7 place-items-center rounded-full text-base font-bold disabled:opacity-30"
+                    className="adega-btn-primary grid h-9 w-9 place-items-center rounded-full text-lg font-black text-black disabled:opacity-35"
                   >
                     +
                   </button>
@@ -3707,17 +3704,17 @@ function Index() {
                         return (
                           <div
                             key={`vip-${p.id}`}
-                            className="adega-card-hover group flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-lg"
+                            className="adega-gold-glow-card group flex items-center gap-3 rounded-2xl p-3 transition hover:scale-[1.01]"
                           >
                             <button
                               type="button"
                               onClick={() => setSelectedProduct(p)}
-                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/40"
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-[#1f1910] to-[#0a0908] p-1.5"
                             >
                               <img
                                 src={p.image}
                                 alt={p.name}
-                                className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
+                                className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-105"
                               />
                             </button>
 
@@ -3936,12 +3933,12 @@ function Index() {
 
             <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-24 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-white to-[#f6f3ec] shadow-md sm:w-44"
+                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/40 bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.22),rgba(12,11,10,0.96)_72%)] shadow-[0_0_24px_-8px_rgba(245,185,45,0.45)] sm:w-44"
               >
                 <img
                   src={selectedProduct.image}
                   alt={selectedProduct.name}
-                  className="h-full w-full object-contain p-1.5 sm:p-2"
+                  className="h-full w-full object-contain p-1.5 drop-shadow-[0_10px_20px_rgba(0,0,0,0.85)] sm:p-2"
                 />
                 {selectedProduct.discountPct && (
                   <span className="tabular-price absolute top-1.5 left-1.5 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
