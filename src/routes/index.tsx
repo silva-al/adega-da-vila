@@ -383,7 +383,7 @@ const ProductCard = memo(function ProductCard({
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-[radial-gradient(circle_at_50%_58%,rgba(245,185,45,0.22),rgba(16,14,10,0.96)_72%)] text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
+        className={`relative w-full overflow-hidden bg-gradient-to-b from-white to-[#f6f3ec] text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
           }`}
       >
         {!imgError ? (
@@ -392,7 +392,7 @@ const ProductCard = memo(function ProductCard({
             alt={p.name}
             maxDim={900}
             onError={() => setImgError(true)}
-            className="h-full w-full object-contain p-2 drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 ease-out group-hover:scale-105"
+            className="h-full w-full object-contain p-2 drop-shadow-[0_4px_10px_rgba(0,0,0,0.14)] transition duration-300 ease-out group-hover:scale-105"
           />
         ) : (
           <div className="grid h-full w-full place-items-center text-5xl">{p.emoji}</div>
@@ -726,11 +726,11 @@ function ComboCustomizerSection({
                       : "adega-gold-glow-card-subtle hover:border-amber-400/65"
                     }`}
                 >
-                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden p-1 sm:h-28">
+                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 sm:h-28">
                     <img
                       src={ginImgSrc}
                       alt={`${product.name} ${gf.name}`}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                      className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <span className={`flex min-h-[1.75rem] items-center justify-center text-xs font-bold leading-tight ${selected ? "text-amber-300" : "text-white"}`}>
@@ -783,11 +783,11 @@ function ComboCustomizerSection({
                       : "adega-gold-glow-card-subtle hover:border-amber-400/65"
                     }`}
                 >
-                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden p-1 sm:h-28">
+                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 sm:h-28">
                     <img
                       src={imgSrc}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
+                      className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <span className={`flex min-h-[1.75rem] items-center justify-center text-xs font-bold leading-tight ${selected ? "text-amber-300" : "text-white"}`}>
@@ -888,11 +888,11 @@ function ComboCustomizerSection({
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="relative flex h-16 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] p-1">
+                  <div className="relative flex h-16 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1">
                     <img
                       src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
+                      className="h-full w-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <div className="min-w-0">
@@ -3853,12 +3853,12 @@ function Index() {
                             <button
                               type="button"
                               onClick={() => setSelectedProduct(p)}
-                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.2),rgba(12,11,10,0.96)_72%)] p-1.5"
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/35"
                             >
                               <img
                                 src={p.image}
                                 alt={p.name}
-                                className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-105"
+                                className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)] transition duration-300 group-hover:scale-105"
                               />
                             </button>
 
@@ -4031,12 +4031,12 @@ function Index() {
                           <button
                             type="button"
                             onClick={() => setSelectedProduct(p)}
-                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.2),rgba(12,11,10,0.96)_72%)] p-1.5"
+                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/30"
                           >
                             <img
                               src={p.image}
                               alt={p.name}
-                              className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
+                              className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
                             />
                           </button>
                           <p className="min-h-[2rem] break-words text-xs font-bold leading-snug text-amber-50">
@@ -4122,13 +4122,13 @@ function Index() {
 
             <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.26),rgba(12,11,10,0.96)_72%)] shadow-[0_0_24px_-8px_rgba(245,185,45,0.5)] sm:w-44"
+                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-b from-white to-[#f6f3ec] shadow-[0_0_24px_-8px_rgba(245,185,45,0.4)] sm:w-44"
               >
                 {selectedProduct.comboPrice != null ? (
                   <img
                     src={selectedProduct.image}
                     alt={selectedProduct.name}
-                    className="h-full w-full object-contain p-1.5 drop-shadow-[0_10px_20px_rgba(0,0,0,0.85)] sm:p-2"
+                    className="h-full w-full object-contain p-1.5 drop-shadow-[0_6px_12px_rgba(0,0,0,0.14)] sm:p-2"
                   />
                 ) : (
                   <CleanProductImage
@@ -4136,7 +4136,7 @@ function Index() {
                     alt={selectedProduct.name}
                     maxDim={1000}
                     loading="eager"
-                    className="h-full w-full object-contain p-1.5 drop-shadow-[0_10px_20px_rgba(0,0,0,0.85)] sm:p-2"
+                    className="h-full w-full object-contain p-1.5 drop-shadow-[0_6px_12px_rgba(0,0,0,0.14)] sm:p-2"
                   />
                 )}
                 {selectedProduct.discountPct && (
