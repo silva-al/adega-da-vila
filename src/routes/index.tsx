@@ -3574,9 +3574,9 @@ function Index() {
                           </span>
                         ) : null}
 
-                        {/* Product bottles showcase area (full-res lossless PNG cutout) */}
+                        {/* Product bottles showcase area (clean white studio interior) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center px-1 pt-1.5 pb-0.5 ${
+                          className={`relative flex flex-1 items-center justify-center bg-gradient-to-b from-white to-[#f6f3ec] px-1 pt-1.5 pb-0.5 ${
                             isComboTile
                               ? "-space-x-1.5 pt-4 sm:space-x-0"
                               : c.images.length >= 5
@@ -3593,7 +3593,7 @@ function Index() {
                               alt={c.label}
                               maxDim={900}
                               loading="eager"
-                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-110 ${
+                              className={`shrink-0 object-contain mix-blend-multiply drop-shadow-[0_3px_6px_rgba(0,0,0,0.16)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
                                   ? "h-13 w-12 sm:h-16 sm:w-14"
                                   : c.images.length >= 5
