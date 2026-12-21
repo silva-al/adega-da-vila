@@ -1,8 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-21 00:02 (-03:00)  
+**Última atualização:** 2026-12-21 00:27 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `1a9aa89` (`fix(ui): restore full native PNG image sharpness and enlarge Combo cards with visible titles`)
+**Último commit antes deste checkpoint:** `4cdc680` (`fix(images): remove white background from Ice, Baly Coco and Copao PNGs at full resolution`)
+
+## Atualização de Referências `.jpg` -> `.png` (Imagens Transparentes) — CONCLUÍDA
+- **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**:
+  - Atualizadas **157 referências** de imagens de produtos de `.jpg` para `.png` (`149` em `store.ts`, `1` em `index.tsx` e `7` em `admin.tsx`) correspondentes aos arquivos `.png` com fundo removido em `public/products/`.
+- **Validação**: `npx tsc --noEmit` (**0 erros**) e `npm test` (**7 arquivos, 53/53 testes passando**).
+- **Arquivos alterados**: `public/products/*.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar deploy automático na Vercel via `origin/main`.
 
 ## Combos no Formato do `/admin` (Mantendo Texturas Preto/Dourado e Imagens Diretas) + Remoção de Texto `Nx R$` — CONCLUÍDA
 - **`src/routes/index.tsx`**:

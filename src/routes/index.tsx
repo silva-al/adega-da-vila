@@ -770,7 +770,7 @@ function ComboCustomizerSection({
             {balyOptionList.map((opt) => {
               const selected = balyFlavor === opt.name;
               const imgSrc =
-                opt.image === "/products/baly-2l.jpg"
+                opt.image === "/products/baly-2l.png"
                   ? "/products/baly-2l.png?v=3"
                   : opt.image || "/products/baly-2l.png?v=3";
               return (

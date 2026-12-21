@@ -111,12 +111,12 @@ const ENERGETICO_PRESETS: FlavorOption[] = [
   { name: "Maçã Verde", image: "/products/baly/baly-maca-verde.png?v=4" },
   { name: "Tropical", image: "/products/baly/baly-tropical.png?v=4" },
   { name: "Tradicional", image: "/products/baly/baly-tradicional.png?v=4" },
-  { name: "Red Bull Tradicional", image: "/products/redbull-250.jpg" },
-  { name: "Red Bull Melancia", image: "/products/redbull-melancia-250.jpg" },
-  { name: "Red Bull Tropical", image: "/products/redbull-maracuja-250.jpg" },
-  { name: "Red Bull Cereja", image: "/products/redbull-cereja-250.jpg" },
-  { name: "Red Bull Amora", image: "/products/redbull-amora-250.jpg" },
-  { name: "Red Bull Zero", image: "/products/redbull-zero-250.jpg" },
+  { name: "Red Bull Tradicional", image: "/products/redbull-250.png" },
+  { name: "Red Bull Melancia", image: "/products/redbull-melancia-250.png" },
+  { name: "Red Bull Tropical", image: "/products/redbull-maracuja-250.png" },
+  { name: "Red Bull Cereja", image: "/products/redbull-cereja-250.png" },
+  { name: "Red Bull Amora", image: "/products/redbull-amora-250.png" },
+  { name: "Red Bull Zero", image: "/products/redbull-zero-250.png" },
 ];
 
 export function parseBrlInput(raw: string): number {
@@ -1781,7 +1781,7 @@ function AdminContent() {
                     >
                       {editBalyOptions.map((opt, idx) => {
                         const imgSrc =
-                          opt.image === "/products/baly-2l.jpg"
+                          opt.image === "/products/baly-2l.png"
                             ? "/products/baly-2l.png?v=3"
                             : opt.image || "/products/baly-2l.png?v=3";
                         return (
