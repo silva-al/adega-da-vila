@@ -283,14 +283,14 @@ const ProductCard = memo(function ProductCard({
 
   return (
     <div
-      className={`adega-card adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[132px] shrink-0 self-start sm:w-[148px]" : ""
+      className={`adega-gold-glow-card-subtle adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[132px] shrink-0 self-start sm:w-[148px]" : ""
         }`}
     >
       {/* Image Area (clickable to open quick view) */}
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-gradient-to-b from-white to-[#f6f3ec] text-left ${compact ? "h-20 sm:h-24" : "aspect-square"
+        className={`relative w-full overflow-hidden bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.16),rgba(13,12,11,0.96)_72%)] text-left ${compact ? "h-20 sm:h-24" : "aspect-square"
           }`}
       >
         {!imgError ? (
@@ -3423,12 +3423,12 @@ function Index() {
                             {c.images.map((img, idx) => (
                               <div
                                 key={idx}
-                                className="flex h-9 items-center justify-center overflow-hidden rounded-md bg-white p-0 shadow-sm sm:h-11"
+                                className="flex h-9 items-center justify-center overflow-hidden rounded-md bg-black/35 p-0 sm:h-11"
                               >
                                 <img
                                   src={img}
                                   alt={c.label}
-                                  className="h-full w-full scale-110 object-contain"
+                                  className="h-full w-full scale-110 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]"
                                 />
                               </div>
                             ))}
@@ -3456,8 +3456,8 @@ function Index() {
                       className="group flex flex-col items-center gap-1 text-center transition active:scale-95"
                     >
                       <div
-                        className={`relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-b from-white to-[#f4f0e6] px-0.5 py-0.5 shadow-md transition duration-200 sm:h-16 sm:px-1 ${active
-                          ? "border-primary ring-2 ring-primary/40 shadow-glow"
+                        className={`relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl px-0.5 py-0.5 shadow-md transition duration-200 sm:h-16 sm:px-1 ${active
+                          ? "adega-gold-glow-card ring-1 ring-amber-400/50"
                           : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
                           }`}
                       >
