@@ -1,8 +1,19 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 23:37 (-03:00)  
+**Última atualização:** 2026-12-21 00:02 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `6b47aa3` (`feat(ui): fix black category icons (remove mix-blend-multiply), add CleanProductImage and full black/gold luxury layout`)
+**Último commit antes deste checkpoint:** `1a9aa89` (`fix(ui): restore full native PNG image sharpness and enlarge Combo cards with visible titles`)
+
+## Combos no Formato do `/admin` (Mantendo Texturas Preto/Dourado e Imagens Diretas) + Remoção de Texto `Nx R$` — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - **Remoção de texto com aparência de parcelamento**: removido o rótulo `({qty}× R$ {unit})` exibido ao lado do preço no modal ao selecionar **Pack (6 un)** / **Fardo (12 un)** (confirmado que não há nenhuma opção de parcelamento/juros na UI; `installments` existe apenas no backend/SDK travado em `1` e no pagamento na entrega via maquininha).
+  - **Combos no mesmo layout do `/admin` mantendo as texturas preto & dourado da loja**:
+    - Cards VIP em `Combos` agora exibem as **miniaturas de prévia** (`X Gin`, `X Energ.`, `X Gelos` com `<img>` sobrepostas) como em `AdminVipComboCard`, mantendo `.adega-gold-glow-card` e halo dourado radial.
+    - `ComboCustomizerSection` ajustado ao formato do `/admin`: **Gin** (`grid-cols-2 sm:grid-cols-3`, `h-24/h-28`), **Energético** (sem caixa extra envolvente, `grid-cols-2 sm:grid-cols-3`, `h-24/h-28`) e **Gelos** (`grid-cols-1 sm:grid-cols-2`, miniaturas `h-16 w-14`).
+    - Mantidas as **imagens diretas do `/admin`** (`<img />`, sem reprocessamento via `CleanProductImage`) nos cards VIP, carrossel VIP da home, modal de combo e todas as etapas do personalizador.
+- **Validação**: `npx tsc --noEmit` (**0 erros**) e `npm test` (**7 arquivos, 53/53 testes passando**).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: validar `npm run build` e enviar `git commit` + `git push` para `origin/main`.
 
 ## Nitidez Total 100% nas Imagens (`PNG Lossless` Sem Redução de Resolução) + Cards de Combo Maiores — CONCLUÍDA
 - **`src/lib/imageBgRemoval.ts` & `src/routes/index.tsx`**:
