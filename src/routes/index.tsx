@@ -309,14 +309,17 @@ function isAlreadyTransparentSrc(src: string): boolean {
   return false;
 }
 
-function getCleanedProductSrc(src: string, maxDim = 280): Promise<string> {
+function getCleanedProductSrc(src: string, maxDim = 900): Promise<string> {
   const cached = cleanedProductImgCache.get(src);
   if (cached) return Promise.resolve(cached);
   const inflight = pendingProductImgPromises.get(src);
   if (inflight) return inflight;
 
   const p = scheduleCleanJob(async () => {
-    const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, { maxDim });
+    const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, {
+      maxDim,
+      lossless: true,
+    });
     const finalUrl = changed && dataUrl ? dataUrl : src;
     cleanedProductImgCache.set(src, finalUrl);
     pendingProductImgPromises.delete(src);
@@ -330,7 +333,7 @@ const CleanProductImage = memo(function CleanProductImage({
   src,
   alt,
   className,
-  maxDim = 280,
+  maxDim = 900,
   loading = "lazy",
   onError,
 }: {
@@ -412,7 +415,7 @@ const ProductCard = memo(function ProductCard({
           <CleanProductImage
             src={p.image}
             alt={p.name}
-            maxDim={compact ? 240 : 340}
+            maxDim={900}
             onError={() => setImgError(true)}
             className="h-full w-full object-contain p-2 drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 ease-out group-hover:scale-105"
           />
@@ -809,7 +812,7 @@ function ComboCustomizerSection({
                     <CleanProductImage
                       src={imgSrc}
                       alt={opt.name}
-                      maxDim={200}
+                      maxDim={900}
                       className="max-h-full max-w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
                     />
                   </div>
@@ -915,7 +918,7 @@ function ComboCustomizerSection({
                     <CleanProductImage
                       src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
-                      maxDim={160}
+                      maxDim={900}
                       className="h-full w-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
                     />
                   </div>
@@ -3557,7 +3560,7 @@ function Index() {
         {!search.trim() && (
           <>
             <section className="mb-4">
-              <div className="grid grid-flow-col grid-rows-2 auto-cols-[84px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[112px] sm:gap-2.5">
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[96px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[126px] sm:gap-2.5">
                 {CATEGORIES.map((c) => {
                   const active = cat === c.id;
                   const isComboTile = c.id === "Combos";
@@ -3575,59 +3578,79 @@ function Index() {
                           scrollToCatalog();
                         }
                       }}
-                      className="group relative flex h-[88px] w-full flex-col justify-between overflow-hidden rounded-2xl text-center transition duration-200 active:scale-95 sm:h-[100px]"
+                      className={`group relative flex h-[100px] w-full flex-col justify-between overflow-hidden rounded-2xl text-center transition duration-200 active:scale-95 sm:h-[116px] ${
+                        isComboTile ? "col-span-2" : ""
+                      }`}
                     >
                       <div
                         className={`relative flex h-full w-full flex-col justify-between overflow-hidden rounded-2xl transition duration-200 ${active
                           ? "adega-gold-glow-card bg-[radial-gradient(circle_at_50%_42%,rgba(255,196,46,0.42),rgba(24,18,8,0.98)_76%)]"
-                          : "adega-gold-glow-card-subtle group-hover:-translate-y-0.5 group-hover:border-amber-400/75"
+                          : isComboTile
+                            ? "adega-gold-glow-card group-hover:-translate-y-0.5"
+                            : "adega-gold-glow-card-subtle group-hover:-translate-y-0.5 group-hover:border-amber-400/75"
                           }`}
                       >
-                        {c.badge && (
-                          <span className="absolute top-1 right-1 z-20 rounded-full bg-[#E74C3C] px-1.5 py-0.5 text-[8px] font-black text-white shadow-md">
+                        {isComboTile ? (
+                          <span className="absolute top-1.5 left-2 z-20 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ffd84a] via-[#f7b618] to-[#e59c08] px-2 py-0.5 text-[9px] font-black tracking-wide text-[#140f03] uppercase shadow-md sm:text-[10px]">
+                            <Crown className="h-2.5 w-2.5 shrink-0" />
+                            COMBO VIP
+                          </span>
+                        ) : c.badge ? (
+                          <span className="absolute top-1 right-1 z-20 rounded-full bg-[#E74C3C] px-1.5 py-0.5 text-[8.5px] font-black text-white shadow-md">
                             {c.badge}
                           </span>
-                        )}
-                        {isComboTile && (
-                          <Crown className="pointer-events-none absolute top-1.5 right-1.5 z-20 h-3.5 w-3.5 text-amber-400 drop-shadow" />
-                        )}
+                        ) : null}
 
-                        {/* Product bottles showcase area (clean cutout, NO mix-blend-multiply) */}
+                        {/* Product bottles showcase area (full-res lossless PNG cutout) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center px-1 pt-1.5 pb-0.5 ${c.images.length >= 5
-                            ? "-space-x-3.5 sm:-space-x-3"
-                            : c.images.length >= 3
-                              ? "-space-x-2.5 sm:-space-x-2"
-                              : "-space-x-1.5"
-                            }`}
+                          className={`relative flex flex-1 items-center justify-center px-1 pt-1.5 pb-0.5 ${
+                            isComboTile
+                              ? "-space-x-1.5 pt-4 sm:space-x-0"
+                              : c.images.length >= 5
+                                ? "-space-x-3.5 sm:-space-x-3"
+                                : c.images.length >= 3
+                                  ? "-space-x-2.5 sm:-space-x-2"
+                                  : "-space-x-1.5"
+                          }`}
                         >
                           {c.images.map((img, idx) => (
                             <CleanProductImage
                               key={idx}
                               src={img}
                               alt={c.label}
-                              maxDim={160}
+                              maxDim={900}
                               loading="eager"
-                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-110 ${c.images.length >= 5
-                                ? "h-12 w-7 sm:h-14 sm:w-8"
-                                : c.images.length >= 3
-                                  ? "h-12 w-9 sm:h-14 sm:w-10"
-                                  : "h-12 w-11 sm:h-14 sm:w-12"
-                                }`}
+                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-110 ${
+                                isComboTile
+                                  ? "h-13 w-12 sm:h-16 sm:w-14"
+                                  : c.images.length >= 5
+                                    ? "h-13 w-8 sm:h-15 sm:w-9"
+                                    : c.images.length >= 3
+                                      ? "h-13 w-10 sm:h-15 sm:w-11"
+                                      : "h-13 w-12 sm:h-15 sm:w-13"
+                              }`}
                             />
                           ))}
                         </div>
 
                         {/* Label bar INSIDE bottom of card (solid gold when active, sleek dark glass when inactive) */}
                         <div
-                          className={`w-full px-1 py-1 text-center transition ${active
+                          className={`w-full px-1.5 py-1 text-center transition ${active
                             ? "bg-gradient-to-r from-[#ffd84a] via-[#f7b618] to-[#e59c08] text-[#140f03] shadow-[0_-4px_12px_rgba(247,182,24,0.45)]"
-                            : "bg-gradient-to-t from-black/85 via-black/55 to-transparent text-white group-hover:text-amber-300"
+                            : isComboTile
+                              ? "bg-gradient-to-t from-black/95 via-black/75 to-transparent text-amber-300"
+                              : "bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white group-hover:text-amber-300"
                             }`}
                         >
-                          <span className="block truncate text-[9.5px] font-black leading-tight sm:text-[11px]">
-                            {c.label}
-                          </span>
+                          {isComboTile ? (
+                            <span className="block text-[11px] font-black leading-tight tracking-tight sm:text-xs">
+                              COMBOS • Brindar com Amigos
+                            </span>
+                          ) : (
+                            <span className="block line-clamp-2 text-[10px] font-black leading-tight sm:text-[11px]">
+                              {c.label}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -3676,7 +3699,7 @@ function Index() {
               </div>
 
               <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:gap-3">
-                {/* First card in Grandes Marcas: VIP Combos */}
+                {/* First card in Grandes Marcas: VIP Combos (wider card showing COMBO + Brindar com Amigos) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -3686,22 +3709,27 @@ function Index() {
                     setCat(next);
                     if (next !== "Todas") scrollToCatalog();
                   }}
-                  aria-label="Abrir Combos de Whisky e Gin"
+                  aria-label="Abrir Combos - Brindar com Amigos"
                   className="group flex shrink-0 flex-col items-center gap-1 transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl p-1.5 text-center transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
-                      ? "adega-gold-glow-card ring-2 ring-amber-400/60"
-                      : "adega-gold-glow-card-subtle group-hover:-translate-y-0.5 group-hover:border-amber-400"
+                    className={`relative flex h-20 w-36 flex-col items-center justify-center overflow-hidden rounded-2xl px-3 py-1.5 text-center transition duration-200 sm:h-24 sm:w-44 ${cat === "Combos"
+                      ? "adega-gold-glow-card ring-2 ring-amber-400/70"
+                      : "adega-gold-glow-card group-hover:-translate-y-0.5 group-hover:border-amber-300"
                       }`}
                   >
-                    <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/25 blur-lg" />
-                    <Crown className="relative h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
-                    <span className="relative mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
-                      COMBO
+                    <div className="pointer-events-none absolute -top-4 h-12 w-24 rounded-full bg-amber-400/30 blur-lg" />
+                    <div className="relative flex items-center gap-1.5">
+                      <Crown className="h-4 w-4 shrink-0 text-amber-400 sm:h-5 sm:w-5" />
+                      <span className="font-display text-sm font-black tracking-wide text-amber-300 uppercase drop-shadow sm:text-base">
+                        COMBO
+                      </span>
+                    </div>
+                    <span className="relative mt-0.5 text-[10px] font-extrabold leading-tight text-white sm:text-xs">
+                      Brindar com Amigos
                     </span>
-                    <span className="relative text-[8px] font-bold tracking-widest text-amber-200/85 uppercase">
-                      Whisky &amp; Gin
+                    <span className="relative mt-0.5 text-[8.5px] font-bold tracking-wider text-amber-300/90 uppercase sm:text-[9.5px]">
+                      Whisky • Gin • Vodka
                     </span>
                   </div>
                 </button>
@@ -3854,7 +3882,7 @@ function Index() {
                               <CleanProductImage
                                 src={p.image}
                                 alt={p.name}
-                                maxDim={220}
+                                maxDim={900}
                                 className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-105"
                               />
                             </button>
@@ -4080,7 +4108,7 @@ function Index() {
                 <CleanProductImage
                   src={selectedProduct.image}
                   alt={selectedProduct.name}
-                  maxDim={380}
+                  maxDim={1000}
                   loading="eager"
                   className="h-full w-full object-contain p-1.5 drop-shadow-[0_10px_20px_rgba(0,0,0,0.85)] sm:p-2"
                 />

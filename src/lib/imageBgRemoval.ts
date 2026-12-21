@@ -523,11 +523,15 @@ export function removeBackgroundFromRgba(
   return { data, width, height, modified: true };
 }
 
-function encodeCanvasTransparent(canvas: HTMLCanvasElement, quality = 0.85): string {
+function encodeCanvasTransparent(canvas: HTMLCanvasElement, quality = 0.94): string {
   const webp = canvas.toDataURL("image/webp", quality);
   if (webp.startsWith("data:image/webp")) {
     return webp;
   }
+  return canvas.toDataURL("image/png");
+}
+
+function encodeCanvasLosslessPng(canvas: HTMLCanvasElement): string {
   return canvas.toDataURL("image/png");
 }
 
@@ -593,7 +597,7 @@ export function processImageElementToDataUrl(
  */
 export function removeBackgroundFromImageSrc(
   src: string,
-  options?: { maxDim?: number; force?: boolean },
+  options?: { maxDim?: number; force?: boolean; lossless?: boolean },
 ): Promise<{ dataUrl: string; changed: boolean }> {
   if (typeof window === "undefined" || !src) {
     return Promise.resolve({ dataUrl: src, changed: false });
@@ -607,7 +611,7 @@ export function removeBackgroundFromImageSrc(
     img.onerror = () => resolve({ dataUrl: src, changed: false });
     img.onload = () => {
       try {
-        const maxDim = options?.maxDim ?? 360;
+        const maxDim = options?.maxDim ?? 900;
         const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
         const height = Math.max(1, Math.round(img.height * scale));
@@ -619,6 +623,8 @@ export function removeBackgroundFromImageSrc(
           resolve({ dataUrl: src, changed: false });
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
         const imgData = ctx.getImageData(0, 0, width, height);
@@ -648,7 +654,11 @@ export function removeBackgroundFromImageSrc(
         const outData = outCtx.createImageData(cleaned.width, cleaned.height);
         outData.data.set(cleaned.data);
         outCtx.putImageData(outData, 0, 0);
-        resolve({ dataUrl: encodeCanvasTransparent(outCanvas, 0.85), changed: true });
+        const encoded =
+          options?.lossless !== false
+            ? encodeCanvasLosslessPng(outCanvas)
+            : encodeCanvasTransparent(outCanvas, 0.95);
+        resolve({ dataUrl: encoded, changed: true });
       } catch {
         resolve({ dataUrl: src, changed: false });
       }
@@ -701,7 +711,10 @@ export async function cleanSavedComboOverridesBackgrounds<
         continue;
       }
       checkedComboImagesCache.add(src);
-      const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, { maxDim: 340 });
+      const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, {
+        maxDim: 640,
+        lossless: false,
+      });
       if (changed && dataUrl && dataUrl !== src) {
         checkedComboImagesCache.add(dataUrl);
         nextList.push({ ...item, image: dataUrl });

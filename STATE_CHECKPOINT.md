@@ -1,8 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 23:25 (-03:00)  
+**Última atualização:** 2026-12-20 23:37 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `84dfbde` (`feat(ui): apply dark graphite and gold-glow cards to home screen and category tiles`)
+**Último commit antes deste checkpoint:** `6b47aa3` (`feat(ui): fix black category icons (remove mix-blend-multiply), add CleanProductImage and full black/gold luxury layout`)
+
+## Nitidez Total 100% nas Imagens (`PNG Lossless` Sem Redução de Resolução) + Cards de Combo Maiores — CONCLUÍDA
+- **`src/lib/imageBgRemoval.ts` & `src/routes/index.tsx`**:
+  - **Causa da perda de qualidade identificada e corrigida**: `CleanProductImage` estava re-encodando as fotos das bebidas reduzidas para `160px–280px` em `WebP quality 0.85` (o que deixava rótulos e bordas borrados em telas Retina `2x/3x` de celular).
+  - Agora `removeBackgroundFromImageSrc` preserva a **resolução original nativa** da foto (`maxDim: 900–1000`, sem encolher fotos de `400px–1000px`), usa `imageSmoothingQuality = "high"` e exporta em **PNG 100% sem perdas (`image/png`, `lossless: true`)**.
+- **`src/routes/index.tsx` & `src/lib/store.ts`**:
+  - **Card de Combos na grade de categorias do topo**: ampliado para `col-span-2` (largura dupla, altura `100px / 116px`), com selo dourado **`👑 COMBO VIP`** no topo, as 3 garrafas maiores e o título completo **`COMBOS • Brindar com Amigos`** visível sem corte.
+  - **Card de Combo em Grandes Marcas**: ampliado de `w-20` para `w-36 sm:w-44` com destaque dourado sólido para **`👑 COMBO`** + **`Brindar com Amigos`** + **`Whisky • Gin • Vodka`** (sem `bg-clip-text text-transparent` que sumia em alguns navegadores).
+- **Arquivos alterados**: `src/lib/imageBgRemoval.ts`, `src/routes/index.tsx`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar `tsc`, `npm run build` e enviar `git commit` + `git push` para `origin/main`.
 
 ## Layout Completo Preto & Dourado + Remoção Automática de Fundo (`CleanProductImage`) — CONCLUÍDA
 - **`src/routes/index.tsx`**:

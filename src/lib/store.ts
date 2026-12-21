@@ -163,7 +163,7 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/stella-330.jpg",
     ],
   },
-  { id: "Combos", label: "Brindar & Combos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
+  { id: "Combos", label: "Combos • Brindar com Amigos", images: ["/products/red-label-1l.jpg", "/products/absolut-1l.jpg", "/products/beefeater-750.jpg"], badge: "COMBO" },
   {
     id: "Copão de 10",
     label: "Copão de 10",
