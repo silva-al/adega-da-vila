@@ -125,15 +125,15 @@
  * (ex: border-emerald-500/45, border-red-500/45, bg-gradient-to-br) sem conflito.
  */
 @layer components {
-  /* Header em vidro líquido fosco com linha especular dourada sutil */
+  /* Header em preto/grafite premium com linha dourada luminosa */
   .adega-glass-header {
-    background: color-mix(in oklab, var(--background) 78%, transparent);
-    backdrop-filter: blur(24px) saturate(155%);
-    -webkit-backdrop-filter: blur(24px) saturate(155%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.085);
+    background: linear-gradient(180deg, rgba(14, 12, 9, 0.96) 0%, rgba(9, 8, 7, 0.94) 100%);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    border-bottom: 1px solid rgba(245, 185, 45, 0.32);
     box-shadow:
-      inset 0 -1px 0 color-mix(in oklab, var(--primary) 16%, transparent),
-      0 14px 36px -18px rgba(0, 0, 0, 0.78);
+      inset 0 -1px 0 rgba(255, 215, 100, 0.16),
+      0 12px 32px -14px rgba(0, 0, 0, 0.9);
   }
 
   /* Cartão elevado grafite com borda dourada fina e profundidade suave */
@@ -219,22 +219,23 @@
       0 1px 0 rgba(255, 255, 255, 0.04);
   }
 
-  /* Barra inferior móvel / docks flutuantes em Liquid Glass */
+  /* Barra inferior móvel / docks flutuantes em Preto & Dourado */
   .adega-glass-bar {
-    background: color-mix(in oklab, var(--background) 82%, transparent);
+    background: linear-gradient(180deg, rgba(18, 15, 10, 0.96) 0%, rgba(9, 8, 7, 0.98) 100%);
     backdrop-filter: blur(26px) saturate(160%);
     -webkit-backdrop-filter: blur(26px) saturate(160%);
-    border-top: 1px solid rgba(255, 255, 255, 0.11);
+    border-top: 1px solid rgba(245, 185, 45, 0.46);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 -16px 40px -16px rgba(0, 0, 0, 0.8);
+      inset 0 1px 0 rgba(255, 224, 130, 0.22),
+      0 -14px 36px -12px rgba(0, 0, 0, 0.9),
+      0 -4px 20px -10px rgba(245, 185, 45, 0.28);
   }
 
-  /* Pílula interativa em vidro translúcido */
+  /* Pílula interativa com borda dourada fina */
   .adega-pill {
-    background: rgba(255, 255, 255, 0.045);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    background: linear-gradient(180deg, rgba(24, 20, 14, 0.9) 0%, rgba(13, 12, 10, 0.94) 100%);
+    border: 1px solid rgba(245, 185, 45, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255, 224, 130, 0.14);
     transition:
       border-color 180ms ease,
       background-color 180ms ease,
@@ -242,70 +243,64 @@
       transform 160ms ease;
   }
   .adega-pill:hover {
-    background: rgba(255, 255, 255, 0.085);
-    border-color: color-mix(in oklab, var(--primary) 55%, rgba(255, 255, 255, 0.16));
+    background: rgba(36, 29, 18, 0.92);
+    border-color: rgba(250, 196, 56, 0.72);
   }
 
-  /* Inputs modernos com brilho suave ao focar */
+  /* Inputs modernos com borda dourada fina (igual à busca da Imagem 1) */
   .adega-input {
-    background: color-mix(in oklab, var(--background) 86%, var(--card) 14%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+    background: linear-gradient(180deg, rgba(16, 14, 11, 0.94) 0%, rgba(11, 10, 9, 0.96) 100%);
+    border: 1px solid rgba(245, 185, 45, 0.42);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.55),
+      0 0 14px -8px rgba(245, 185, 45, 0.25);
     transition:
       border-color 180ms ease,
       box-shadow 180ms ease,
       background-color 180ms ease;
   }
   .adega-input:hover {
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: rgba(250, 196, 56, 0.65);
   }
   .adega-input:focus {
-    border-color: color-mix(in oklab, var(--primary) 82%, transparent);
+    border-color: rgba(252, 206, 70, 0.9);
     box-shadow:
-      0 0 0 3px color-mix(in oklab, var(--primary) 18%, transparent),
-      inset 0 1px 2px rgba(0, 0, 0, 0.25);
+      0 0 0 3px rgba(245, 185, 45, 0.2),
+      inset 0 1px 2px rgba(0, 0, 0, 0.4);
   }
 
   /* Card VIP Dourado com borda luminosa (fiel às imagens de referência) */
   .adega-gold-glow-card {
-    background: linear-gradient(
-      145deg,
-      rgba(28, 22, 12, 0.96) 0%,
-      rgba(12, 11, 10, 0.98) 55%,
-      rgba(20, 16, 9, 0.96) 100%
-    );
-    border: 1px solid rgba(245, 185, 45, 0.62);
+    background:
+      radial-gradient(circle at 14% 10%, rgba(255, 198, 52, 0.2), transparent 54%),
+      linear-gradient(145deg, rgba(28, 22, 12, 0.97) 0%, rgba(12, 11, 10, 0.99) 58%, rgba(22, 17, 9, 0.97) 100%);
+    border: 1px solid rgba(250, 196, 54, 0.78);
     box-shadow:
-      inset 0 1px 0 rgba(255, 224, 130, 0.35),
-      0 0 18px -6px rgba(245, 185, 45, 0.42),
-      0 14px 32px -16px rgba(0, 0, 0, 0.9);
+      inset 0 1px 0 rgba(255, 232, 150, 0.45),
+      0 0 20px -5px rgba(245, 185, 45, 0.48),
+      0 14px 32px -16px rgba(0, 0, 0, 0.92);
   }
 
   .adega-gold-glow-card-subtle {
-    background: linear-gradient(
-      145deg,
-      rgba(22, 19, 14, 0.95) 0%,
-      rgba(11, 10, 10, 0.98) 100%
-    );
-    border: 1px solid rgba(245, 185, 45, 0.38);
+    background:
+      radial-gradient(circle at 14% 8%, rgba(255, 198, 52, 0.11), transparent 52%),
+      linear-gradient(155deg, rgba(23, 20, 15, 0.96) 0%, rgba(12, 11, 10, 0.99) 100%);
+    border: 1px solid rgba(245, 185, 45, 0.44);
     box-shadow:
-      inset 0 1px 0 rgba(255, 224, 130, 0.18),
-      0 10px 24px -14px rgba(0, 0, 0, 0.85);
+      inset 0 1px 0 rgba(255, 226, 138, 0.22),
+      0 0 14px -8px rgba(245, 185, 45, 0.26),
+      0 10px 24px -14px rgba(0, 0, 0, 0.88);
   }
 
-  /* Botão principal com chanfro especular de precisão e halo da marca */
+  /* Botão principal dourado vibrante com chanfro iluminado (fiel às Imagens 1–4) */
   .adega-btn-primary {
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--primary) 100%, white 11%) 0%,
-      var(--primary) 52%,
-      color-mix(in oklab, var(--primary) 87%, black 13%) 100%
-    );
-    color: var(--primary-foreground);
+    background: linear-gradient(180deg, #ffd84a 0%, #f7b618 54%, #e09606 100%);
+    color: #140f03;
+    border: 1px solid rgba(255, 232, 145, 0.55);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.46),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.2),
-      0 10px 26px -10px color-mix(in oklab, var(--primary) 68%, transparent);
+      inset 0 1px 0 rgba(255, 250, 215, 0.65),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.24),
+      0 8px 24px -8px rgba(247, 182, 24, 0.65);
     transition:
       filter 180ms cubic-bezier(0.22, 1, 0.36, 1),
       transform 160ms cubic-bezier(0.22, 1, 0.36, 1),

@@ -1,8 +1,21 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 23:00 (-03:00)  
+**Última atualização:** 2026-12-20 23:25 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `85acd55` (`feat(catalog): add pack/fardo options, compact category cards, single Copão de 10 and varied energy drinks`)
+**Último commit antes deste checkpoint:** `84dfbde` (`feat(ui): apply dark graphite and gold-glow cards to home screen and category tiles`)
+
+## Layout Completo Preto & Dourado + Remoção Automática de Fundo (`CleanProductImage`) — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Corrigido o bug em que os filtros/categorias do topo ficaram **tudo preto**: removido `mix-blend-multiply` (que apagava as imagens sobre fundo escuro!) e criado o componente **`CleanProductImage`** que remove automaticamente o fundo branco das imagens via `removeBackgroundFromImageSrc` com cache em memória e fila leve.
+  - **Header**: logo circular com borda dourada luminosa, slogan *"Sua bebida, sempre por perto!"*, botão **Sacola** dourado com badge numérico vermelho, e barra de busca com borda dourada fina.
+  - **Grade de Categorias**: 2 linhas horizontais com rótulo **dentro da base** (faixa dourada sólida no ativo, degradê escuro nos demais) e `CleanProductImage`.
+  - **Grandes Marcas**: ícone de chama (`Flame`), botão `Ver todas →` e cards com borda dourada luminosa.
+  - **ProductCard & Prateleira VIP**: `CleanProductImage` sobre fundo escuro com halo dourado radial, preço em dourado vibrante e botão **`Adicionar`** em pílula dourada com ícone de carrinho.
+  - **Combos, Detalhes & Gelos**: aplicados `CleanProductImage` e `.adega-gold-glow-card` nos cards VIP, modal de detalhes, grade 3×2 de energéticos Baly e seletor de gelos em linhas horizontais com controles `− / 0 / +` em pílula escura e botão CTA dourado.
+- **`src/styles.css`**:
+  - Refinadas `.adega-glass-header`, `.adega-glass-bar`, `.adega-pill`, `.adega-input`, `.adega-gold-glow-card`, `.adega-gold-glow-card-subtle` e `.adega-btn-primary` no padrão exato preto, grafite e dourado luminoso.
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/styles.css`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar `tsc --noEmit` e enviar `git commit` + `git push` para `origin/main`.
 
 ## Modernização Visual (Grafite & Dourado) + Correção de Packs/Fardos — CONCLUÍDA
 - **`src/routes/index.tsx`**:

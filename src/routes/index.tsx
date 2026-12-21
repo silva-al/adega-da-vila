@@ -29,6 +29,11 @@ import {
   XCircle,
   Download,
   Smartphone,
+  Flame,
+  ShoppingCart,
+  Snowflake,
+  Star,
+  Gem,
 } from "lucide-react";
 import {
   Component,
@@ -103,7 +108,10 @@ import {
   type Pedido,
   type Product,
 } from "@/lib/store";
-import { cleanSavedComboOverridesBackgrounds } from "@/lib/imageBgRemoval";
+import {
+  cleanSavedComboOverridesBackgrounds,
+  removeBackgroundFromImageSrc,
+} from "@/lib/imageBgRemoval";
 import { geocodeAppAddress } from "@/lib/geocode";
 import {
   ADEGA_ORIGIN,
@@ -262,6 +270,113 @@ function buildSearchFromNav(nav: NavState): string {
   return qs ? `?${qs}` : "";
 }
 
+const cleanedProductImgCache = new Map<string, string>();
+const pendingProductImgPromises = new Map<string, Promise<string>>();
+let activeCleanJobs = 0;
+const cleanJobQueue: Array<() => void> = [];
+
+function scheduleCleanJob<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const run = () => {
+      activeCleanJobs++;
+      fn()
+        .then(resolve, reject)
+        .finally(() => {
+          activeCleanJobs--;
+          const next = cleanJobQueue.shift();
+          if (next) next();
+        });
+    };
+    if (activeCleanJobs < 3) run();
+    else cleanJobQueue.push(run);
+  });
+}
+
+function isAlreadyTransparentSrc(src: string): boolean {
+  if (!src) return true;
+  if (src.startsWith("data:") || src.endsWith(".svg")) return true;
+  if (
+    src.startsWith("/brands/") ||
+    src.startsWith("/products/baly/") ||
+    src.startsWith("/products/gins/") ||
+    src.startsWith("/products/gelo-") ||
+    src.startsWith("/products/baly-2l.png") ||
+    src.startsWith("/products/vinho-pergola-suave.png")
+  ) {
+    return true;
+  }
+  if (src.startsWith("/products/ice/") && src.includes(".png")) return true;
+  return false;
+}
+
+function getCleanedProductSrc(src: string, maxDim = 280): Promise<string> {
+  const cached = cleanedProductImgCache.get(src);
+  if (cached) return Promise.resolve(cached);
+  const inflight = pendingProductImgPromises.get(src);
+  if (inflight) return inflight;
+
+  const p = scheduleCleanJob(async () => {
+    const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, { maxDim });
+    const finalUrl = changed && dataUrl ? dataUrl : src;
+    cleanedProductImgCache.set(src, finalUrl);
+    pendingProductImgPromises.delete(src);
+    return finalUrl;
+  });
+  pendingProductImgPromises.set(src, p);
+  return p;
+}
+
+const CleanProductImage = memo(function CleanProductImage({
+  src,
+  alt,
+  className,
+  maxDim = 280,
+  loading = "lazy",
+  onError,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  maxDim?: number;
+  loading?: "lazy" | "eager";
+  onError?: () => void;
+}) {
+  const [resolvedSrc, setResolvedSrc] = useState<string>(
+    () => cleanedProductImgCache.get(src) ?? src,
+  );
+
+  useEffect(() => {
+    const cached = cleanedProductImgCache.get(src);
+    if (cached) {
+      setResolvedSrc(cached);
+      return;
+    }
+    setResolvedSrc(src);
+    if (isAlreadyTransparentSrc(src)) {
+      cleanedProductImgCache.set(src, src);
+      return;
+    }
+    let cancelled = false;
+    void getCleanedProductSrc(src, maxDim).then((cleanUrl) => {
+      if (!cancelled) setResolvedSrc(cleanUrl);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, maxDim]);
+
+  return (
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      loading={loading}
+      decoding="async"
+      onError={onError}
+      className={className}
+    />
+  );
+});
+
 const ProductCard = memo(function ProductCard({
   product: p,
   qty,
@@ -283,24 +398,23 @@ const ProductCard = memo(function ProductCard({
 
   return (
     <div
-      className={`adega-gold-glow-card-subtle adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[132px] shrink-0 self-start sm:w-[148px]" : ""
+      className={`adega-gold-glow-card-subtle adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[144px] shrink-0 self-start sm:w-[160px]" : ""
         }`}
     >
       {/* Image Area (clickable to open quick view) */}
       <button
         type="button"
         onClick={() => onSelect?.(p)}
-        className={`relative w-full overflow-hidden bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.16),rgba(13,12,11,0.96)_72%)] text-left ${compact ? "h-20 sm:h-24" : "aspect-square"
+        className={`relative w-full overflow-hidden bg-[radial-gradient(circle_at_50%_58%,rgba(245,185,45,0.22),rgba(16,14,10,0.96)_72%)] text-left ${compact ? "h-24 sm:h-28" : "aspect-square"
           }`}
       >
         {!imgError ? (
-          <img
+          <CleanProductImage
             src={p.image}
             alt={p.name}
-            loading="lazy"
-            decoding="async"
+            maxDim={compact ? 240 : 340}
             onError={() => setImgError(true)}
-            className="h-full w-full object-contain p-1.5 transition duration-300 ease-out group-hover:scale-105"
+            className="h-full w-full object-contain p-2 drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 ease-out group-hover:scale-105"
           />
         ) : (
           <div className="grid h-full w-full place-items-center text-5xl">{p.emoji}</div>
@@ -309,7 +423,7 @@ const ProductCard = memo(function ProductCard({
         {/* Top Badges */}
         <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex items-start justify-between gap-1">
           {p.discountPct ? (
-            <span className="tabular-price rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+            <span className="tabular-price rounded-full bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
               -{p.discountPct}%
             </span>
           ) : p.badge ? (
@@ -319,7 +433,7 @@ const ProductCard = memo(function ProductCard({
           ) : (
             <span />
           )}
-          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 ring-1 ring-white/15">
+          <span className="inline-flex items-center gap-0.5 rounded-full border border-sky-400/35 bg-[#071828]/90 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 shadow-sm">
             <ThermometerSnowflake className="h-2.5 w-2.5" />
             {p.temp}
           </span>
@@ -337,31 +451,31 @@ const ProductCard = memo(function ProductCard({
       </button>
 
       {/* Content */}
-      <div className={`flex flex-col ${compact ? "px-2 py-1.5" : "flex-1 p-2.5 sm:p-3"}`}>
+      <div className={`flex flex-col ${compact ? "px-2.5 py-2" : "flex-1 p-2.5 sm:p-3"}`}>
         {!compact && (
-          <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+          <span className="text-[10px] font-bold tracking-wider text-amber-300/75 uppercase">
             {p.cat}
           </span>
         )}
         <button
           type="button"
           onClick={() => onSelect?.(p)}
-          className={`break-words text-left font-bold leading-tight tracking-tight transition hover:text-primary ${compact ? "text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
+          className={`break-words text-left font-bold leading-tight tracking-tight text-white transition hover:text-amber-300 ${compact ? "min-h-[1.75rem] line-clamp-2 text-[11px]" : "mt-0.5 text-sm sm:text-[15px]"
             }`}
         >
           {p.name}
         </button>
         {!compact && (
-          <p className="mt-0.5 break-words text-[11px] leading-snug text-muted-foreground">{p.desc}</p>
+          <p className="mt-0.5 break-words text-[11px] leading-snug text-amber-100/60">{p.desc}</p>
         )}
 
-        <div className={compact ? "pt-1" : "pt-2"}>
-          <div className={`${compact ? "mb-1" : "mb-1.5"} flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5`}>
-            <span className={`tabular-price font-display font-extrabold tracking-tight text-foreground ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
+        <div className={compact ? "pt-1.5" : "pt-2"}>
+          <div className={`${compact ? "mb-1.5" : "mb-2"} flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5`}>
+            <span className={`tabular-price font-display font-black tracking-tight text-amber-300 ${compact ? "text-sm sm:text-[15px]" : "text-base sm:text-lg"}`}>
               {brl(p.price)}
             </span>
             {p.originalPrice && p.originalPrice > p.price && (
-              <span className="tabular-price text-[10px] text-muted-foreground line-through">
+              <span className="tabular-price text-[10px] text-white/45 line-through">
                 {brl(p.originalPrice)}
               </span>
             )}
@@ -370,7 +484,7 @@ const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onSelect?.(p)}
-              className="tabular-price mb-1.5 inline-flex w-full items-center justify-between rounded-lg border border-primary/35 bg-primary/10 px-2 py-0.5 text-[10px] font-extrabold text-primary transition hover:border-primary/60 hover:bg-primary/20"
+              className="tabular-price mb-1.5 inline-flex w-full items-center justify-between rounded-lg border border-amber-400/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20"
             >
               <span>{p.comboLabel ?? "Combo"}</span>
               <span>{brl(p.comboPrice)}</span>
@@ -378,21 +492,21 @@ const ProductCard = memo(function ProductCard({
           )}
 
           {qty > 0 ? (
-            <div className="flex items-center justify-between rounded-xl border border-primary/45 bg-primary/10 p-0.5 shadow-inner">
+            <div className="flex items-center justify-between rounded-full border border-amber-400/50 bg-black/55 p-0.5 shadow-inner">
               <button
                 type="button"
                 aria-label={`Remover uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, -1)}
-                className="grid h-7 w-7 place-items-center rounded-lg bg-secondary/90 text-xs font-bold text-foreground transition hover:bg-secondary active:scale-95"
+                className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95"
               >
                 −
               </button>
-              <span className="tabular-price text-xs font-black text-primary">{qty}</span>
+              <span className="tabular-price text-xs font-black text-amber-300">{qty}</span>
               <button
                 type="button"
                 aria-label={`Adicionar uma unidade de ${p.name}`}
                 onClick={() => onChange(p.id, 1)}
-                className="adega-btn-primary grid h-7 w-7 place-items-center rounded-lg text-xs font-black"
+                className="adega-btn-primary grid h-7 w-7 place-items-center rounded-full text-xs font-black"
               >
                 +
               </button>
@@ -401,10 +515,11 @@ const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onChange(p.id, 1)}
-              className={`adega-btn-primary w-full rounded-xl font-extrabold ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
+              className={`adega-btn-primary inline-flex w-full items-center justify-center gap-1 rounded-full font-black ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
                 }`}
             >
-              + Adicionar
+              <ShoppingCart className="h-3 w-3 shrink-0" />
+              <span>Adicionar</span>
             </button>
           )}
         </div>
@@ -443,9 +558,9 @@ const HorizontalShelf = memo(function HorizontalShelf({
   return (
     <section className="adega-shelf">
       <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="h-3.5 w-1 rounded-full bg-primary/85 shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_60%,transparent)]" />
-          <h2 className="text-xs font-extrabold tracking-widest text-foreground/90 uppercase sm:text-sm">
+        <div className="flex items-center gap-1.5">
+          <Star className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(245,185,45,0.6)]" />
+          <h2 className="text-xs font-black tracking-wider text-white uppercase sm:text-sm">
             {title}
           </h2>
         </div>
@@ -457,7 +572,7 @@ const HorizontalShelf = memo(function HorizontalShelf({
                 if (catId && onViewAllCat) onViewAllCat(catId);
                 else onViewAll?.();
               }}
-              className="mr-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary transition hover:border-primary/50 hover:bg-primary/20"
+              className="adega-pill mr-1 rounded-full px-3 py-1 text-[11px] font-bold text-amber-200 transition hover:text-amber-300"
             >
               Ver todas →
             </button>
@@ -652,18 +767,23 @@ function ComboCustomizerSection({
 
       {/* Energético / Baly selector with images */}
       {hasBaly && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-display text-sm font-extrabold text-foreground">
-                {balyStep}. Escolha o sabor do Energético
-              </h4>
-              <p className="text-[11px] text-muted-foreground">
-                Incluso no combo — escolha o sabor preferido
-              </p>
+        <div className="adega-gold-glow-card-subtle space-y-3 rounded-3xl p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-amber-400/40 bg-amber-500/15 text-amber-300">
+                <Wine className="h-4 w-4" />
+              </span>
+              <div>
+                <h4 className="font-display text-sm font-extrabold text-white">
+                  {balyStep}. Escolha o sabor do Energético
+                </h4>
+                <p className="text-[11px] text-amber-100/65">
+                  Incluso no combo — escolha o sabor preferido
+                </p>
+              </div>
             </div>
             {balyFlavor && (
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
+              <span className="shrink-0 rounded-full border border-emerald-500/45 bg-emerald-950/70 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400">
                 ✓ {balyFlavor}
               </span>
             )}
@@ -686,13 +806,14 @@ function ComboCustomizerSection({
                     }`}
                 >
                   <div className="relative mx-auto flex h-20 w-16 items-center justify-center sm:h-24 sm:w-20">
-                    <img
+                    <CleanProductImage
                       src={imgSrc}
                       alt={opt.name}
+                      maxDim={200}
                       className="max-h-full max-w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
                     />
                   </div>
-                  <span className={`flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight sm:text-xs ${selected ? "text-amber-300" : "text-foreground"}`}>
+                  <span className={`flex min-h-[1.75rem] items-center justify-center text-[11px] font-bold leading-tight sm:text-xs ${selected ? "text-amber-300" : "text-white"}`}>
                     {opt.name}
                   </span>
                 </button>
@@ -703,56 +824,77 @@ function ComboCustomizerSection({
       )}
 
       {/* Gelos Saborizados selector */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <h4 className="font-display text-sm font-extrabold text-foreground">
-              {hasBaly || hasGinFlavors
-                ? `${iceStep}. Escolha ${targetIceCount} gelos`
-                : `Escolha ${targetIceCount} gelos`}
-            </h4>
-            <p className="text-[11px] text-muted-foreground">
-              {hasBaly
-                ? `1x Energético + ${targetIceCount}x Gelos saborizados`
-                : `4x Red Bull + ${targetIceCount}x Gelos saborizados`}
-            </p>
+          <div className="flex items-start gap-2">
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-amber-400/40 bg-amber-500/15 text-amber-300">
+              <Snowflake className="h-4 w-4" />
+            </span>
+            <div>
+              <h4 className="font-display text-sm font-extrabold text-white">
+                {hasBaly || hasGinFlavors
+                  ? `${iceStep}. Escolha ${targetIceCount} gelos`
+                  : `Escolha ${targetIceCount} gelos`}
+              </h4>
+              <p className="text-[11px] text-amber-100/65">
+                {hasBaly
+                  ? `1x Energético + ${targetIceCount}x Gelos saborizados`
+                  : `4x Red Bull + ${targetIceCount}x Gelos saborizados`}
+              </p>
+            </div>
           </div>
           <span
-            className={`tabular-price shrink-0 rounded-full px-2.5 py-1 text-xs font-extrabold ${totalIce === targetIceCount
-                ? "bg-emerald-500/15 text-emerald-400"
-                : "bg-amber-500/15 text-amber-400"
+            className={`tabular-price shrink-0 rounded-full border px-3 py-1 text-xs font-extrabold ${totalIce === targetIceCount
+                ? "border-emerald-400/50 bg-emerald-950/70 text-emerald-400"
+                : "border-amber-400/55 bg-[#1b150b] text-amber-300"
               }`}
           >
             {totalIce}/{targetIceCount} gelos
           </span>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-3 gap-2">
           {iceFlavorList.slice(0, 2).map((flavor) => {
             const isPresetActive =
               (iceFlavors[flavor] ?? 0) === targetIceCount && totalIce === targetIceCount;
+            const emoji = ICE_FLAVOR_VISUALS[flavor]?.emoji ?? "🧊";
             return (
               <button
                 key={flavor}
                 type="button"
                 onClick={() => applySinglePreset(flavor)}
-                className={`rounded-full border px-3 py-1 text-[11px] font-bold transition active:scale-95 ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[11px] font-extrabold transition active:scale-95 ${
                   isPresetActive
-                    ? "border-primary bg-primary/20 text-primary shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
-                    : "border-white/12 bg-white/[0.04] text-foreground hover:border-primary/50"
+                    ? "adega-gold-glow-card text-amber-300"
+                    : "adega-pill text-white hover:border-amber-400/65"
                 }`}
               >
-                {targetIceCount}x {flavor.replace("Gelo de ", "")}
+                <span>{emoji}</span>
+                <span className="truncate">
+                  {targetIceCount}× {flavor.replace("Gelo de ", "")}
+                </span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={applyMixPreset}
-            className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-foreground transition hover:border-primary/50 active:scale-95"
-          >
-            1 de cada
-          </button>
+          {(() => {
+            const isMixActive =
+              totalIce === targetIceCount &&
+              iceFlavorList.slice(0, targetIceCount).every((f) => (iceFlavors[f] ?? 0) === 1);
+            return (
+              <button
+                type="button"
+                onClick={applyMixPreset}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-[11px] font-extrabold transition active:scale-95 ${
+                  isMixActive
+                    ? "adega-gold-glow-card text-amber-300"
+                    : "adega-pill text-white hover:border-amber-400/65"
+                }`}
+              >
+                <span>🍓</span>
+                <span className="truncate">1 de cada</span>
+              </button>
+            );
+          })()}
         </div>
 
         <div className="grid grid-cols-1 gap-2.5">
@@ -762,17 +904,18 @@ function ComboCustomizerSection({
             return (
               <div
                 key={opt.name}
-                className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 transition ${
+                className={`flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 transition ${
                   q > 0
                     ? "adega-gold-glow-card"
-                    : "adega-gold-glow-card-subtle hover:border-amber-400/55"
+                    : "adega-gold-glow-card-subtle hover:border-amber-400/60"
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="relative h-14 w-12 shrink-0 sm:h-16 sm:w-14">
-                    <img
+                    <CleanProductImage
                       src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
+                      maxDim={160}
                       className="h-full w-full object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
                     />
                   </div>
@@ -785,16 +928,16 @@ function ComboCustomizerSection({
                     </span>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 rounded-full border border-amber-400/35 bg-black/55 p-1 shadow-inner">
+                <div className="flex shrink-0 items-center gap-2.5 rounded-full border border-amber-400/40 bg-[#14120e] py-1 pr-1 pl-2 shadow-inner">
                   <button
                     type="button"
                     onClick={() => updateIce(opt.name, -1)}
                     disabled={q === 0}
-                    className="grid h-9 w-9 place-items-center rounded-full bg-white/[0.1] text-lg font-bold text-white transition hover:bg-white/[0.18] active:scale-95 disabled:opacity-30"
+                    className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.08] text-lg font-bold text-white transition hover:bg-white/[0.16] active:scale-95 disabled:opacity-30"
                   >
                     −
                   </button>
-                  <span className="tabular-price w-6 text-center text-base font-extrabold text-white">
+                  <span className="tabular-price w-5 text-center text-base font-extrabold text-white">
                     {q}
                   </span>
                   <button
@@ -822,15 +965,23 @@ function ComboCustomizerSection({
             : `${ginPart}4x Red Bull + Gelos: ${iceSummary}`;
           onConfirmCombo(details);
         }}
-        className="adega-btn-primary tabular-price w-full rounded-2xl px-4 py-3.5 text-sm font-extrabold shadow-lg disabled:opacity-40"
+        className="adega-btn-primary tabular-price inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-black shadow-[0_0_24px_-4px_rgba(247,182,24,0.65)] disabled:opacity-65"
       >
-        {canAddCombo
-          ? `+ Adicionar Combo (${brl(product.comboPrice ?? product.price)})`
-          : hasGinFlavors && !ginFlavor
-            ? "Escolha o sabor do Gin"
-            : hasBaly && !balyFlavor
-              ? "Escolha o sabor do Energético"
-              : `Escolha mais ${targetIceCount - totalIce} gelo(s)`}
+        {canAddCombo ? (
+          <>
+            <ShoppingCart className="h-4 w-4 shrink-0" />
+            <span>Adicionar ao carrinho · {brl(product.comboPrice ?? product.price)}</span>
+          </>
+        ) : hasGinFlavors && !ginFlavor ? (
+          <span>Escolha o sabor do Gin</span>
+        ) : hasBaly && !balyFlavor ? (
+          <span>Escolha o sabor do Energético</span>
+        ) : (
+          <>
+            <Snowflake className="h-4 w-4 shrink-0" />
+            <span>Escolha mais {targetIceCount - totalIce} gelo(s)</span>
+          </>
+        )}
       </button>
     </div>
   );
@@ -3183,31 +3334,44 @@ function Index() {
         </div>
       )}
 
-      {/* App-style Sticky Header em vidro líquido */}
+      {/* App-style Sticky Header Preto & Dourado (fiel à Imagem 1) */}
       <header className="adega-glass-header sticky top-0 z-30">
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-5">
-          <div className="flex items-center justify-between gap-3">
-            {/* Brand + Address */}
+        <div className="mx-auto max-w-6xl px-3.5 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex items-center justify-between gap-2.5">
+            {/* Brand + Tagline */}
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className="flex shrink-0 items-center gap-2.5">
-                <div className="relative h-9 w-9 shrink-0 sm:h-10 sm:w-10">
-                  <div className="absolute -inset-0.5 rounded-full bg-primary/35 blur-sm" />
+                <button
+                  type="button"
+                  onClick={handleReopenAgeModal}
+                  title="Adega da Vila 19 (+18)"
+                  className="relative h-12 w-12 shrink-0 sm:h-14 sm:w-14"
+                >
+                  <div className="absolute -inset-0.5 rounded-full bg-amber-400/40 blur-sm" />
                   <img
                     src="/logo.png"
                     alt="Logo Adega da Vila"
-                    className="relative h-9 w-9 shrink-0 rounded-full border border-primary/55 object-cover shadow-md sm:h-10 sm:w-10"
+                    className="relative h-12 w-12 shrink-0 rounded-full border-2 border-amber-400/80 object-cover shadow-[0_0_16px_rgba(245,185,45,0.45)] sm:h-14 sm:w-14"
                   />
-                </div>
-                <span className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
-                  Adega<span className="text-primary">DaVila</span>
-                </span>
-                <button
-                  onClick={handleReopenAgeModal}
-                  title="Verificação +18"
-                  className="rounded-full bg-[#E74C3C]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/35 transition hover:bg-[#E74C3C]/25"
-                >
-                  +18
                 </button>
+                <div className="flex flex-col">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-display text-lg font-black leading-none tracking-tight text-white sm:text-xl">
+                      Adega<span className="text-amber-400">DaVila</span>
+                    </span>
+                    <button
+                      onClick={handleReopenAgeModal}
+                      title="Verificação +18"
+                      className="rounded-full bg-[#E74C3C]/15 px-1.5 py-px text-[9px] font-extrabold text-[#ff7b6b] ring-1 ring-[#E74C3C]/35 transition hover:bg-[#E74C3C]/25"
+                    >
+                      +18
+                    </button>
+                  </div>
+                  <span className="mt-0.5 text-[10px] font-semibold italic text-amber-100/85 sm:text-xs">
+                    Sua bebida, sempre por perto!
+                  </span>
+                  <span className="mt-0.5 h-[1.5px] w-24 rounded-full bg-gradient-to-r from-transparent via-amber-400/85 to-transparent" />
+                </div>
               </div>
 
               {/* Desktop Store Location -> Opens Google Maps directions to Adega */}
@@ -3215,16 +3379,16 @@ function Index() {
                 href={ADEGA_MAPS_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-left transition hover:border-primary/60 hover:bg-white/[0.07] md:flex md:max-w-sm"
+                className="adega-pill hidden min-w-0 flex-1 items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-left md:flex md:max-w-sm"
                 title="Abrir rota no Google Maps até a Adega da Vila"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span className="truncate text-xs font-semibold text-foreground">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate text-xs font-semibold text-white">
                     {ADEGA_ADDRESS_LABEL}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary">
+                <span className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-300">
                   Maps
                 </span>
               </a>
@@ -3237,7 +3401,7 @@ function Index() {
                   type="button"
                   onClick={() => void handleInstallAppClick()}
                   title="Baixar App da Adega da Vila no celular"
-                  className="hidden items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3.5 py-2 text-xs font-extrabold text-primary shadow-sm transition hover:bg-primary/25 active:scale-95 md:inline-flex"
+                  className="adega-pill hidden items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold text-amber-300 md:inline-flex"
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" />
                   <span>Baixar App</span>
@@ -3246,9 +3410,9 @@ function Index() {
               {latestOrder && (
                 <button
                   onClick={() => setOrdersOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08] sm:inline-flex"
+                  className="adega-pill hidden items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold text-white sm:inline-flex"
                 >
-                  <ReceiptText className="h-3.5 w-3.5 text-primary" />
+                  <ReceiptText className="h-3.5 w-3.5 text-amber-400" />
                   <span>Meus Pedidos</span>
                   {activeOrders.length > 0 && (
                     <span className="tabular-price inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-black text-emerald-400">
@@ -3261,36 +3425,39 @@ function Index() {
 
               <button
                 onClick={() => setCartOpen(true)}
-                className="adega-btn-primary tabular-price inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold sm:px-5 sm:text-sm"
+                className="adega-btn-primary tabular-price relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-black sm:px-5 sm:text-sm"
               >
                 <ShoppingBag className="h-4 w-4" />
-                <span>{count > 0 ? `${count} · ${brl(subtotal)}` : "Sacola"}</span>
+                <span>{count > 0 ? `${brl(subtotal)}` : "Sacola"}</span>
+                <span className="tabular-price absolute -top-1.5 -right-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#E74C3C] px-1 text-[10px] font-black text-white shadow-md ring-1 ring-black/40">
+                  {count}
+                </span>
               </button>
             </div>
           </div>
 
-          {/* Mobile Store Location (opens Maps) + Search Bar */}
+          {/* Mobile Store Location (2 side-by-side gold/emerald pills) + Search Bar */}
           <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <a
-              href={ADEGA_MAPS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-left text-xs transition hover:border-primary/60 md:hidden"
-              title="Abrir rota no Google Maps até a Adega da Vila"
-            >
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate font-semibold text-foreground">
+            <div className="flex items-center gap-1.5 md:hidden">
+              <a
+                href={ADEGA_MAPS_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="adega-pill flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-3 py-1.5 text-left text-xs"
+                title="Abrir rota no Google Maps até a Adega da Vila"
+              >
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="truncate font-semibold text-amber-50/95">
                   {ADEGA_ADDRESS_LABEL}
                 </span>
-              </span>
-              <span className="shrink-0 rounded-full border border-accent/25 bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
+              </a>
+              <span className="shrink-0 rounded-full border border-emerald-400/45 bg-emerald-950/65 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-300 shadow-[0_0_12px_-4px_rgba(16,185,129,0.45)]">
                 ⚡ {selectedZone.tempoMin}
               </span>
-            </a>
+            </div>
 
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-amber-200/80" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -3308,14 +3475,14 @@ function Index() {
                     e.currentTarget.blur();
                   }
                 }}
-                placeholder="O que vamos beber hoje? Ex: cerveja, whisky, gelo..."
-                className="adega-input w-full rounded-full py-2.5 pr-9 pl-10 text-sm outline-none"
+                placeholder="O que vamos beber hoje? Ex: cerveja, whisky..."
+                className="adega-input w-full rounded-full py-2 pr-9 pl-10 text-xs text-white placeholder:text-amber-100/55 outline-none sm:py-2.5 sm:text-sm"
               />
               {search && (
                 <button
                   onClick={() => setSearch("")}
                   aria-label="Limpar busca"
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-amber-200/70 transition hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -3386,63 +3553,18 @@ function Index() {
           </div>
         )}
 
-        {/* Visual Category Grid (2 horizontal rows with sideways scroll) */}
+        {/* Visual Category Grid (2 horizontal rows with label INSIDE bottom, faithful to Image 1) */}
         {!search.trim() && (
           <>
-            <section className="mb-3">
-              <div className="grid grid-flow-col grid-rows-2 auto-cols-[84px] gap-1.5 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[100px] sm:gap-2">
+            <section className="mb-4">
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[84px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[112px] sm:gap-2.5">
                 {CATEGORIES.map((c) => {
                   const active = cat === c.id;
                   const isComboTile = c.id === "Combos";
-                  if (isComboTile) {
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setSearch("");
-                          setSelectedBrand(null);
-                          setCat("Combos");
-                          scrollToCatalog();
-                        }}
-                        className="group flex flex-col items-center gap-1 text-center transition active:scale-95"
-                      >
-                        <div
-                          className={`relative flex h-14 w-full flex-col justify-between overflow-hidden rounded-2xl border bg-gradient-to-br from-[#1b150b] via-[#120f0a] to-[#1a1409] p-1 shadow-md transition duration-200 sm:h-16 ${active
-                            ? "border-amber-400 ring-2 ring-amber-400/45 shadow-glow"
-                            : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
-                            }`}
-                        >
-                          <div className="flex items-center justify-between px-0.5">
-                            <span className="rounded-full border border-orange-400/60 bg-orange-500/10 px-1 py-px text-[6px] font-bold tracking-wider text-orange-300 uppercase sm:text-[7px]">
-                              Especial
-                            </span>
-                            <Wine className="h-2.5 w-2.5 shrink-0 text-amber-400 sm:h-3 sm:w-3" />
-                          </div>
-                          <div className="grid grid-cols-3 gap-0.5">
-                            {c.images.map((img, idx) => (
-                              <div
-                                key={idx}
-                                className="flex h-9 items-center justify-center overflow-hidden rounded-md bg-black/35 p-0 sm:h-11"
-                              >
-                                <img
-                                  src={img}
-                                  alt={c.label}
-                                  className="h-full w-full scale-110 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                        <span className="line-clamp-1 text-[10px] font-bold text-amber-300 sm:text-[11px]">
-                          {c.label}
-                        </span>
-                      </button>
-                    );
-                  }
                   return (
                     <button
                       key={c.id}
+                      type="button"
                       onClick={() => {
                         if (c.id === "Todas") {
                           resetToHome();
@@ -3453,33 +3575,40 @@ function Index() {
                           scrollToCatalog();
                         }
                       }}
-                      className="group flex flex-col items-center gap-1 text-center transition active:scale-95"
+                      className="group relative flex h-[88px] w-full flex-col justify-between overflow-hidden rounded-2xl text-center transition duration-200 active:scale-95 sm:h-[100px]"
                     >
                       <div
-                        className={`relative flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl px-0.5 py-0.5 shadow-md transition duration-200 sm:h-16 sm:px-1 ${active
-                          ? "adega-gold-glow-card ring-1 ring-amber-400/50"
-                          : "border-white/15 group-hover:-translate-y-0.5 group-hover:border-primary/70"
+                        className={`relative flex h-full w-full flex-col justify-between overflow-hidden rounded-2xl transition duration-200 ${active
+                          ? "adega-gold-glow-card bg-[radial-gradient(circle_at_50%_42%,rgba(255,196,46,0.42),rgba(24,18,8,0.98)_76%)]"
+                          : "adega-gold-glow-card-subtle group-hover:-translate-y-0.5 group-hover:border-amber-400/75"
                           }`}
                       >
                         {c.badge && (
-                          <span className="absolute top-1 left-1 z-10 rounded-md bg-[#E74C3C] px-1 py-px text-[7px] font-black text-white shadow-sm sm:text-[8px]">
+                          <span className="absolute top-1 right-1 z-20 rounded-full bg-[#E74C3C] px-1.5 py-0.5 text-[8px] font-black text-white shadow-md">
                             {c.badge}
                           </span>
                         )}
+                        {isComboTile && (
+                          <Crown className="pointer-events-none absolute top-1.5 right-1.5 z-20 h-3.5 w-3.5 text-amber-400 drop-shadow" />
+                        )}
+
+                        {/* Product bottles showcase area (clean cutout, NO mix-blend-multiply) */}
                         <div
-                          className={`flex h-full w-full items-center justify-center ${c.images.length >= 5
-                            ? "-space-x-4 sm:-space-x-3.5"
+                          className={`relative flex flex-1 items-center justify-center px-1 pt-1.5 pb-0.5 ${c.images.length >= 5
+                            ? "-space-x-3.5 sm:-space-x-3"
                             : c.images.length >= 3
-                              ? "-space-x-3.5 sm:-space-x-3"
-                              : "-space-x-3 sm:-space-x-2.5"
+                              ? "-space-x-2.5 sm:-space-x-2"
+                              : "-space-x-1.5"
                             }`}
                         >
                           {c.images.map((img, idx) => (
-                            <img
+                            <CleanProductImage
                               key={idx}
                               src={img}
                               alt={c.label}
-                              className={`shrink-0 scale-110 rounded object-contain mix-blend-multiply transition duration-300 group-hover:scale-125 ${c.images.length >= 5
+                              maxDim={160}
+                              loading="eager"
+                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-110 ${c.images.length >= 5
                                 ? "h-12 w-7 sm:h-14 sm:w-8"
                                 : c.images.length >= 3
                                   ? "h-12 w-9 sm:h-14 sm:w-10"
@@ -3488,41 +3617,65 @@ function Index() {
                             />
                           ))}
                         </div>
+
+                        {/* Label bar INSIDE bottom of card (solid gold when active, sleek dark glass when inactive) */}
+                        <div
+                          className={`w-full px-1 py-1 text-center transition ${active
+                            ? "bg-gradient-to-r from-[#ffd84a] via-[#f7b618] to-[#e59c08] text-[#140f03] shadow-[0_-4px_12px_rgba(247,182,24,0.45)]"
+                            : "bg-gradient-to-t from-black/85 via-black/55 to-transparent text-white group-hover:text-amber-300"
+                            }`}
+                        >
+                          <span className="block truncate text-[9.5px] font-black leading-tight sm:text-[11px]">
+                            {c.label}
+                          </span>
+                        </div>
                       </div>
-                      <span
-                        className={`line-clamp-1 text-[10px] font-bold sm:text-[11px] ${active ? "text-primary" : "text-foreground/90 group-hover:text-primary"
-                          }`}
-                      >
-                        {c.label}
-                      </span>
                     </button>
                   );
                 })}
               </div>
             </section>
 
-            {/* Grandes Marcas (Logo acima para o cliente escolher) */}
+            {/* Grandes Marcas (fiel à Imagem 1: ícone de fogo + Ver todas → + cards com borda dourada) */}
             <section className="mb-5">
-              <div className="mb-2.5 flex items-baseline justify-between">
-                <div>
-                  <h2 className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
-                    Cerveja Gelada
-                  </h2>
-                  <p className="text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-                    Grandes Marcas
-                  </p>
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-amber-500/25 to-orange-600/20 ring-1 ring-amber-400/40">
+                    <Flame className="h-5 w-5 fill-amber-400 text-orange-500 drop-shadow-[0_0_10px_rgba(249,115,22,0.75)]" />
+                  </div>
+                  <div>
+                    <h2 className="font-display text-base font-black leading-tight tracking-tight text-white sm:text-xl">
+                      Cerveja Gelada
+                    </h2>
+                    <p className="text-[10px] font-extrabold tracking-widest text-amber-400 uppercase sm:text-[11px]">
+                      Grandes Marcas
+                    </p>
+                  </div>
                 </div>
-                {selectedBrand && (
+                {selectedBrand ? (
                   <button
                     onClick={() => setSelectedBrand(null)}
-                    className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary transition hover:bg-primary/25"
+                    className="adega-pill rounded-full px-3 py-1 text-xs font-bold text-amber-300"
                   >
                     Marca: {selectedBrand} ✕
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setSelectedBrand(null);
+                      setCat("Cervejas");
+                      scrollToCatalog();
+                    }}
+                    className="adega-pill rounded-full px-3 py-1 text-[11px] font-bold text-amber-200 transition hover:text-amber-300"
+                  >
+                    Ver todas →
                   </button>
                 )}
               </div>
 
-              <div className="flex gap-3 overflow-x-auto pb-1.5 scrollbar-none">
+              <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none sm:gap-3">
                 {/* First card in Grandes Marcas: VIP Combos */}
                 <button
                   type="button"
@@ -3534,29 +3687,23 @@ function Index() {
                     if (next !== "Todas") scrollToCatalog();
                   }}
                   aria-label="Abrir Combos de Whisky e Gin"
-                  className="group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95"
+                  className="group flex shrink-0 flex-col items-center gap-1 transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl border bg-gradient-to-br from-[#2b1f09] via-[#120d05] to-[#261b07] p-1.5 text-center shadow-lg transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
-                      ? "border-amber-400 ring-2 ring-amber-400/50 shadow-glow"
-                      : "border-amber-500/45 group-hover:-translate-y-0.5 group-hover:border-amber-400"
+                    className={`relative flex h-20 w-20 flex-col items-center justify-center overflow-hidden rounded-2xl p-1.5 text-center transition duration-200 sm:h-24 sm:w-24 ${cat === "Combos"
+                      ? "adega-gold-glow-card ring-2 ring-amber-400/60"
+                      : "adega-gold-glow-card-subtle group-hover:-translate-y-0.5 group-hover:border-amber-400"
                       }`}
                   >
-                    <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/20 blur-lg" />
+                    <div className="pointer-events-none absolute -top-4 h-10 w-10 rounded-full bg-amber-400/25 blur-lg" />
                     <Crown className="relative h-5 w-5 text-amber-400 sm:h-6 sm:w-6" />
                     <span className="relative mt-1 bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 bg-clip-text font-display text-xs font-black tracking-wide text-transparent uppercase sm:text-sm">
                       COMBO
                     </span>
-                    <span className="relative text-[8px] font-bold tracking-widest text-amber-200/80 uppercase">
+                    <span className="relative text-[8px] font-bold tracking-widest text-amber-200/85 uppercase">
                       Whisky &amp; Gin
                     </span>
                   </div>
-                  <span
-                    className={`text-[11px] font-bold ${cat === "Combos" ? "text-amber-400" : "text-amber-200/90 group-hover:text-amber-300"
-                      }`}
-                  >
-                    Combos
-                  </span>
                 </button>
 
                 {BRANDS.map((b) => {
@@ -3572,13 +3719,12 @@ function Index() {
                         if (next) scrollToCatalog();
                       }}
                       aria-label={`Filtrar por ${b.name}`}
-                      className={`group flex shrink-0 flex-col items-center gap-1.5 transition active:scale-95 ${active ? "opacity-100" : "opacity-90 hover:opacity-100"
-                        }`}
+                      className="group flex shrink-0 flex-col items-center gap-1 transition active:scale-95"
                     >
                       <div
-                        className={`h-20 w-20 overflow-hidden rounded-2xl border shadow-md transition duration-200 sm:h-24 sm:w-24 ${active
-                          ? "border-primary ring-2 ring-primary/45 shadow-glow"
-                          : "border-white/12 group-hover:-translate-y-0.5 group-hover:border-primary/60"
+                        className={`h-20 w-20 overflow-hidden rounded-2xl border-2 shadow-[0_0_16px_-6px_rgba(245,185,45,0.42)] transition duration-200 sm:h-24 sm:w-24 ${active
+                          ? "border-amber-400 ring-2 ring-amber-400/55"
+                          : "border-amber-400/50 group-hover:-translate-y-0.5 group-hover:border-amber-400"
                           }`}
                       >
                         <img
@@ -3587,12 +3733,6 @@ function Index() {
                           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                       </div>
-                      <span
-                        className={`text-[11px] font-bold ${active ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                          }`}
-                      >
-                        {b.name}
-                      </span>
                     </button>
                   );
                 })}
@@ -3709,11 +3849,12 @@ function Index() {
                             <button
                               type="button"
                               onClick={() => setSelectedProduct(p)}
-                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-[#1f1910] to-[#0a0908] p-1.5"
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.2),rgba(12,11,10,0.96)_72%)] p-1.5"
                             >
-                              <img
+                              <CleanProductImage
                                 src={p.image}
                                 alt={p.name}
+                                maxDim={220}
                                 className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] transition duration-300 group-hover:scale-105"
                               />
                             </button>
@@ -3837,17 +3978,18 @@ function Index() {
                       {secItems.map((p) => (
                         <div
                           key={`home-vip-${p.id}`}
-                          className="adega-card-hover flex w-[158px] shrink-0 flex-col rounded-2xl border border-amber-500/30 bg-[#120e07] p-2.5 sm:w-[174px]"
+                          className="adega-gold-glow-card-subtle adega-card-hover flex w-[158px] shrink-0 flex-col rounded-2xl p-2.5 sm:w-[174px]"
                         >
                           <button
                             type="button"
                             onClick={() => setSelectedProduct(p)}
-                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
+                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.2),rgba(12,11,10,0.96)_72%)] p-1.5"
                           >
-                            <img
+                            <CleanProductImage
                               src={p.image}
                               alt={p.name}
-                              className="h-full w-full object-contain"
+                              maxDim={220}
+                              className="h-full w-full object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)]"
                             />
                           </button>
                           <p className="min-h-[2rem] break-words text-xs font-bold leading-snug text-amber-50">
@@ -3933,11 +4075,13 @@ function Index() {
 
             <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/40 bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.22),rgba(12,11,10,0.96)_72%)] shadow-[0_0_24px_-8px_rgba(245,185,45,0.45)] sm:w-44"
+                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-[radial-gradient(circle_at_center,rgba(245,185,45,0.26),rgba(12,11,10,0.96)_72%)] shadow-[0_0_24px_-8px_rgba(245,185,45,0.5)] sm:w-44"
               >
-                <img
+                <CleanProductImage
                   src={selectedProduct.image}
                   alt={selectedProduct.name}
+                  maxDim={380}
+                  loading="eager"
                   className="h-full w-full object-contain p-1.5 drop-shadow-[0_10px_20px_rgba(0,0,0,0.85)] sm:p-2"
                 />
                 {selectedProduct.discountPct && (
