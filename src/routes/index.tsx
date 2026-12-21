@@ -731,20 +731,28 @@ function ComboCustomizerSection({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {iceFlavorList.slice(0, 2).map((flavor) => (
-            <button
-              key={flavor}
-              type="button"
-              onClick={() => applySinglePreset(flavor)}
-              className="adega-pill rounded-full px-3 py-1 text-[11px] font-semibold text-foreground"
-            >
-              {targetIceCount}x {flavor.replace("Gelo de ", "")}
-            </button>
-          ))}
+          {iceFlavorList.slice(0, 2).map((flavor) => {
+            const isPresetActive =
+              (iceFlavors[flavor] ?? 0) === targetIceCount && totalIce === targetIceCount;
+            return (
+              <button
+                key={flavor}
+                type="button"
+                onClick={() => applySinglePreset(flavor)}
+                className={`rounded-full border px-3 py-1 text-[11px] font-bold transition active:scale-95 ${
+                  isPresetActive
+                    ? "border-primary bg-primary/20 text-primary shadow-[0_0_0_1px_rgba(245,158,11,0.35)]"
+                    : "border-white/12 bg-white/[0.04] text-foreground hover:border-primary/50"
+                }`}
+              >
+                {targetIceCount}x {flavor.replace("Gelo de ", "")}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={applyMixPreset}
-            className="adega-pill rounded-full px-3 py-1 text-[11px] font-semibold text-foreground"
+            className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-foreground transition hover:border-primary/50 active:scale-95"
           >
             1 de cada
           </button>
@@ -753,39 +761,50 @@ function ComboCustomizerSection({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {iceOptionList.map((opt) => {
             const q = iceFlavors[opt.name] ?? 0;
+            const visual = ICE_FLAVOR_VISUALS[opt.name];
             return (
               <div
                 key={opt.name}
-                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2 transition ${q > 0 ? "border-primary/45 bg-primary/10" : "border-white/10 bg-white/[0.03]"
-                  }`}
+                className={`flex items-center justify-between gap-2.5 rounded-2xl border p-2.5 transition ${
+                  q > 0
+                    ? "border-primary/60 bg-gradient-to-r from-[#1f1b13] to-[#141316] shadow-[0_0_0_1px_rgba(245,158,11,0.25)]"
+                    : "border-primary/20 bg-gradient-to-r from-[#19181b] to-[#121214] hover:border-primary/40"
+                }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="relative h-10 w-9 shrink-0 sm:h-11 sm:w-10">
+                  <div className="relative h-11 w-10 shrink-0 sm:h-12 sm:w-11">
                     <img
-                      src={opt.image || "/products/gelo-coco.png?v=2"}
+                      src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
+                      className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)]"
                     />
                   </div>
-                  <span className="text-xs font-bold leading-snug text-foreground sm:text-sm">
-                    {opt.name}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-extrabold leading-snug text-foreground sm:text-sm">
+                      {opt.name}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      Gelo sabor {opt.name.replace("Gelo de ", "")}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-primary/25 bg-black/40 p-1">
                   <button
                     type="button"
                     onClick={() => updateIce(opt.name, -1)}
                     disabled={q === 0}
-                    className="grid h-8 w-8 place-items-center rounded-xl bg-secondary text-base font-bold transition active:scale-95 disabled:opacity-30"
+                    className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.08] text-base font-bold text-foreground transition hover:bg-white/[0.15] active:scale-95 disabled:opacity-30"
                   >
                     −
                   </button>
-                  <span className="tabular-price w-5 text-center text-sm font-extrabold">{q}</span>
+                  <span className="tabular-price w-5 text-center text-sm font-extrabold text-foreground">
+                    {q}
+                  </span>
                   <button
                     type="button"
                     onClick={() => updateIce(opt.name, 1)}
                     disabled={totalIce >= targetIceCount}
-                    className="adega-btn-primary grid h-8 w-8 place-items-center rounded-xl text-base font-bold disabled:opacity-30"
+                    className="adega-btn-primary grid h-7 w-7 place-items-center rounded-full text-base font-bold disabled:opacity-30"
                   >
                     +
                   </button>
@@ -1971,6 +1990,19 @@ function Index() {
       cancelPendingPixOnExplicitEdit();
       setCart((c) => {
         const q = Math.max(0, (c[id] ?? 0) + d);
+        const n = { ...c, [id]: q };
+        if (!q) delete n[id];
+        return n;
+      });
+    },
+    [cancelPendingPixOnExplicitEdit],
+  );
+
+  const setQty = useCallback(
+    (id: number, qty: number) => {
+      cancelPendingPixOnExplicitEdit();
+      setCart((c) => {
+        const q = Math.max(0, qty);
         const n = { ...c, [id]: q };
         if (!q) delete n[id];
         return n;
@@ -3926,17 +3958,22 @@ function Index() {
                   {selectedProduct.desc} · {selectedProduct.temp}
                 </p>
 
-                <div className="mt-2 flex items-baseline gap-2 sm:mt-3">
-                  <span className="tabular-price font-display text-xl font-extrabold text-foreground sm:text-2xl">
+                <div className="mt-2 flex flex-wrap items-baseline gap-2 sm:mt-3">
+                  <span className="tabular-price font-display text-xl font-extrabold text-primary sm:text-2xl">
                     {brl(
                       selectedProduct.comboPrice != null && purchaseMode === "combo"
                         ? selectedProduct.comboPrice
-                        : selectedProduct.price,
+                        : selectedProduct.price * Math.max(1, cart[selectedProduct.id] ?? 0),
                     )}
                   </span>
+                  {purchaseMode !== "combo" && (cart[selectedProduct.id] ?? 0) > 1 && (
+                    <span className="tabular-price text-[11px] font-semibold text-muted-foreground">
+                      ({cart[selectedProduct.id]}× {brl(selectedProduct.price)})
+                    </span>
+                  )}
                   {selectedProduct.originalPrice && purchaseMode === "bottle" && (
                     <span className="tabular-price text-xs text-muted-foreground line-through sm:text-sm">
-                      {brl(selectedProduct.originalPrice)}
+                      {brl(selectedProduct.originalPrice * Math.max(1, cart[selectedProduct.id] ?? 0))}
                     </span>
                   )}
                 </div>
@@ -4004,35 +4041,54 @@ function Index() {
                         </div>
                       </div>
 
-                      {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (
-                        <div className="flex w-full flex-col gap-1">
-                          <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-                            Ou adicione pack / fardo fechado:
-                          </span>
-                          <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:min-w-[240px]">
-                            <button
-                              type="button"
-                              onClick={() => change(selectedProduct.id, 6)}
-                              className="flex flex-col items-start rounded-xl border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-left transition hover:border-primary hover:bg-primary/20 active:scale-95"
-                            >
-                              <span className="text-[10px] font-black text-primary">+ Pack (6 un)</span>
-                              <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                {brl(selectedProduct.price * 6)}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => change(selectedProduct.id, 12)}
-                              className="flex flex-col items-start rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-left transition hover:border-amber-400 hover:bg-amber-500/20 active:scale-95"
-                            >
-                              <span className="text-[10px] font-black text-amber-300">+ Fardo (12 un)</span>
-                              <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                {brl(selectedProduct.price * 12)}
-                              </span>
-                            </button>
+                      {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (() => {
+                        const currentQty = cart[selectedProduct.id] ?? 0;
+                        const isPack6 = currentQty === 6;
+                        const isPack12 = currentQty === 12;
+                        return (
+                          <div className="flex w-full flex-col gap-1.5">
+                            <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                              Escolha pack / fardo fechado:
+                            </span>
+                            <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:min-w-[240px]">
+                              <button
+                                type="button"
+                                onClick={() => setQty(selectedProduct.id, 6)}
+                                className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
+                                  isPack6
+                                    ? "border-primary bg-primary/20 shadow-[0_0_0_1px_rgba(245,158,11,0.4)]"
+                                    : "border-primary/30 bg-white/[0.03] hover:border-primary/70 hover:bg-primary/10"
+                                }`}
+                              >
+                                <span className="flex w-full items-center justify-between text-[10px] font-black text-primary">
+                                  <span>Pack (6 un)</span>
+                                  {isPack6 && <Check className="h-3 w-3" />}
+                                </span>
+                                <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                  {brl(selectedProduct.price * 6)}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setQty(selectedProduct.id, 12)}
+                                className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
+                                  isPack12
+                                    ? "border-amber-400 bg-amber-500/20 shadow-[0_0_0_1px_rgba(251,191,36,0.4)]"
+                                    : "border-amber-500/35 bg-white/[0.03] hover:border-amber-400 hover:bg-amber-500/10"
+                                }`}
+                              >
+                                <span className="flex w-full items-center justify-between text-[10px] font-black text-amber-300">
+                                  <span>Fardo (12 un)</span>
+                                  {isPack12 && <Check className="h-3 w-3" />}
+                                </span>
+                                <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                  {brl(selectedProduct.price * 12)}
+                                </span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       <button
                         type="button"
@@ -5823,8 +5879,8 @@ function Index() {
         </div>
       )}
 
-      {/* Floating WhatsApp Help Button */}
-      {!trackingSheetOpen && (
+      {/* Floating WhatsApp Help Button (hidden while product/cart/tracking modal is open to avoid overlapping action buttons) */}
+      {!trackingSheetOpen && !selectedProduct && !cartOpen && (
         <a
           href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
           target="_blank"

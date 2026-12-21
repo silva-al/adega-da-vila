@@ -1,8 +1,20 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-20 20:11 (-03:00)  
+**Última atualização:** 2026-12-20 23:00 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c588b2c` (`feat(ice): add Smirnoff Ice, Askov Ice flavors and 6-pack`)
+**Último commit antes deste checkpoint:** `85acd55` (`feat(catalog): add pack/fardo options, compact category cards, single Copão de 10 and varied energy drinks`)
+
+## Modernização Visual (Grafite & Dourado) + Correção de Packs/Fardos — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Adicionada função `setQty(id, qty)` para que os botões **Pack (6 un)** e **Fardo (12 un)** **definam** a quantidade exata (`6` ou `12`) em vez de somar uma à outra.
+  - O preço exibido no modal do produto agora atualiza dinamicamente conforme a quantidade selecionada (`price * qty`), com indicação unitária quando `qty > 1` e destaque visual dourado no pack selecionado.
+  - Modernizados os cards e controles de **seleção de gelos** nos combos (fundo grafite com borda dourada fina, subtítulo por sabor, pílulas de atalho com estado ativo e controles `− / qty / +` em pílula escura).
+  - Botão flutuante do **WhatsApp** ocultado enquanto o modal de produto ou a sacola estiverem abertos para não sobrepor os botões de ação.
+- **`src/styles.css`**:
+  - Aplicada textura de grafite diagonal discreta no `body` (`#0b0b0d`), preservando preto, amarelo e dourado.
+  - Refinada a classe `.adega-card` com fundo grafite suave, bordas douradas finas e sombras suaves sem brilho exagerado.
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/styles.css`, `STATE_CHECKPOINT.md`.
+- **Próximos passos**: aguardar confirmação do `npm run build` e enviar `git commit` + `git push` para `origin/main`.
 
 ## Pack/Fardo no Modal + Categorias Compactas + Copão Único + Card Energéticos — CONCLUÍDA
 - **`src/routes/index.tsx`**:
