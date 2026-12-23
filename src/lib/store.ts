@@ -3267,6 +3267,7 @@ function initSupabaseRealtime() {
   window.setInterval(() => {
     if (document.visibilityState === "visible") {
       fetchAndReconcileSupabaseOrders();
+      fetchProductOverridesFromSupabase();
     }
   }, 8_000);
 
@@ -4272,50 +4273,72 @@ function parseOverrideMeta(raw: unknown): Partial<ProductOverride> {
   }
 }
 
+export const PRODUCT_SYNC_ERROR_EVENT = "adega:product-sync-error";
+export const PRODUCT_SYNC_OK_EVENT = "adega:product-sync-ok";
+
+let lastReportedFetchSyncError: string | null = null;
+
+function formatProductSyncError(message: string, code?: string): string {
+  const lower = message.toLowerCase();
+  if (
+    code === "PGRST205" ||
+    (lower.includes("product_overrides") &&
+      (lower.includes("schema cache") || lower.includes("does not exist")))
+  ) {
+    return "Tabela 'public.product_overrides' não existe no Supabase. Execute o SQL de supabase/schema.sql no SQL Editor do Supabase para que as alterações do /admin apareçam no site.";
+  }
+  return message;
+}
+
+function reportProductSyncError(message: string, code?: string) {
+  const friendly = formatProductSyncError(message, code);
+  console.error("Erro ao sincronizar produto no Supabase:", friendly);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_ERROR_EVENT, { detail: friendly }));
+  }
+}
+
+function reportProductSyncOk() {
+  lastReportedFetchSyncError = null;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_OK_EVENT));
+  }
+}
+
 function syncProductOverrideToSupabase(productId: number, override: ProductOverride | null) {
-  if (!isSupabaseConfigured || !supabase) return;
-  if (!override) {
-    void supabase
-      .from("product_overrides")
-      .delete()
-      .eq("product_id", productId)
-      .then(() => undefined, () => undefined);
+  if (!isSupabaseConfigured || !supabase) {
+    reportProductSyncError("Supabase não configurado neste ambiente.");
     return;
   }
-  const payload: Record<string, unknown> = {
-    product_id: productId,
-    name: override.name ?? null,
-    price: override.price ?? null,
-    image: override.image ?? null,
-    volume: serializeOverrideMeta(override),
-    available: typeof override.available === "boolean" ? override.available : true,
-    updated_at: new Date().toISOString(),
-  };
-  void supabase
-    .from("product_overrides")
-    .upsert(payload, { onConflict: "product_id" })
-    .then(
-      ({ error }) => {
-        if (!error || !supabase) return;
-        // Fallback se `volume` ou `available` não existir no banco remoto
-        delete payload["volume"];
-        void supabase
-          .from("product_overrides")
-          .upsert(payload, { onConflict: "product_id" })
-          .then(
-            ({ error: err2 }) => {
-              if (!err2 || !supabase) return;
-              delete payload["available"];
-              void supabase
-                .from("product_overrides")
-                .upsert(payload, { onConflict: "product_id" })
-                .then(() => undefined, () => undefined);
-            },
-            () => undefined,
-          );
-      },
-      () => undefined,
-    );
+  const table = supabase.from("product_overrides");
+  const request = override
+    ? table.upsert(
+        {
+          product_id: productId,
+          name: override.name ?? null,
+          price: override.price ?? null,
+          image: override.image ?? null,
+          volume: serializeOverrideMeta(override),
+          available: typeof override.available === "boolean" ? override.available : true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "product_id" },
+      )
+    : table.delete().eq("product_id", productId);
+  void request.then(
+    ({ error }) => {
+      if (error) {
+        delete pendingOverrideWrites[productId];
+        reportProductSyncError(error.message, error.code);
+        return;
+      }
+      reportProductSyncOk();
+    },
+    (err: unknown) => {
+      delete pendingOverrideWrites[productId];
+      reportProductSyncError(err instanceof Error ? err.message : String(err));
+    },
+  );
 }
 
 export function fetchProductOverridesFromSupabase() {
@@ -4324,18 +4347,20 @@ export function fetchProductOverridesFromSupabase() {
     data: Array<{
       product_id: number;
       name?: string | null;
-      price?: number | null;
+      price?: number | string | null;
       image?: string | null;
       volume?: string | null;
       available?: boolean | null;
     }>,
   ) => {
+    lastReportedFetchSyncError = null;
     const remoteOverrides: Record<number, ProductOverride> = {};
     const baseIds = new Set(PRODUCTS.map((p) => p.id));
     for (const row of data) {
       const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
       const prevLocal = memoryState.productOverrides[row.product_id];
       const remoteMeta = parseOverrideMeta(row.volume);
+      const parsedPrice = row.price != null ? Number(row.price) : Number.NaN;
       const isCustom =
         !baseIds.has(row.product_id) || Boolean(remoteMeta.isCustom) || Boolean(prevLocal?.isCustom);
       remoteOverrides[row.product_id] = {
@@ -4353,9 +4378,7 @@ export function fetchProductOverridesFromSupabase() {
         ...remoteMeta,
         ...(isCustom ? { isCustom: true } : {}),
         ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
-        ...(typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
-          ? { price: Number(row.price) }
-          : {}),
+        ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {}),
         ...(safeImg ? { image: safeImg } : {}),
         ...(typeof row.available === "boolean" ? { available: row.available } : {}),
       };
@@ -4395,6 +4418,14 @@ export function fetchProductOverridesFromSupabase() {
           applyRows(data);
           return;
         }
+        if (error?.code === "PGRST205") {
+          const msg = formatProductSyncError(error.message, error.code);
+          if (lastReportedFetchSyncError !== msg) {
+            lastReportedFetchSyncError = msg;
+            reportProductSyncError(error.message, error.code);
+          }
+          return;
+        }
         if (!supabase) return;
         void supabase
           .from("product_overrides")
@@ -4413,6 +4444,12 @@ export function fetchProductOverridesFromSupabase() {
                   (fallback2) => {
                     if (!fallback2.error && Array.isArray(fallback2.data)) {
                       applyRows(fallback2.data);
+                    } else if (fallback2.error) {
+                      const msg = formatProductSyncError(fallback2.error.message, fallback2.error.code);
+                      if (lastReportedFetchSyncError !== msg) {
+                        lastReportedFetchSyncError = msg;
+                        reportProductSyncError(fallback2.error.message, fallback2.error.code);
+                      }
                     }
                   },
                   () => undefined,
@@ -4586,7 +4623,13 @@ export function resetAllProductOverrides() {
       .from("product_overrides")
       .delete()
       .gte("product_id", 0)
-      .then(() => undefined, () => undefined);
+      .then(
+        ({ error }) => {
+          if (error) reportProductSyncError(error.message, error.code);
+          else reportProductSyncOk();
+        },
+        (err: unknown) => reportProductSyncError(err instanceof Error ? err.message : String(err)),
+      );
   }
 }
 
@@ -4645,6 +4688,7 @@ export function resetStoreStateForTests() {
   pendingDeletes = {};
   pendingInserts = {};
   pendingOverrideWrites = {};
+  lastReportedFetchSyncError = null;
   lastDriverSyncAt = 0;
   lastDriverSyncLat = null;
   lastDriverSyncLng = null;

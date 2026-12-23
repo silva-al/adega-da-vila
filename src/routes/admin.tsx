@@ -39,6 +39,8 @@ import {
   resetProductOverride,
   sanitizeImageUrl,
   updateProductOverride,
+  PRODUCT_SYNC_ERROR_EVENT,
+  PRODUCT_SYNC_OK_EVENT,
   useStore,
   type FlavorOption,
   type Product,
@@ -495,6 +497,17 @@ type FlavorUploadTarget =
 
 function AdminContent() {
   const { products, productOverrides } = useStore("catalog");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  useEffect(() => {
+    const onSyncError = (e: Event) => setSyncError((e as CustomEvent<string>).detail);
+    const onSyncOk = () => setSyncError(null);
+    window.addEventListener(PRODUCT_SYNC_ERROR_EVENT, onSyncError);
+    window.addEventListener(PRODUCT_SYNC_OK_EVENT, onSyncOk);
+    return () => {
+      window.removeEventListener(PRODUCT_SYNC_ERROR_EVENT, onSyncError);
+      window.removeEventListener(PRODUCT_SYNC_OK_EVENT, onSyncOk);
+    };
+  }, []);
   const [cat, setCat] = useState("Todas");
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin" | "vodka">("all");
   const [search, setSearch] = useState("");
@@ -980,6 +993,18 @@ function AdminContent() {
 
   return (
     <div className="min-h-screen pb-16 text-foreground">
+      {syncError && (
+        <div
+          role="alert"
+          className="fixed inset-x-3 bottom-3 z-[100] rounded-xl bg-red-700 p-4 text-sm text-white shadow-lg"
+        >
+          <p className="font-bold">A alteração NÃO foi salva na loja.</p>
+          <p className="break-words">{syncError}</p>
+          <button type="button" onClick={() => setSyncError(null)} className="mt-2 underline">
+            Fechar
+          </button>
+        </div>
+      )}
       {/* Input único oculto para upload rápido de foto principal ou de qualquer card de Gin / Energético / Gelo */}
       <input
         ref={fileInputRef}

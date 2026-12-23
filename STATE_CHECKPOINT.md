@@ -1,8 +1,25 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-21 00:27 (-03:00)  
+**Última atualização:** 2026-12-23 20:49 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `4cdc680` (`fix(images): remove white background from Ice, Baly Coco and Copao PNGs at full resolution`)
+**Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
+
+## Correção da Sincronização `/admin` → Loja (`product_overrides`) — CONCLUÍDA (falta criar tabela no Supabase)
+- **Causa raiz identificada diretamente no banco Supabase (`ofuvrfpkwxwrvaekosvh.supabase.co`)**:
+  - A tabela `public.orders` existe (`200 OK`), mas a tabela **`public.product_overrides` NÃO existe** (`404 PGRST205: Could not find the table 'public.product_overrides' in the schema cache`).
+  - Por isso, `syncProductOverrideToSupabase()` falhava silenciosamente e as alterações de preço feitas no `/admin` ficavam presas apenas no `localStorage` do aparelho do admin.
+- **Alterações aplicadas (`src/lib/store.ts`, `src/routes/admin.tsx`, `src/routes/index.tsx`, `src/test/product-overrides-sync.test.ts`)**:
+  - **`src/lib/store.ts`**:
+    - Exportados `PRODUCT_SYNC_ERROR_EVENT` e `PRODUCT_SYNC_OK_EVENT`.
+    - `syncProductOverrideToSupabase()` agora **nunca** silencia erros nem remove colunas em fallback cego; em caso de falha limpa `pendingOverrideWrites[productId]` e dispara alerta claro (com instrução direta para rodar `supabase/schema.sql` quando o erro for `PGRST205`).
+    - `fetchProductOverridesFromSupabase()` agora também converte `price` retornado como string numérica (`Number(row.price)`), reporta `PGRST205` uma única vez (sem spam) e passou a rodar no polling de `8s` (quando a aba está visível) para garantir atualização mesmo se o WebSocket Realtime pausar.
+    - `resetAllProductOverrides()` também reporta erros via `PRODUCT_SYNC_ERROR_EVENT`.
+  - **`src/routes/admin.tsx`**: exibe alerta vermelho persistente (`role="alert"`) quando a sincronização com o Supabase falha (`PRODUCT_SYNC_ERROR_EVENT`) e oculta automaticamente ao receber `PRODUCT_SYNC_OK_EVENT`.
+  - **`src/routes/index.tsx`**: removido o `useEffect` que chamava `cleanSavedComboOverridesBackgrounds(productOverrides, updateProductOverride)` na vitrine do cliente (impedindo clientes anônimos de sobrescreverem `product_overrides`).
+  - **`src/test/product-overrides-sync.test.ts`**: 4 testes unitários cobrindo `PGRST205` no upsert, `PRODUCT_SYNC_OK_EVENT`, deduplicação no fetch e conversão de `price` em string.
+- **Validação**: `npx tsc --noEmit` (**0 erros**), `npm test` (**8 arquivos, 57/57 testes passando**) e `npm run build` (**client + SSR + Nitro OK**).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/routes/admin.tsx`, `src/routes/index.tsx`, `src/test/product-overrides-sync.test.ts`, `STATE_CHECKPOINT.md`.
+- **Pendência obrigatória (ação manual no Supabase)**: executar o SQL de criação da tabela `public.product_overrides` (com RLS e `supabase_realtime`) no SQL Editor do projeto Supabase — o bloco exato está em `supabase/schema.sql`.
 
 ## Atualização de Referências `.jpg` -> `.png` (Imagens Transparentes) — CONCLUÍDA
 - **`src/lib/store.ts`, `src/routes/index.tsx`, `src/routes/admin.tsx`**:

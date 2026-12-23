@@ -101,7 +101,6 @@ import {
   retryOrderRefund,
   updateOrderClienteCoords,
   updateOrderPaymentStatus,
-  updateProductOverride,
   useStore,
   type FlavorOption,
   type PaymentMethod,
@@ -109,7 +108,6 @@ import {
   type Product,
 } from "@/lib/store";
 import {
-  cleanSavedComboOverridesBackgrounds,
   removeBackgroundFromImageSrc,
 } from "@/lib/imageBgRemoval";
 import { geocodeAppAddress } from "@/lib/geocode";
@@ -964,15 +962,12 @@ function ComboCustomizerSection({
 }
 
 function Index() {
-  const { orders, routeQueueStops, products: rawCatalogProducts, productOverrides } = useStore("customer");
+  const { orders, routeQueueStops, products: rawCatalogProducts } = useStore("customer");
   const catalogProducts = useMemo(
     () => rawCatalogProducts.filter((p) => p.available !== false),
     [rawCatalogProducts],
   );
 
-  useEffect(() => {
-    void cleanSavedComboOverridesBackgrounds(productOverrides, updateProductOverride);
-  }, [productOverrides]);
   const scrollToCatalog = () => {
     if (typeof window === "undefined") return;
     requestAnimationFrame(() => {
