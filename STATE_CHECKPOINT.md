@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:19 (-03:00)  
+**Última atualização:** 2026-12-23 23:21 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `a9cd53c` (`style(ui): deep black background with warm gold ambient glow`)
+**Último commit antes deste checkpoint:** `22781ed` (`style(ui): replicate charcoal-gold radial backdrop on top category cards`)
+
+## Imagens nítidas e sem cortes nos cards de categoria do topo — CONCLUÍDA
+- **`src/routes/index.tsx`**: substituído `<CleanProductImage />` por `<img />` direto nos cards de categoria do topo. Como os PNGs já têm fundo transparente, o `CleanProductImage` estava apagando partes brancas dos rótulos (Spaten, Absolut, Original, etc.).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Cards de categoria do topo com degradê grafite/dourado e linha iluminada — CONCLUÍDA
 - **`src/routes/index.tsx`**: atualizado o fundo dos cards de categoria do topo para degradê radial grafite-quente para preto (`radial-gradient(...)`) com reflexo dourado suave (`inset` shadow) na linha divisória abaixo das bebidas.

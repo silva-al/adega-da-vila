@@ -3612,13 +3612,12 @@ function Index() {
                           }`}
                         >
                           {c.images.map((img, idx) => (
-                            <CleanProductImage
+                            <img
                               key={idx}
                               src={img}
                               alt={c.label}
-                              maxDim={900}
                               loading="eager"
-                              className={`shrink-0 object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.16)] transition duration-300 group-hover:scale-110 ${
+                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
                                   ? "h-13 w-12 sm:h-16 sm:w-14"
                                   : c.images.length >= 5
