@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:45 (-03:00)  
+**Última atualização:** 2026-12-23 22:50 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c1b4d7d` (`fix(admin): handle mobile back button to close product editor`)
+**Último commit antes deste checkpoint:** `2635058` (`style(ui): thicken and brighten gold glow card borders`)
+
+## Cookie de sessão do `/admin` alterado para `SameSite=Lax` — CONCLUÍDA
+- **`src/server/auth.ts`**: alterado `SameSite=Strict` para `SameSite=Lax` em `buildSessionCookie()`, evitando que o navegador do celular descarte o cookie `adega_staff_session` ao abrir `/admin` por atalho da tela inicial, link do WhatsApp ou ao voltar do segundo plano.
+- **Arquivos alterados**: `src/server/auth.ts`, `STATE_CHECKPOINT.md`.
 
 ## Bordas douradas mais grossas e iluminadas — CONCLUÍDA
 - **`src/styles.css`**: aumentada a espessura (`1px` → `2px`) e o brilho dourado (`border` e `box-shadow`) das classes `.adega-gold-glow-card` e `.adega-gold-glow-card-subtle`.

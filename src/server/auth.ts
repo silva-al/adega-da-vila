@@ -439,7 +439,7 @@ function buildSessionCookie(request: Request, value: string, maxAge: number): st
     "Path=/",
     ...(domainAttr ? [domainAttr] : []),
     "HttpOnly",
-    "SameSite=Strict",
+    "SameSite=Lax",
     ...(isHttps ? ["Secure"] : []),
     `Max-Age=${maxAge}`,
   ].join("; ");
