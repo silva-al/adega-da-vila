@@ -1223,7 +1223,7 @@ function Index() {
   const [installPromptToastOpen, setInstallPromptToastOpen] = useState(false);
   const [isTopInstallBannerInView, setIsTopInstallBannerInView] = useState(true);
   const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
-  const [legalModal, setLegalModal] = useState<"termos" | "privacidade" | "reembolso" | null>(null);
+  const [legalModal, setLegalModal] = useState<"termos" | "privacidade" | "reembolso" | "pagamento" | null>(null);
   const [isIosDevice, setIsIosDevice] = useState(false);
   const topInstallBannerRef = useRef<HTMLDivElement | null>(null);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
@@ -4461,7 +4461,18 @@ function Index() {
           </div>
 
           {/* Card 3: Pagamento & Segurança */}
-          <div className="adega-card flex flex-col justify-between gap-4 rounded-2xl p-5 text-center">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setLegalModal("pagamento")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setLegalModal("pagamento");
+              }
+            }}
+            className="adega-card adega-card-hover flex cursor-pointer flex-col justify-between gap-4 rounded-2xl p-5 text-center transition hover:border-primary/60"
+          >
             <div className="space-y-2.5">
               <div className="flex items-center justify-center gap-2 text-sm font-black text-foreground">
                 <ShieldCheck className="h-4 w-4 text-primary" />
@@ -6431,7 +6442,9 @@ function Index() {
                     ? "Termos de Uso"
                     : legalModal === "privacidade"
                       ? "Política de Privacidade"
-                      : "Política de Trocas e Reembolso"}
+                      : legalModal === "pagamento"
+                        ? "Pagamento & Segurança"
+                        : "Política de Trocas e Reembolso"}
                 </h3>
                 <p className="text-[11px] text-muted-foreground">
                   Adega da Vila • CNPJ 68.184.839/0001-60 • Atualizado em 23/12/2026
@@ -6555,6 +6568,41 @@ function Index() {
                       Você pode pedir confirmação e acesso aos dados, correção, exclusão,
                       portabilidade, informação sobre compartilhamento e revogação do consentimento
                       pelo WhatsApp (19) 98914-1718. Também pode reclamar à ANPD.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {legalModal === "pagamento" && (
+                <>
+                  <div>
+                    <h4 className="font-bold text-primary">1. Pagamento Online via Pix (Mercado Pago)</h4>
+                    <p>
+                      Ao escolher Pix na sacola, geramos um QR Code e código Copia e Cola oficial
+                      pelo Mercado Pago. A confirmação é 100% automática e o pedido já entra em
+                      separação assim que o banco aprova.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">2. Pagar na Entrega</h4>
+                    <p>
+                      Você também pode pagar na porta ao receber suas bebidas: o motoboy leva a
+                      maquininha (Crédito, Débito ou Pix) ou recebe em dinheiro.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">3. Segurança (SSL / HTTPS) e LGPD</h4>
+                    <p>
+                      Todo o site trafega criptografado via SSL/HTTPS. Não armazenamos dados de
+                      cartão e tratamos seus dados de entrega seguindo a Lei Geral de Proteção de
+                      Dados (LGPD).
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">4. Estorno e Cancelamento</h4>
+                    <p>
+                      Se você cancelar um pedido pago via Pix antes da entrega, a devolução é
+                      solicitada automaticamente pelo Mercado Pago para a mesma conta de origem.
                     </p>
                   </div>
                 </>

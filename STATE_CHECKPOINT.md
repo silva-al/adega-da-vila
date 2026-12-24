@@ -4,6 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Card "Pagamento & Segurança" clicável no rodapé — CONCLUÍDA
+- **`src/routes/index.tsx`**: tornado o card **Pagamento & Segurança** clicável no rodapé, abrindo o modal com detalhes de Pix automático (Mercado Pago), pagamento na entrega, SSL/HTTPS, LGPD e estorno automático.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Termos de Uso, Política de Privacidade e Trocas/Reembolso em modais — CONCLUÍDA
 - **`src/routes/index.tsx`**: adicionados os 3 títulos clicáveis no rodapé (**Termos de Uso**, **Política de Privacidade**, **Política de Trocas e Reembolso**) que abrem o modal completo com CNPJ `68.184.839/0001-60`, endereço e WhatsApp `(19) 98914-1718`.
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
