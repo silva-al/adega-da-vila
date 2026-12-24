@@ -4,8 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
-## Scroll automático ao clicar em "Tudo" — CONCLUÍDA
-- **`src/routes/index.tsx`**: adicionado `scrollToCatalog()` ao clicar na categoria **"Tudo"** (`c.id === "Todas"`), igual às demais categorias.
+## Scroll automático ao clicar em "Tudo" (sem cortar atrás do header) — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - Adicionado `scrollToCatalog()` ao clicar na categoria **"Tudo"** (`c.id === "Todas"`), igual às demais categorias.
+  - Atualizado `scrollToCatalog()` para descontar dinamicamente a altura real do `<header>` fixo (`+ 12px` de folga) e adicionados `scroll-mt-44 md:scroll-mt-32` nos dois containers `#catalogo` (com e sem filtro), para nunca mais cortar a primeira prateleira no celular.
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Validação da Varredura do Claude (Pagamentos / Segurança / Bugs) — CONCLUÍDA

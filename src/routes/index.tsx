@@ -972,10 +972,11 @@ function Index() {
     if (typeof window === "undefined") return;
     requestAnimationFrame(() => {
       window.setTimeout(() => {
-        document.getElementById("catalogo")?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
+        const el = document.getElementById("catalogo");
+        if (!el) return;
+        const headerHeight = document.querySelector("header")?.getBoundingClientRect().height ?? 168;
+        const targetY = Math.max(0, window.scrollY + el.getBoundingClientRect().top - headerHeight - 12);
+        window.scrollTo({ top: targetY, behavior: "smooth" });
       }, 60);
     });
   };
@@ -3744,7 +3745,7 @@ function Index() {
             ? BRANDS.find((b) => b.id === selectedBrand)
             : undefined;
           return (
-            <section id="catalogo" className="mb-8 scroll-mt-28">
+            <section id="catalogo" className="mb-8 scroll-mt-44 md:scroll-mt-32">
               {activeBrandObj && (
                 <div className="mb-4">
                   <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -3988,7 +3989,7 @@ function Index() {
 
         {/* Horizontal Category Carousels (only when no filter is active) */}
         {!hasActiveFilter && (
-          <div id="catalogo" className="space-y-5">
+          <div id="catalogo" className="space-y-5 scroll-mt-44 md:scroll-mt-32">
             {orderedSections.map((sec) => {
               const secItems = dedupedSectionProducts[sec.id] ?? [];
               if (sec.id === "combos" && secItems.length > 0) {
