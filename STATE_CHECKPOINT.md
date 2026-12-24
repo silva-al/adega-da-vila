@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 17:45 (-03:00)  
+**Última atualização:** 2026-12-24 17:50 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `9eef2ba` (`fix(motoboy): tighten GPS/geofence accuracy and open wa.me link on arrival`)
+**Último commit antes deste checkpoint:** `6c5755f` (`chore(assets): update becks-330 and refrigerante product images`)
+
+## Motoboy: removido `window.open` automático do WhatsApp (apenas botão) — CONCLUÍDA
+- **`src/routes/motoboy.tsx`**: removido o `window.open("https://wa.me/...")` automático no GPS (500m) e no botão `Chegando (<500m)`. Agora ambos apenas atualizam o status e orientam o motoboy a tocar em **WhatsApp Cliente**. Quando o pedido está em `PROXIMO_500M`, o próprio botão **WhatsApp Cliente** já abre com a mensagem pronta de chegada.
+- **Arquivos alterados**: `src/routes/motoboy.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Imagens atualizadas (`becks-330.png` e `refrigerante.png`) — CONCLUÍDA
 - **`public/products/becks-330.png`** e **`public/products/refrigerante.png`**: alterações locais salvas e sincronizadas com `origin/main`.

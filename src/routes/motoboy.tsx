@@ -375,21 +375,9 @@ function MotoboyContent() {
           if (distMeters <= 500) {
             autoNotifiedRef.current.add(order.id);
             updateOrderDistance(order.id, Math.max(1, distMeters));
-            const firstName = order.cliente.nome.split(" ")[0] || "cliente";
-            const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone);
-            const waMsg = encodeURIComponent(
-              `🍺 Olá, ${firstName}! Seu entregador está a cerca de ${distMeters}m do seu endereço para o pedido ${order.codigo}.`,
+            notify(
+              `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Status atualizado — toque em WhatsApp Cliente para avisar.`,
             );
-            if (waDigits.length >= 12) {
-              window.open(`https://wa.me/${waDigits}?text=${waMsg}`, "_blank", "noopener,noreferrer");
-              notify(
-                `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Status atualizado — confirme o envio no WhatsApp.`,
-              );
-            } else {
-              notify(
-                `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Status atualizado (sem WhatsApp válido).`,
-              );
-            }
           }
         }
       },
@@ -1001,7 +989,13 @@ function MotoboyContent() {
                       <div className="grid grid-cols-2 gap-2">
                         {waPhone.length >= 12 ? (
                           <a
-                            href={`https://wa.me/${waPhone}`}
+                            href={
+                              order.status === "PROXIMO_500M"
+                                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(
+                                    `🍺 Olá, ${order.cliente.nome.split(" ")[0] || "cliente"}! Estou chegando com o seu pedido ${order.codigo} (<500m).`,
+                                  )}`
+                                : `https://wa.me/${waPhone}`
+                            }
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
@@ -1020,24 +1014,16 @@ function MotoboyContent() {
                           disabled={order.status === "PROXIMO_500M"}
                           onClick={() => {
                             updateOrderDistance(order.id, 350);
-                            const firstName = order.cliente.nome.split(" ")[0] || "cliente";
-                            const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone);
-                            const waMsg = encodeURIComponent(
-                              `🍺 Olá, ${firstName}! Estou chegando com o seu pedido ${order.codigo} (<500m).`,
+                            notify(
+                              `Status do pedido ${order.codigo} atualizado — toque em WhatsApp Cliente para avisar.`,
                             );
-                            if (waDigits.length >= 12) {
-                              window.open(`https://wa.me/${waDigits}?text=${waMsg}`, "_blank", "noopener,noreferrer");
-                              notify(`Status do pedido ${order.codigo} atualizado — confirme o envio no WhatsApp.`);
-                            } else {
-                              notify(`Status do pedido ${order.codigo} atualizado (sem WhatsApp válido).`);
-                            }
                           }}
                           className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
                         >
                           <MapPin className="h-3.5 w-3.5" />
                           <span>
                             {order.status === "PROXIMO_500M"
-                              ? "Aviso enviado ✓"
+                              ? "Chegando ✓"
                               : "Chegando (<500m)"}
                           </span>
                         </button>
