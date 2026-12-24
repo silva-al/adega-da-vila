@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:21 (-03:00)  
+**Última atualização:** 2026-12-23 23:28 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `22781ed` (`style(ui): replicate charcoal-gold radial backdrop on top category cards`)
+**Último commit antes deste checkpoint:** `80441be` (`fix(pwa): bump manifest and icon version to v3 for new logo`)
+
+## Correção dos PNGs quebrados (`spaten-350.png` e `absolut-1l.png`) — CONCLUÍDA
+- **`public/products/spaten-350.png`**: restaurada da versão original `.jpg` (`74ef41d~1`) usando flood-fill apenas no fundo externo branco, mantendo a parte branca inferior da lata 100% íntegra.
+- **`public/products/absolut-1l.png`**: recortada a faixa azul `"Vodka Importada / 1"` da direita, removido apenas o fundo branco externo e centralizada a garrafa limpa em `400x400`.
+- **`src/lib/store.ts`**: adicionado `?v=5` em `spaten-350.png` e `absolut-1l.png` em `CATEGORIES` para forçar atualização imediata no cache do navegador/CDN.
+- **Arquivos alterados**: `public/products/spaten-350.png`, `public/products/absolut-1l.png`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Imagens nítidas e sem cortes nos cards de categoria do topo — CONCLUÍDA
 - **`src/routes/index.tsx`**: substituído `<CleanProductImage />` por `<img />` direto nos cards de categoria do topo. Como os PNGs já têm fundo transparente, o `CleanProductImage` estava apagando partes brancas dos rótulos (Spaten, Absolut, Original, etc.).
