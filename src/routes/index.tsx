@@ -3,7 +3,6 @@ import {
   MapPin,
   ShoppingBag,
   QrCode,
-  MessageCircle,
   Copy,
   Check,
   Sparkles,
@@ -4322,9 +4321,42 @@ function Index() {
                   const isPackName = (p: Product) =>
                     p.cat === "Packs" || /pack|fardo|caixa/i.test(p.name);
                   const candidates = catalogProducts.filter((p) => p.id !== selectedProduct.id);
-                  const matchingPacks = candidates.filter(
-                    (p) => isPackName(p) && (brandKey ? p.name.toLowerCase().includes(brandKey) || (p.brand || "").toLowerCase() === brandKey : false),
-                  );
+                  const normalizeTokens = (s: string) => {
+                    const stop = new Set([
+                      "pack", "fardo", "caixa", "com", "unidades", "unidade", "un",
+                      "long", "neck", "lata", "garrafa", "apenas", "liquido", "de",
+                      "da", "do", "e", "o", "a", "em", "economico",
+                    ]);
+                    return s
+                      .normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, "")
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, " ")
+                      .split(/\s+/)
+                      .filter((t) => t.length >= 2 && !stop.has(t) && !/^\d+x$/.test(t));
+                  };
+                  const selectedTokens = normalizeTokens(selectedProduct.name);
+                  const scorePackMatch = (p: Product) => {
+                    const packTokens = new Set(normalizeTokens(p.name));
+                    let score = 0;
+                    for (const tok of selectedTokens) {
+                      if (packTokens.has(tok)) {
+                        // Bonus for flavor/product name words vs numeric size
+                        score += /^\d+/.test(tok) ? 2 : 5;
+                      }
+                    }
+                    return score;
+                  };
+                  const matchingPacks = candidates
+                    .filter(
+                      (p) =>
+                        isPackName(p) &&
+                        (brandKey
+                          ? p.name.toLowerCase().includes(brandKey) ||
+                            (p.brand || "").toLowerCase() === brandKey
+                          : scorePackMatch(p) > 0),
+                    )
+                    .sort((a, b) => scorePackMatch(b) - scorePackMatch(a));
                   const sameCategory = candidates.filter(
                     (p) => p.cat === selectedProduct.cat && !matchingPacks.includes(p),
                   );
@@ -6083,7 +6115,13 @@ function Index() {
               : "bottom-20"
             }`}
         >
-          <MessageCircle className="h-6 w-6 fill-white" />
+          <svg
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+            className="h-7 w-7 fill-white"
+          >
+            <path d="M16.004 3C8.836 3 3 8.834 3 16c0 2.297.601 4.541 1.744 6.519L3 29l6.652-1.744A12.94 12.94 0 0 0 16.004 29C23.17 29 29 23.166 29 16S23.17 3 16.004 3zm0 23.77c-1.947 0-3.854-.522-5.515-1.509l-.395-.235-3.949 1.036 1.055-3.85-.257-.406A10.72 10.72 0 0 1 5.23 16c0-5.942 4.833-10.774 10.774-10.774 5.941 0 10.77 4.832 10.77 10.774 0 5.942-4.829 10.77-10.77 10.77zm5.908-8.067c-.324-.162-1.915-.945-2.212-1.053-.297-.108-.513-.162-.729.162s-.837 1.053-1.026 1.269c-.189.216-.378.243-.702.081-.324-.162-1.368-.504-2.606-1.608-.963-.859-1.613-1.92-1.802-2.244-.189-.324-.02-.499.142-.66.146-.145.324-.378.486-.567.162-.189.216-.324.324-.54.108-.216.054-.405-.027-.567-.081-.162-.729-1.755-.999-2.403-.263-.63-.53-.545-.729-.555-.189-.009-.405-.011-.621-.011s-.567.081-.864.405c-.297.324-1.134 1.107-1.134 2.7s1.161 3.132 1.323 3.348c.162.216 2.285 3.488 5.535 4.892.773.334 1.377.533 1.848.682.776.247 1.483.212 2.041.129.622-.093 1.915-.783 2.185-1.539.27-.756.27-1.404.189-1.539-.081-.135-.297-.216-.621-.378z" />
+          </svg>
         </a>
       )}
 

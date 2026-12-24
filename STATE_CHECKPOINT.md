@@ -4,6 +4,14 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Ícone oficial do WhatsApp no botão flutuante — CONCLUÍDA
+- **`src/routes/index.tsx`**: substituído `MessageCircle` pelo ícone SVG oficial do WhatsApp no botão flutuante de ajuda (e removido o import não utilizado).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
+## Pack do mesmo sabor sempre em 1º lugar no modal do produto — CONCLUÍDA
+- **`src/routes/index.tsx`**: na prateleira *"Outras bebidas e packs para você"*, os `matchingPacks` agora são ordenados por pontuação de palavras/sabor em comum (`normalizeTokens` + `scorePackMatch`), garantindo que o 1º pack exibido seja sempre do mesmo sabor/marca do produto avulso aberto (ex.: `Askov Ice Limão` → `Pack 6x Askov Ice Limão`, `Smirnoff Ice Raspberry` → `Pack 6x Smirnoff Ice Raspberry`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Packs de 6x para todos os sabores de Ice — CONCLUÍDA
 - **`public/products/ice/`**: criadas 4 imagens PNG transparentes de pack com 6 unidades a partir das garrafas reais de cada sabor (`smirnoff-ice-pack-6-raspberry.png`, `askov-ice-pack-6-blueberry.png`, `askov-ice-pack-6-frutas-vermelhas.png`, `askov-ice-pack-6-limao.png`).
 - **`src/lib/store.ts`**: adicionados os 4 produtos `id: 956..959` (`cat: "Packs"`, `brand: "Ice"`, `sections: ["drinks", "packs"]`, selo `PACK 6`).
