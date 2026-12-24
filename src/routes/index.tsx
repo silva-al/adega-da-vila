@@ -3599,9 +3599,9 @@ function Index() {
                           </span>
                         ) : null}
 
-                        {/* Product bottles showcase area (clean white studio interior) */}
+                        {/* Product bottles showcase area (rich black background with gold accent line below) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center bg-gradient-to-b from-white to-[#f6f3ec] px-1 pt-1.5 pb-0.5 ${
+                          className={`relative flex flex-1 items-center justify-center border-b border-amber-400/55 bg-[#070604] px-1 pt-1.5 pb-0.5 ${
                             isComboTile
                               ? "-space-x-1.5 pt-4 sm:space-x-0"
                               : c.images.length >= 5

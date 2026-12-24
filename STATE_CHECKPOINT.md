@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:11 (-03:00)  
+**Última atualização:** 2026-12-23 23:16 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c585980` (`fix(ui): remove clipped outer gold glow shadow from cards`)
+**Último commit antes deste checkpoint:** `e22372d` (`fix(ui): cache-bust opening splash gif to show new logo`)
+
+## Cards de categoria do topo com fundo preto e linha dourada — CONCLUÍDA
+- **`src/routes/index.tsx`**: apenas nos cards de categoria do topo (`Tudo`, `Cerveja Gelada`, `Copão de 10`, `Ofertas`, `COMBOS`, etc.), trocado o fundo branco por fundo preto (`bg-[#070604]`) com linha horizontal dourada sutil abaixo das bebidas (`border-b border-amber-400/55`), mantendo o destaque dourado forte no item selecionado (`Tudo`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Tela de abertura mais rápida (`2.1s`) — CONCLUÍDA
 - **`src/routes/__root.tsx`**: reduzido o tempo da tela de abertura `OpeningSplash` de `3.5s` para **`2.1s`** (fade-out concluído em `2.55s`).
