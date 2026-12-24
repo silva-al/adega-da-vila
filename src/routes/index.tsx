@@ -4535,6 +4535,13 @@ function Index() {
           >
             Política de Trocas e Reembolso
           </button>
+          <button
+            type="button"
+            onClick={() => setLegalModal("pagamento")}
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-bold text-foreground/90 transition hover:border-primary/60 hover:text-primary"
+          >
+            Pagamento &amp; Segurança
+          </button>
         </div>
 
         <div className="mt-4 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-center">
