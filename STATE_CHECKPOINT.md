@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:41 (-03:00)  
+**Última atualização:** 2026-12-24 00:56 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `44fb5ea` (`feat(images): upgrade all 35 category card images to 800px HD with grounded studio shadows`)
+**Último commit antes deste checkpoint:** `9a01520` (`style(ui): restore white studio background on top category cards`)
+
+## Filtros de categoria do `/admin` sincronizados com a loja (`Ice`, `Energéticos`, `Destilados`) — CONCLUÍDA
+- **`src/routes/admin.tsx`**: adicionadas as mesmas regras de filtro de `src/routes/index.tsx` para **`Energéticos`**, **`Ice`** e **`Destilados`**. Antes, o `/admin` fazia apenas `p.cat === cat`, então clicar em **Ice** ou **Energéticos** exibia "nenhum produto encontrado".
+- **Arquivos alterados**: `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Fundo branco restaurado nos cards de categoria do topo — CONCLUÍDA
 - **`src/routes/index.tsx`**: restaurado o fundo branco de estúdio (`bg-gradient-to-b from-white to-[#f6f3ec]`) e sombra suave (`drop-shadow-[0_4px_8px_rgba(0,0,0,0.16)]`) nos cards de categoria do topo, mantendo a linha dourada embaixo, bordas douradas grossas, as 35 imagens em `800×800 HD` e o card `Destilados` com 6 garrafas.

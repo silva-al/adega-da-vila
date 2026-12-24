@@ -593,8 +593,17 @@ function AdminContent() {
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false)
-            : p.cat === cat ||
-              (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
+            : cat === "Energéticos"
+              ? (p.sections?.includes("energeticos") ?? false) ||
+                /energ[eé]tico|\bbaly\b|red\s*bull/i.test(p.name)
+              : cat === "Ice"
+                ? /\bice\b/i.test(p.name) && !/ice\s*edition/i.test(p.desc)
+                : cat === "Destilados"
+                  ? p.cat === "Destilados" ||
+                    Boolean(p.comboPrice != null) ||
+                    (p.sections?.includes("combos") ?? false)
+                  : p.cat === cat ||
+                    (cat === "Ofertas" && Boolean(p.discountPct || p.originalPrice)));
       if (!matchesCat) return false;
       if (cat === "Combos" && comboTab !== "all") {
         const lower = p.name.toLowerCase();
