@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:10 (-03:00)  
+**Última atualização:** 2026-12-24 00:18 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `3fab271` (`fix(images): replace cropped chivas, beats senses, skol zero and repair corona cero`)
+**Último commit antes deste checkpoint:** `4bc133a` (`fix(images): replace redbull-250, beats-pink-269 and repair agua-gas via audit`)
+
+## Card `Ofertas` removido + `Destilados` com 6 garrafas distintas (Jack Daniel's via Nano Banana) — CONCLUÍDA
+- **`public/products/jack-daniels-1l.png`**: gerada nova garrafa real **Jack Daniel's Old No. 7 1L** com Nano Banana (`500x500`, fundo transparente limpo) — antes o arquivo era uma cópia duplicada do Red Label.
+- **`src/lib/store.ts`**:
+  - Removido o card **`Ofertas`** de `CATEGORIES`.
+  - Atualizado o card **`Destilados`** para exibir **6 garrafas distintas**: `chivas-12.png?v=5`, `absolut-1l.png?v=7`, `tanqueray-750.png`, `red-label-1l.png`, `beefeater-750.png` e `jack-daniels-1l.png?v=5`.
+- **`src/routes/index.tsx`**: adicionado ajuste de espaçamento/largura para cards com `6` imagens (`c.images.length >= 6`), garantindo todas as 6 garrafas inteiras dentro do card sem corte.
+- **Arquivos alterados**: `public/products/jack-daniels-1l.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Auditoria visual completa dos 35 cards de categoria + Nano Banana — CONCLUÍDA
 - Gerada folha de auditoria visual dos 35 produtos de `CATEGORIES` sobre fundo escuro (`#2a2218`) e corrigidos todos os 3 defeitos restantes:

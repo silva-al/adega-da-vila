@@ -150,7 +150,6 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/doritos-75g.png",
     ],
   },
-  { id: "Ofertas", label: "Ofertas", images: ["/products/corona-350.png", "/products/chivas-12.png?v=5"], badge: "%" },
   {
     id: "Cervejas",
     label: "Cerveja Gelada",
@@ -196,7 +195,18 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Churrasco", label: "Churrasco", images: ["/products/carvao.png", "/products/pack-brahma-12.png"] },
   { id: "Packs", label: "Packs", images: ["/products/pack-brahma-12.png", "/products/pack-skol-15.png"] },
   { id: "Águas e Gelo", label: "Águas e Gelo", images: ["/products/agua-gas.png?v=5", "/products/gelo.png"] },
-  { id: "Destilados", label: "Destilados", images: ["/products/chivas-12.png?v=5", "/products/absolut-1l.png?v=7", "/products/tanqueray-750.png"] },
+  {
+    id: "Destilados",
+    label: "Destilados",
+    images: [
+      "/products/chivas-12.png?v=5",
+      "/products/absolut-1l.png?v=7",
+      "/products/tanqueray-750.png",
+      "/products/red-label-1l.png",
+      "/products/beefeater-750.png",
+      "/products/jack-daniels-1l.png?v=5",
+    ],
+  },
   { id: "Chocolates", label: "Chocolates", images: ["/products/lacta-caixa.png", "/products/bis-aoleite.png"] },
 ];
 
@@ -1507,7 +1517,7 @@ export const PRODUCTS: Product[] = [
     comboPrice: 199.99,
     comboLabel: "Combo",
     comboBalyFlavors: ["Tropical", "Morango & Pêssego", "Melancia", "Tradicional", "Maçã Verde", "Coco & Açaí"],
-    image: "/products/jack-daniels-1l.png",
+    image: "/products/jack-daniels-1l.png?v=5",
     emoji: "🥃",
     desc: "Tennessee Whiskey original 1L",
     temp: "Ambiente",

@@ -3604,11 +3604,13 @@ function Index() {
                           className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(116,94,62,0.82)_0%,rgba(40,32,22,0.95)_64%,#130f0b_100%)] px-1.5 pt-1.5 pb-1 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
                             isComboTile
                               ? "gap-3 pt-3.5 sm:gap-5"
-                              : c.images.length >= 5
-                                ? "-space-x-2.5 sm:-space-x-2"
-                                : c.images.length >= 3
-                                  ? "-space-x-2 sm:-space-x-1"
-                                  : "gap-2"
+                              : c.images.length >= 6
+                                ? "-space-x-3.5 sm:-space-x-3"
+                                : c.images.length >= 5
+                                  ? "-space-x-2.5 sm:-space-x-2"
+                                  : c.images.length >= 3
+                                    ? "-space-x-2 sm:-space-x-1"
+                                    : "gap-2"
                           }`}
                         >
                           {c.images.map((img, idx) => (
@@ -3620,11 +3622,13 @@ function Index() {
                               className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
                                   ? "h-[68px] w-[62px] sm:h-[82px] sm:w-[76px]"
-                                  : c.images.length >= 5
-                                    ? "h-[58px] w-[36px] sm:h-[70px] sm:w-[44px]"
-                                    : c.images.length >= 3
-                                      ? "h-[60px] w-[48px] sm:h-[72px] sm:w-[56px]"
-                                      : "h-[66px] w-[58px] sm:h-[76px] sm:w-[66px]"
+                                  : c.images.length >= 6
+                                    ? "h-[56px] w-[32px] sm:h-[68px] sm:w-[38px]"
+                                    : c.images.length >= 5
+                                      ? "h-[58px] w-[36px] sm:h-[70px] sm:w-[44px]"
+                                      : c.images.length >= 3
+                                        ? "h-[60px] w-[48px] sm:h-[72px] sm:w-[56px]"
+                                        : "h-[66px] w-[58px] sm:h-[76px] sm:w-[66px]"
                               }`}
                             />
                           ))}
