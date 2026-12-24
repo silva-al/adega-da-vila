@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:58 (-03:00)  
+**Última atualização:** 2026-12-24 01:07 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `8f6ac29` (`fix(admin): match Ice, Energéticos and Destilados category filters with storefront`)
+**Último commit antes deste checkpoint:** `449e6a5` (`fix(ui): show opening splash animation only on storefront route`)
+
+## Pré-carregamento (`preload`) do GIF de abertura — CONCLUÍDA
+- **`src/routes/__root.tsx`**: adicionado `<link rel="preload" as="image" href="/abertura_adega_da_vila.gif?v=2" />` no `<head>` para que o GIF comece a baixar imediatamente ao abrir o link (antes era a requisição #174 de 192, iniciando após ~8s).
+- **Arquivos alterados**: `src/routes/__root.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Animação de abertura restrita apenas à loja (`/`) — CONCLUÍDA
 - **`src/routes/__root.tsx`**: adicionado `if (window.location.pathname !== "/") return;` no `OpeningSplash`, garantindo que a animação apareça **apenas na loja** (`/`) e nunca em `/admin`, `/pedidos` ou `/motoboy`.

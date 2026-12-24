@@ -139,6 +139,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "shortcut icon", href: "/favicon.ico?v=3", type: "image/x-icon" },
       { rel: "apple-touch-icon", href: "/logo.png?v=3" },
       { rel: "manifest", href: "/manifest.json" },
+      { rel: "preload", as: "image", href: "/abertura_adega_da_vila.gif?v=2" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
