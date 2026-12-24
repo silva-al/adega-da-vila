@@ -1682,7 +1682,7 @@ function AdminContent() {
                                 triggerUploadFor({ kind: "gin", index: idx }, `Gin ${gf.name}`)
                               }
                               title="Toque para trocar a imagem deste Gin"
-                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden p-1"
+                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
                             >
                               <img
                                 src={ginImgSrc}
@@ -1835,7 +1835,7 @@ function AdminContent() {
                                 )
                               }
                               title="Toque para trocar a imagem deste Energético"
-                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden p-1"
+                              className="group relative flex h-28 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5"
                             >
                               <img
                                 src={imgSrc}

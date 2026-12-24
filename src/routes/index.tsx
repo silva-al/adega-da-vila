@@ -621,7 +621,10 @@ function resolveProductBalyOptions(p: Product): FlavorOption[] {
     }
     return p.comboBalyOptions.map((o) => ({
       ...o,
-      image: BALY_FLAVOR_VISUALS[o.name]?.image ?? o.image,
+      image:
+        o.image ||
+        BALY_FLAVOR_VISUALS[o.name]?.image ||
+        "/products/baly/baly-tradicional.png?v=4",
     }));
   }
   const names = p.comboBalyFlavors && p.comboBalyFlavors.length > 0 ? p.comboBalyFlavors : [];

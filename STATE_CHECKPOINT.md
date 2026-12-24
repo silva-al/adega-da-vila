@@ -1,8 +1,13 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:22 (-03:00)  
+**Última atualização:** 2026-12-23 22:30 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `04c9f85` (`fix(ui): restore white studio box except on energy drink cards`)
+**Último commit antes deste checkpoint:** `16d72dd` (`fix(ui): restore white studio box on energy drink combo cards`)
+
+## Correção real: imagem do Energético salva no `/admin` não era respeitada na loja — CONCLUÍDA
+- **`src/routes/index.tsx`**: em `resolveProductBalyOptions()`, corrigida a ordem de prioridade de `BALY_FLAVOR_VISUALS[o.name]?.image ?? o.image` para `o.image || BALY_FLAVOR_VISUALS[o.name]?.image || "/products/baly/baly-tradicional.png?v=4"`. Antes, a loja **sempre sobrescrevia** a imagem enviada no `/admin` pela imagem fixa do código.
+- **`src/routes/admin.tsx`**: alinhado o fundo dos cards de Energético/Baly no `/admin` com o mesmo box branco de estúdio (`rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5`) da loja.
+- **Arquivos alterados**: `src/routes/index.tsx`, `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Fundo branco restaurado nos cards de Energético do combo — CONCLUÍDA
 - **`src/routes/index.tsx`**: restaurado o fundo branco de estúdio (`bg-gradient-to-b from-white to-[#f6f3ec]`) e sombra suave (`drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]`) nos cards de seleção de **Energético/Baly** dentro de `ComboCustomizerSection`, ficando igual aos cards de produto da loja.
