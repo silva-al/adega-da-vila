@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 17:50 (-03:00)  
+**Última atualização:** 2026-12-24 18:02 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `6c5755f` (`chore(assets): update becks-330 and refrigerante product images`)
+**Último commit antes deste checkpoint:** `ebd34c2` (`fix(motoboy): remove automatic wa.me popup and keep WhatsApp button`)
+
+## Mensagem do botão WhatsApp Cliente no `/motoboy` ajustada — CONCLUÍDA
+- **`src/routes/motoboy.tsx`**: removida a expressão técnica `(<500m)` da mensagem pronta do botão **WhatsApp Cliente** (agora: `Olá, {nome}! Cheguei com o seu pedido {codigo}.`).
+- **Arquivos alterados**: `src/routes/motoboy.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Motoboy: removido `window.open` automático do WhatsApp (apenas botão) — CONCLUÍDA
 - **`src/routes/motoboy.tsx`**: removido o `window.open("https://wa.me/...")` automático no GPS (500m) e no botão `Chegando (<500m)`. Agora ambos apenas atualizam o status e orientam o motoboy a tocar em **WhatsApp Cliente**. Quando o pedido está em `PROXIMO_500M`, o próprio botão **WhatsApp Cliente** já abre com a mensagem pronta de chegada.

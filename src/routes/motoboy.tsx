@@ -992,7 +992,7 @@ function MotoboyContent() {
                             href={
                               order.status === "PROXIMO_500M"
                                 ? `https://wa.me/${waPhone}?text=${encodeURIComponent(
-                                    `🍺 Olá, ${order.cliente.nome.split(" ")[0] || "cliente"}! Estou chegando com o seu pedido ${order.codigo} (<500m).`,
+                                    `Olá, ${order.cliente.nome.split(" ")[0] || "cliente"}! Cheguei com o seu pedido ${order.codigo}.`,
                                   )}`
                                 : `https://wa.me/${waPhone}`
                             }
