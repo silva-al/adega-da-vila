@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:50 (-03:00)  
+**Última atualização:** 2026-12-23 23:01 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `2635058` (`style(ui): thicken and brighten gold glow card borders`)
+**Último commit antes deste checkpoint:** `97ab62e` (`fix(auth): use SameSite=Lax so staff session cookie persists on mobile`)
+
+## Logo atualizada sem endereço (apenas ADEGA DA VILA) — CONCLUÍDA
+- **`public/logo.png`**: removidos o endereço, o ícone de localização, o Instagram e o subtítulo pequeno, mantendo o mesmo estilo preto e dourado com prateleiras iluminadas, anel dourado, silhueta da garrafa e apenas o nome **ADEGA DA VILA**.
+- **Arquivos alterados**: `public/logo.png`, `STATE_CHECKPOINT.md`.
 
 ## Cookie de sessão do `/admin` alterado para `SameSite=Lax` — CONCLUÍDA
 - **`src/server/auth.ts`**: alterado `SameSite=Strict` para `SameSite=Lax` em `buildSessionCookie()`, evitando que o navegador do celular descarte o cookie `adega_staff_session` ao abrir `/admin` por atalho da tela inicial, link do WhatsApp ou ao voltar do segundo plano.
