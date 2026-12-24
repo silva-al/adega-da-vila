@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:10 (-03:00)  
+**Última atualização:** 2026-12-23 23:11 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `554f276` (`feat(ui): display opening logo animation splash screen on site load`)
+**Último commit antes deste checkpoint:** `c585980` (`fix(ui): remove clipped outer gold glow shadow from cards`)
+
+## Tela de abertura mais rápida (`2.1s`) — CONCLUÍDA
+- **`src/routes/__root.tsx`**: reduzido o tempo da tela de abertura `OpeningSplash` de `3.5s` para **`2.1s`** (fade-out concluído em `2.55s`).
+- **Arquivos alterados**: `src/routes/__root.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Removido brilho externo cortado (quadrado) nos cards dourados — CONCLUÍDA
 - **`src/styles.css`**: removido o `box-shadow` dourado externo de `.adega-gold-glow-card` e `.adega-gold-glow-card-subtle` que ficava cortado em formato quadrado nas bordas dos carrosséis, mantendo apenas a borda dourada grossa (`2px`) limpa.

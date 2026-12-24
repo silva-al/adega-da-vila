@@ -182,8 +182,8 @@ function OpeningSplash() {
       // ignore storage errors
     }
     setVisible(true);
-    const fadeTimer = window.setTimeout(() => setFading(true), 3500);
-    const hideTimer = window.setTimeout(() => setVisible(false), 4050);
+    const fadeTimer = window.setTimeout(() => setFading(true), 2100);
+    const hideTimer = window.setTimeout(() => setVisible(false), 2550);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(hideTimer);
