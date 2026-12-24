@@ -4,6 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Card inteiro do produto clicável na loja — CONCLUÍDA
+- **`src/routes/index.tsx`**: tornado o card inteiro de `ProductCard` clicável (`role="button"`, `cursor-pointer`, `onClick={() => onSelect?.(p)}`), com `e.stopPropagation()` nos botões **Adicionar**, **−**, **+** e **Combo** para não interferir na sacola.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Card "Pagamento & Segurança" clicável no rodapé — CONCLUÍDA
 - **`src/routes/index.tsx`**: tornado o card **Pagamento & Segurança** clicável no rodapé **e** adicionado o botão em pílula **Pagamento & Segurança** junto com *Termos de Uso*, *Política de Privacidade* e *Política de Trocas e Reembolso*.
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.

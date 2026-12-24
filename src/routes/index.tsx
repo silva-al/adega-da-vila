@@ -373,7 +373,17 @@ const ProductCard = memo(function ProductCard({
 
   return (
     <div
-      className={`adega-gold-glow-card-subtle adega-card-hover group relative flex flex-col overflow-hidden rounded-2xl ${compact ? "w-[144px] shrink-0 self-start sm:w-[160px]" : ""
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      onClick={() => onSelect?.(p)}
+      onKeyDown={(e) => {
+        if (!onSelect) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(p);
+        }
+      }}
+      className={`adega-gold-glow-card-subtle adega-card-hover group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl ${compact ? "w-[144px] shrink-0 self-start sm:w-[160px]" : ""
         }`}
     >
       {/* Image Area (clickable to open quick view) */}
@@ -458,7 +468,10 @@ const ProductCard = memo(function ProductCard({
           {p.comboPrice != null && (
             <button
               type="button"
-              onClick={() => onSelect?.(p)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect?.(p);
+              }}
               className="tabular-price mb-1.5 inline-flex w-full items-center justify-between rounded-lg border border-amber-400/45 bg-amber-500/12 px-2 py-0.5 text-[10px] font-extrabold text-amber-300 transition hover:border-amber-400 hover:bg-amber-500/20"
             >
               <span>{p.comboLabel ?? "Combo"}</span>
@@ -467,11 +480,17 @@ const ProductCard = memo(function ProductCard({
           )}
 
           {qty > 0 ? (
-            <div className="flex items-center justify-between rounded-full border border-amber-400/50 bg-black/55 p-0.5 shadow-inner">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center justify-between rounded-full border border-amber-400/50 bg-black/55 p-0.5 shadow-inner"
+            >
               <button
                 type="button"
                 aria-label={`Remover uma unidade de ${p.name}`}
-                onClick={() => onChange(p.id, -1)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange(p.id, -1);
+                }}
                 className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95"
               >
                 −
@@ -480,7 +499,10 @@ const ProductCard = memo(function ProductCard({
               <button
                 type="button"
                 aria-label={`Adicionar uma unidade de ${p.name}`}
-                onClick={() => onChange(p.id, 1)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange(p.id, 1);
+                }}
                 className="adega-btn-primary grid h-7 w-7 place-items-center rounded-full text-xs font-black"
               >
                 +
@@ -489,7 +511,10 @@ const ProductCard = memo(function ProductCard({
           ) : (
             <button
               type="button"
-              onClick={() => onChange(p.id, 1)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange(p.id, 1);
+              }}
               className={`adega-btn-primary inline-flex w-full items-center justify-center gap-1 rounded-full font-black ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
                 }`}
             >
