@@ -4385,8 +4385,123 @@ function Index() {
       )}
 
       {/* Store Footer */}
-      <footer className="mx-auto mt-10 max-w-6xl border-t border-white/[0.08] px-4 py-7 text-xs text-muted-foreground sm:px-5">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+      <footer className="mx-auto mt-10 max-w-6xl border-t border-white/[0.08] px-4 py-8 text-xs text-muted-foreground sm:px-5">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {/* Card 1: Dados da Loja & Contato */}
+          <div className="adega-card flex flex-col gap-3 rounded-2xl p-5 text-center">
+            <div className="flex items-center justify-center gap-2 text-sm font-black text-foreground">
+              <Store className="h-4 w-4 text-primary" />
+              <span>Dados da Loja &amp; Contato</span>
+            </div>
+            <div className="space-y-2.5">
+              <div>
+                <p className="text-[11px] text-muted-foreground">Nome Fantasia</p>
+                <p className="font-bold text-foreground">Adega da Vila • Bebidas</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">CNPJ Oficial</p>
+                <p className="tabular-price font-mono text-sm font-black text-foreground">
+                  68.184.839/0001-60
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Endereço Físico</p>
+                <a
+                  href={ADEGA_MAPS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-foreground transition hover:text-primary hover:underline"
+                >
+                  {ADEGA_ADDRESS_LABEL}
+                </a>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">WhatsApp de Atendimento</p>
+                <p className="font-bold text-foreground">(19) 99551-8980</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Atendimento & Entrega */}
+          <div className="adega-card flex flex-col justify-between gap-4 rounded-2xl p-5 text-center">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-center gap-2 text-sm font-black text-foreground">
+                <Bike className="h-4 w-4 text-primary" />
+                <span>Atendimento &amp; Entrega</span>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">SAC / Pedidos &amp; Suporte</p>
+                <p className="text-sm font-black text-foreground">(19) 99551-8980</p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Entrega Expressa</p>
+                <p className="font-bold text-foreground">
+                  Receba trincando em Hortolândia/SP ({selectedZone.tempoMin})
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Venda Responsável</p>
+                <p className="font-bold text-foreground">
+                  Venda proibida para menores de 18 anos (+18)
+                </p>
+              </div>
+            </div>
+            <a
+              href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20vim%20pelo%20site%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20atendimento!"
+              target="_blank"
+              rel="noreferrer"
+              className="mx-auto inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:scale-[0.98]"
+            >
+              <svg viewBox="0 0 32 32" aria-hidden="true" className="h-5 w-5 shrink-0 fill-white">
+                <path d="M16.004 3C8.836 3 3 8.834 3 16c0 2.297.601 4.541 1.744 6.519L3 29l6.652-1.744A12.94 12.94 0 0 0 16.004 29C23.17 29 29 23.166 29 16S23.17 3 16.004 3zm0 23.77c-1.947 0-3.854-.522-5.515-1.509l-.395-.235-3.949 1.036 1.055-3.85-.257-.406A10.72 10.72 0 0 1 5.23 16c0-5.942 4.833-10.774 10.774-10.774 5.941 0 10.77 4.832 10.77 10.774 0 5.942-4.829 10.77-10.77 10.77zm5.908-8.067c-.324-.162-1.915-.945-2.212-1.053-.297-.108-.513-.162-.729.162s-.837 1.053-1.026 1.269c-.189.216-.378.243-.702.081-.324-.162-1.368-.504-2.606-1.608-.963-.859-1.613-1.92-1.802-2.244-.189-.324-.02-.499.142-.66.146-.145.324-.378.486-.567.162-.189.216-.324.324-.54.108-.216.054-.405-.027-.567-.081-.162-.729-1.755-.999-2.403-.263-.63-.53-.545-.729-.555-.189-.009-.405-.011-.621-.011s-.567.081-.864.405c-.297.324-1.134 1.107-1.134 2.7s1.161 3.132 1.323 3.348c.162.216 2.285 3.488 5.535 4.892.773.334 1.377.533 1.848.682.776.247 1.483.212 2.041.129.622-.093 1.915-.783 2.185-1.539.27-.756.27-1.404.189-1.539-.081-.135-.297-.216-.621-.378z" />
+              </svg>
+              <span>Falar no WhatsApp (19) 99551-8980</span>
+            </a>
+          </div>
+
+          {/* Card 3: Pagamento & Segurança */}
+          <div className="adega-card flex flex-col justify-between gap-4 rounded-2xl p-5 text-center">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-center gap-2 text-sm font-black text-foreground">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                <span>Pagamento &amp; Segurança</span>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Pagamento Online via Pix</p>
+                <p className="font-bold text-emerald-400">
+                  Confirmação automática via Mercado Pago
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Pagar na Entrega</p>
+                <p className="font-bold text-foreground">
+                  Maquininha (Crédito, Débito ou Pix) ou Dinheiro
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-muted-foreground">Segurança &amp; Privacidade</p>
+                <p className="font-bold text-foreground">
+                  Ambiente 100% Seguro (SSL / HTTPS) • Proteção LGPD
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-400">
+                <Lock className="h-3 w-3" />
+                SSL Seguro
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-foreground">
+                <ShieldCheck className="h-3 w-3 text-primary" />
+                CNPJ Ativo
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-foreground">
+                +18 Responsável
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/30 blur-sm" />
