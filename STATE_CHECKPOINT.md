@@ -4,6 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Termos de Uso, Política de Privacidade e Trocas/Reembolso em modais — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionados os 3 títulos clicáveis no rodapé (**Termos de Uso**, **Política de Privacidade**, **Política de Trocas e Reembolso**) que abrem o modal completo com CNPJ `68.184.839/0001-60`, endereço e WhatsApp `(19) 98914-1718`.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Atualização do número de WhatsApp da loja — CONCLUÍDA
 - **`src/routes/index.tsx`**: atualizado o WhatsApp do rodapé institucional (3 pontos + link `wa.me`) e do botão flutuante para **`(19) 98914-1718`** (`5519989141718`).
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.

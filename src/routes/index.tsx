@@ -1223,6 +1223,7 @@ function Index() {
   const [installPromptToastOpen, setInstallPromptToastOpen] = useState(false);
   const [isTopInstallBannerInView, setIsTopInstallBannerInView] = useState(true);
   const [installGuideModalOpen, setInstallGuideModalOpen] = useState(false);
+  const [legalModal, setLegalModal] = useState<"termos" | "privacidade" | "reembolso" | null>(null);
   const [isIosDevice, setIsIosDevice] = useState(false);
   const topInstallBannerRef = useRef<HTMLDivElement | null>(null);
   const notifiedProximityIdsRef = useRef<Set<string>>(new Set());
@@ -4501,7 +4502,31 @@ function Index() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-center">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2 border-t border-white/[0.06] pt-4">
+          <button
+            type="button"
+            onClick={() => setLegalModal("termos")}
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-bold text-foreground/90 transition hover:border-primary/60 hover:text-primary"
+          >
+            Termos de Uso
+          </button>
+          <button
+            type="button"
+            onClick={() => setLegalModal("privacidade")}
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-bold text-foreground/90 transition hover:border-primary/60 hover:text-primary"
+          >
+            Política de Privacidade
+          </button>
+          <button
+            type="button"
+            onClick={() => setLegalModal("reembolso")}
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-bold text-foreground/90 transition hover:border-primary/60 hover:text-primary"
+          >
+            Política de Trocas e Reembolso
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <div className="relative h-10 w-10 shrink-0">
               <div className="absolute -inset-0.5 rounded-full bg-primary/30 blur-sm" />
@@ -6385,6 +6410,217 @@ function Index() {
                 Voltar às Compras
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Termos de Uso / Privacidade / Trocas e Reembolso */}
+      {legalModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
+          onClick={() => setLegalModal(null)}
+        >
+          <div
+            className="adega-card-premium max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-primary/40 p-5 text-foreground sm:rounded-3xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 -mx-5 -mt-5 mb-4 flex items-center justify-between border-b border-white/10 bg-card/95 px-5 py-4 backdrop-blur-xl sm:-mx-6 sm:-mt-6 sm:px-6">
+              <div>
+                <h3 className="font-display text-base font-black text-white sm:text-lg">
+                  {legalModal === "termos"
+                    ? "Termos de Uso"
+                    : legalModal === "privacidade"
+                      ? "Política de Privacidade"
+                      : "Política de Trocas e Reembolso"}
+                </h3>
+                <p className="text-[11px] text-muted-foreground">
+                  Adega da Vila • CNPJ 68.184.839/0001-60 • Atualizado em 23/12/2026
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar"
+                onClick={() => setLegalModal(null)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/10 bg-white/5 text-white/70 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs leading-relaxed text-white/90">
+              <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-muted-foreground">
+                <strong className="text-foreground">Identificação:</strong> Adega da Vila • Comércio
+                Varejista de Bebidas, CNPJ <strong className="text-foreground">68.184.839/0001-60</strong>,
+                Rua Agnaldo Roberto Zanre, 550, Parque São Miguel, Hortolândia/SP. Atendimento pelo
+                WhatsApp <strong className="text-foreground">(19) 98914-1718</strong>.
+              </p>
+
+              {legalModal === "termos" && (
+                <>
+                  <div>
+                    <h4 className="font-bold text-primary">1. Quem pode comprar</h4>
+                    <p>
+                      A loja vende bebidas alcoólicas somente para maiores de 18 anos (Lei nº
+                      13.106/2015). Podemos pedir documento com foto na entrega. Sem a comprovação,
+                      os itens alcoólicos não serão entregues e o valor pago por eles será devolvido.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">2. Pedidos e preços</h4>
+                    <p>
+                      Os preços, produtos e a taxa de entrega aparecem antes da confirmação do
+                      pedido. A taxa pode variar conforme a distância, o horário e a chuva. Os
+                      produtos dependem de estoque: se algo faltar, avisaremos e você escolhe entre
+                      substituir o item ou receber o valor de volta.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">3. Pagamento</h4>
+                    <p>
+                      Você pode pagar pelas opções exibidas no site, online (Mercado Pago) ou na
+                      entrega. No pagamento online, o pedido só é liberado após a confirmação.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">4. Entrega</h4>
+                    <p>
+                      O prazo informado é uma estimativa. Informe o endereço correto e tenha um maior
+                      de 18 anos para receber. Se a entrega atrasar muito ou não acontecer, você pode
+                      cancelar e receber o valor de volta.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">5. Uso do site</h4>
+                    <p>
+                      É proibido fraudar pedidos, usar dados de terceiros ou tentar acessar áreas
+                      restritas.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">6. Legislação</h4>
+                    <p>
+                      Estes termos seguem as leis brasileiras, em especial o Código de Defesa do
+                      Consumidor, e não limitam nenhum direito garantido por elas.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {legalModal === "privacidade" && (
+                <>
+                  <div>
+                    <h4 className="font-bold text-primary">1. Dados que coletamos</h4>
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li>Nome, telefone, endereço e CEP.</li>
+                      <li>
+                        Localização do aparelho, se você autorizar, para calcular e acompanhar a
+                        entrega.
+                      </li>
+                      <li>Itens do pedido, forma e situação do pagamento.</li>
+                      <li>
+                        Informações guardadas no seu navegador, como cookies e identificação do
+                        aparelho, para mostrar seus pedidos.
+                      </li>
+                    </ul>
+                    <p className="mt-1.5">Os dados do cartão são tratados pelo Mercado Pago.</p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">2. Para que usamos</h4>
+                    <p>
+                      Para processar, cobrar, entregar, atender, evitar fraudes e cumprir obrigações
+                      legais. As bases são a execução da compra, a obrigação legal, o legítimo
+                      interesse na prevenção de fraudes e o consentimento para a localização.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">3. Com quem compartilhamos</h4>
+                    <p>
+                      Com o entregador e com os serviços que fazem a loja funcionar: Mercado Pago
+                      (pagamentos), Supabase (banco de dados), Vercel (hospedagem) e serviços de
+                      mapas e CEP (endereço). Alguns podem processar dados fora do Brasil. Não
+                      vendemos seus dados.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">4. Guarda e segurança</h4>
+                    <p>
+                      Guardamos os dados pelo tempo necessário às finalidades acima e aos prazos
+                      legais. Adotamos medidas de proteção, mas nenhum sistema é totalmente livre de
+                      riscos.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">5. Seus direitos (LGPD, art. 18)</h4>
+                    <p>
+                      Você pode pedir confirmação e acesso aos dados, correção, exclusão,
+                      portabilidade, informação sobre compartilhamento e revogação do consentimento
+                      pelo WhatsApp (19) 98914-1718. Também pode reclamar à ANPD.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {legalModal === "reembolso" && (
+                <>
+                  <div>
+                    <h4 className="font-bold text-primary">1. Confira na entrega</h4>
+                    <p>
+                      Confira os produtos ao receber. Se vier algo errado, avariado, violado ou
+                      vencido, avise o entregador ou chame no WhatsApp (19) 98914-1718. Trocamos o
+                      item ou devolvemos o valor, sem custo para você. A conferência na entrega não
+                      retira seus direitos se o problema aparecer depois.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">2. Arrependimento</h4>
+                    <p>
+                      Nas compras feitas pelo site, você pode desistir em até 7 dias corridos após o
+                      recebimento, sem precisar justificar (art. 49 do CDC), inclusive se pagou na
+                      entrega. Devolva o produto sem consumo. Devolvemos o valor total pago,
+                      incluindo a entrega.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">3. Produtos com defeito</h4>
+                    <p>
+                      Você pode reclamar em até 30 dias para produtos não duráveis, como bebidas e
+                      alimentos, e 90 dias para duráveis. Defeito oculto conta a partir de quando for
+                      percebido.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">4. Como recebe o reembolso</h4>
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li>Pix: devolução para a conta que fez o pagamento.</li>
+                      <li>
+                        Cartão online ou na maquininha: estorno no mesmo cartão. O prazo para
+                        aparecer depende da operadora.
+                      </li>
+                      <li>Dinheiro: devolução em dinheiro ou Pix, como você preferir.</li>
+                    </ul>
+                    <p className="mt-1.5">
+                      Iniciamos o reembolso imediatamente após a confirmação do cancelamento ou da
+                      devolução.
+                    </p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-primary">5. Como pedir</h4>
+                    <p>
+                      Envie para o WhatsApp (19) 98914-1718 o número do pedido e o que aconteceu.
+                      Fotos ajudam, mas não são obrigatórias para desistir.
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLegalModal(null)}
+              className="adega-btn-primary mt-5 w-full rounded-2xl py-3 text-xs font-black"
+            >
+              Fechar
+            </button>
           </div>
         </div>
       )}
