@@ -92,7 +92,7 @@ type MotoboyTab = "novos" | "em_rota" | "entregues";
 
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
 const ADEGA_PRESENCE_RADIUS_METERS = 120;
-const MAX_DRIVER_GPS_ACCURACY_METERS = 250;
+const MAX_DRIVER_GPS_ACCURACY_METERS = 100;
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -375,9 +375,21 @@ function MotoboyContent() {
           if (distMeters <= 500) {
             autoNotifiedRef.current.add(order.id);
             updateOrderDistance(order.id, Math.max(1, distMeters));
-            notify(
-              `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Cliente avisado automaticamente!`,
+            const firstName = order.cliente.nome.split(" ")[0] || "cliente";
+            const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone);
+            const waMsg = encodeURIComponent(
+              `🍺 Olá, ${firstName}! Seu entregador está a cerca de ${distMeters}m do seu endereço para o pedido ${order.codigo}.`,
             );
+            if (waDigits.length >= 12) {
+              window.open(`https://wa.me/${waDigits}?text=${waMsg}`, "_blank", "noopener,noreferrer");
+              notify(
+                `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Status atualizado — confirme o envio no WhatsApp.`,
+              );
+            } else {
+              notify(
+                `📍 GPS: a ${distMeters}m do pedido ${order.codigo}. Status atualizado (sem WhatsApp válido).`,
+              );
+            }
           }
         }
       },
@@ -1008,7 +1020,17 @@ function MotoboyContent() {
                           disabled={order.status === "PROXIMO_500M"}
                           onClick={() => {
                             updateOrderDistance(order.id, 350);
-                            notify(`Cliente do pedido ${order.codigo} avisado que você está chegando!`);
+                            const firstName = order.cliente.nome.split(" ")[0] || "cliente";
+                            const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone);
+                            const waMsg = encodeURIComponent(
+                              `🍺 Olá, ${firstName}! Estou chegando com o seu pedido ${order.codigo} (<500m).`,
+                            );
+                            if (waDigits.length >= 12) {
+                              window.open(`https://wa.me/${waDigits}?text=${waMsg}`, "_blank", "noopener,noreferrer");
+                              notify(`Status do pedido ${order.codigo} atualizado — confirme o envio no WhatsApp.`);
+                            } else {
+                              notify(`Status do pedido ${order.codigo} atualizado (sem WhatsApp válido).`);
+                            }
                           }}
                           className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
                         >

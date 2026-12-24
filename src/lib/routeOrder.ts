@@ -30,7 +30,7 @@ export function getAdegaOriginParam(): string {
 export function isAdegaFallbackCoords(lat: number, lng: number, address?: string): boolean {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return true;
   const distToAdega = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, lat, lng);
-  if (distToAdega > 35) return false;
+  if (distToAdega > 25) return false;
   const normAddr = (address ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

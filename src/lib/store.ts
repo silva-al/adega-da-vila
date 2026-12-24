@@ -3532,7 +3532,8 @@ function syncClearCancelledInSupabase(orderIds: string[]) {
 /**
  * Mirrors src/workers/whatsappWorker.ts:
  * Checks Redis cache key (`geofence_notified:${orderId}`), verifies <= 500m radius,
- * sets Redis key with 24h TTL, and dispatches WhatsApp notification.
+ * sets Redis key with 24h TTL, records a local notification log and updates order status.
+ * NOTE: Does NOT send a real WhatsApp message on its own (only log + status).
  */
 export function checkGeofenceAndNotify(
   orderId: string,
