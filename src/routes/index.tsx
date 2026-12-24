@@ -3599,9 +3599,9 @@ function Index() {
                           </span>
                         ) : null}
 
-                        {/* Product bottles showcase area (rich black background with gold accent line below) */}
+                        {/* Product bottles showcase area (charcoal-black radial glow with illuminated gold divider) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center border-b border-amber-400/55 bg-[#070604] px-1 pt-1.5 pb-0.5 ${
+                          className={`relative flex flex-1 items-center justify-center border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(62,52,36,0.72)_0%,rgba(18,15,12,0.96)_62%,#070605_100%)] px-1 pt-1.5 pb-0.5 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
                             isComboTile
                               ? "-space-x-1.5 pt-4 sm:space-x-0"
                               : c.images.length >= 5

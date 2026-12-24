@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:18 (-03:00)  
+**Última atualização:** 2026-12-23 23:19 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `73d1c5e` (`style(ui): dark background with gold divider line on top category cards`)
+**Último commit antes deste checkpoint:** `a9cd53c` (`style(ui): deep black background with warm gold ambient glow`)
+
+## Cards de categoria do topo com degradê grafite/dourado e linha iluminada — CONCLUÍDA
+- **`src/routes/index.tsx`**: atualizado o fundo dos cards de categoria do topo para degradê radial grafite-quente para preto (`radial-gradient(...)`) com reflexo dourado suave (`inset` shadow) na linha divisória abaixo das bebidas.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Fundo preto com iluminação dourada no topo (teste) — CONCLUÍDA
 - **`src/styles.css`**: alterado o fundo do `body` para preto profundo (`#060503`) com halo dourado suave atrás da logo (topo esquerdo) e do botão Sacola (topo direito). Fácil de reverter se o usuário preferir o anterior.
