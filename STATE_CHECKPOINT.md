@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:42 (-03:00)  
+**Última atualização:** 2026-12-23 22:45 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `81819fc` (`feat(auth): extend staff PIN session cookie to 90 days`)
+**Último commit antes deste checkpoint:** `c1b4d7d` (`fix(admin): handle mobile back button to close product editor`)
+
+## Bordas douradas mais grossas e iluminadas — CONCLUÍDA
+- **`src/styles.css`**: aumentada a espessura (`1px` → `2px`) e o brilho dourado (`border` e `box-shadow`) das classes `.adega-gold-glow-card` e `.adega-gold-glow-card-subtle`.
+- **Arquivos alterados**: `src/styles.css`, `STATE_CHECKPOINT.md`.
 
 ## Botão Voltar do celular fecha o editor do produto no `/admin` — CONCLUÍDA
 - **`src/routes/admin.tsx`**: ao abrir o editor de produto (`editingProduct`), adiciona uma entrada no histórico (`window.history.pushState({ adegaAdminEditor: true }, "")`) e escuta `popstate` para fechar o modal e voltar à lista do `/admin` em vez de sair da página. Ao fechar por `X`, `Salvar` ou `Esc`, remove a entrada extra com `history.back()`.
