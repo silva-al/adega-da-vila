@@ -551,11 +551,24 @@ function AdminContent() {
 
   useEffect(() => {
     if (!editingProduct) return;
+    let closedByPopState = false;
+    window.history.pushState({ adegaAdminEditor: true }, "");
+    const onPopState = () => {
+      closedByPopState = true;
+      setEditingProduct(null);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setEditingProduct(null);
     };
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("keydown", onKeyDown);
+      if (!closedByPopState && window.history.state?.adegaAdminEditor) {
+        window.history.back();
+      }
+    };
   }, [editingProduct]);
 
   const notify = useCallback((msg: string) => {

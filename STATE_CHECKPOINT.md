@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:40 (-03:00)  
+**Última atualização:** 2026-12-23 22:42 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `56ede47` (`fix(admin): respect custom energy drink images on storefront and align card style`)
+**Último commit antes deste checkpoint:** `81819fc` (`feat(auth): extend staff PIN session cookie to 90 days`)
+
+## Botão Voltar do celular fecha o editor do produto no `/admin` — CONCLUÍDA
+- **`src/routes/admin.tsx`**: ao abrir o editor de produto (`editingProduct`), adiciona uma entrada no histórico (`window.history.pushState({ adegaAdminEditor: true }, "")`) e escuta `popstate` para fechar o modal e voltar à lista do `/admin` em vez de sair da página. Ao fechar por `X`, `Salvar` ou `Esc`, remove a entrada extra com `history.back()`.
+- **Arquivos alterados**: `src/routes/admin.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Sessão do PIN salva por 90 dias no celular — CONCLUÍDA
 - **`src/server/auth.ts`**: aumentado `SESSION_TTL_SECONDS` de **12 horas** para **90 dias** (`90 * 24 * 60 * 60`), mantendo o cookie assinado `HttpOnly` (`adega_staff_session`). Assim o usuário digita o PIN apenas na primeira vez no celular, sem salvar a senha em texto puro no navegador.
