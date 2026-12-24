@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 20:49 (-03:00)  
+**Última atualização:** 2026-12-23 22:22 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
+**Último commit antes deste checkpoint:** `04c9f85` (`fix(ui): restore white studio box except on energy drink cards`)
+
+## Fundo branco restaurado nos cards de Energético do combo — CONCLUÍDA
+- **`src/routes/index.tsx`**: restaurado o fundo branco de estúdio (`bg-gradient-to-b from-white to-[#f6f3ec]`) e sombra suave (`drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]`) nos cards de seleção de **Energético/Baly** dentro de `ComboCustomizerSection`, ficando igual aos cards de produto da loja.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Fundo transparente mantido apenas nos energéticos — CONCLUÍDA
 - **`src/routes/index.tsx`**: restaurado o fundo branco original (`bg-gradient-to-b from-white to-[#f6f3ec]`) nos cards de **Gin**, **Gelo**, **Combos VIP**, carrossel VIP da home e modal de detalhes, mantendo `bg-transparent` apenas no seletor de **Energético/Baly**.

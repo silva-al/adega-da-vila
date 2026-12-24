@@ -805,11 +805,11 @@ function ComboCustomizerSection({
                       : "adega-gold-glow-card-subtle hover:border-amber-400/65"
                     }`}
                 >
-                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-transparent p-1.5 sm:h-28">
+                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 sm:h-28">
                     <img
                       src={imgSrc}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]"
+                      className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <span className={`flex min-h-[1.75rem] items-center justify-center text-xs font-bold leading-tight ${selected ? "text-amber-300" : "text-white"}`}>
