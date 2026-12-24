@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:47 (-03:00)  
+**Última atualização:** 2026-12-23 23:59 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `f54fbe5` (`fix(ui): enlarge all top category bottles without clipping and seal absolut base`)
+**Último commit antes deste checkpoint:** `c056050` (`fix(ui): widen top category cards so all large bottles fit without clipping`)
+
+## Correção de imagens cortadas e `corona-cero-330.png` — CONCLUÍDA
+- **`public/products/corona-cero-330.png`**: restaurada do original `74ef41d~1:public/products/corona-cero-330.jpg` com flood-fill estrito (`thresh=248`), recuperando o gargalo branco inteiro (validado sobre fundo escuro `#282016`).
+- **`public/products/chivas-12.png`**: substituída por foto de estúdio completa (`500x500`, tampa até base visíveis, fundo transparente limpo).
+- **`public/products/beats-senses-ln.png`**: substituída por foto de estúdio completa (`500x500`, garrafa azul long neck inteira, fundo transparente limpo).
+- **`public/products/skol-zero-350.png`**: substituída por foto de estúdio completa (`500x500`, lata dourada Skol Zero Zero inteira, fundo transparente limpo).
+- **`src/lib/store.ts`**: adicionado `?v=5` em `chivas-12.png`, `beats-senses-ln.png`, `skol-zero-350.png` e `corona-cero-330.png` (tanto em `CATEGORIES` quanto nos cards de produto).
+- **Arquivos alterados**: `public/products/corona-cero-330.png`, `public/products/chivas-12.png`, `public/products/beats-senses-ln.png`, `public/products/skol-zero-350.png`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Cards de categoria do topo ampliados para caber tudo sem cortar — CONCLUÍDA
 - **`src/routes/index.tsx`**: aumentada a largura dos cards de `auto-cols-[96px] / sm:auto-cols-[126px]` para **`auto-cols-[142px] / sm:auto-cols-[170px]`** e a altura de `h-[100px] / sm:h-[116px]` para **`h-[112px] / sm:h-[126px]`**, com todas as garrafas grandes e 100% inteiras dentro de cada card (sem nenhum corte lateral).
