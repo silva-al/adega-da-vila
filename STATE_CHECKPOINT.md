@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:18 (-03:00)  
+**Última atualização:** 2026-12-24 00:30 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `4bc133a` (`fix(images): replace redbull-250, beats-pink-269 and repair agua-gas via audit`)
+**Último commit antes deste checkpoint:** `f7a83d7` (`feat(ui): remove Ofertas card, expand Destilados to 6 bottles with real Jack Daniel's`)
+
+## Todos os 35 produtos dos cards de categoria atualizados para 800×800 HD com acabamento de estúdio — CONCLUÍDA
+- **6 renders Nano Banana originais (`864×1152`)** reprocessados em **`800×800` RGBA antialiased** com descontaminação de halo branco e limpeza do canto da `skol-zero-350.png`: `chivas-12.png`, `jack-daniels-1l.png`, `redbull-250.png`, `beats-pink-269.png`, `beats-senses-ln.png`, `skol-zero-350.png`.
+- **28 demais imagens de `CATEGORIES`** reprocessadas a partir dos originais `.jpg` (quando disponíveis em `74ef41d~1`) ou PNGs limpos em **`800×800` RGBA** com flood-fill estrito externo, descontaminação de borda branca, Lanczos + `UnsharpMask` + leve realce de contraste/cor (validados visualmente em `categories_audit_hd.png` sobre fundo `#2a2218`).
+- **`src/routes/index.tsx`**: adicionada sombra de contato realista na base das garrafas nos cards de categoria do topo + `drop-shadow` mais profundo, deixando cada produto assentado no palco escuro-dourado.
+- **`src/lib/store.ts`**: atualizado cache-bust para `?v=8` em todas as imagens de `CATEGORIES`.
+- **Observação**: a cota do gerador Nano Banana (`generate_image`) retornou `429 RESOURCE_EXHAUSTED` (reset em ~167h), então nenhum novo render IA pôde ser gerado agora; os 6 já gerados + todos os outros 29 foram elevados ao máximo de nitidez localmente.
+- **Arquivos alterados**: `public/products/*.png` (34 arquivos de `CATEGORIES`), `public/products/baly/*.png`, `public/products/ice/*.png`, `src/lib/store.ts`, `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Card `Ofertas` removido + `Destilados` com 6 garrafas distintas (Jack Daniel's via Nano Banana) — CONCLUÍDA
 - **`public/products/jack-daniels-1l.png`**: gerada nova garrafa real **Jack Daniel's Old No. 7 1L** com Nano Banana (`500x500`, fundo transparente limpo) — antes o arquivo era uma cópia duplicada do Red Label.

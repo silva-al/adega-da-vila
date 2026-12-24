@@ -3599,9 +3599,9 @@ function Index() {
                           </span>
                         ) : null}
 
-                        {/* Product bottles showcase area (soft warm charcoal radial glow with illuminated gold divider) */}
+                        {/* Product bottles showcase area (soft warm charcoal studio stage with contact floor shadow) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(116,94,62,0.82)_0%,rgba(40,32,22,0.95)_64%,#130f0b_100%)] px-1.5 pt-1.5 pb-1 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
+                          className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(128,104,68,0.82)_0%,rgba(42,34,22,0.96)_62%,#120e0a_100%)] px-1.5 pt-1.5 pb-1 shadow-[inset_0_-10px_22px_-10px_rgba(250,194,48,0.58)] ${
                             isComboTile
                               ? "gap-3 pt-3.5 sm:gap-5"
                               : c.images.length >= 6
@@ -3613,13 +3613,17 @@ function Index() {
                                     : "gap-2"
                           }`}
                         >
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-3 bottom-0.5 h-3.5 rounded-full bg-[radial-gradient(ellipse_at_50%_50%,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.28)_52%,transparent_78%)]"
+                          />
                           {c.images.map((img, idx) => (
                             <img
                               key={idx}
                               src={img}
                               alt={c.label}
                               loading="eager"
-                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
+                              className={`relative z-10 shrink-0 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.62)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
                                   ? "h-[68px] w-[62px] sm:h-[82px] sm:w-[76px]"
                                   : c.images.length >= 6
