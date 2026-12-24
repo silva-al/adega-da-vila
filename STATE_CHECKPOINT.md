@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:06 (-03:00)  
+**Última atualização:** 2026-12-23 23:09 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `56f6f04` (`style(brand): keep single outer gold ring and enlarge logo text`)
+**Último commit antes deste checkpoint:** `5996459` (`feat(brand): add opening gold-particle logo animation gif`)
+
+## Tela de abertura (splash screen) com animação da logo — CONCLUÍDA
+- **`src/routes/__root.tsx`**: adicionado o componente `OpeningSplash` exibindo `/abertura_adega_da_vila.gif` em tela cheia (`#050505`, `z-[9999]`) ao abrir o site, com fade-out suave após `3.5s` (uma vez por sessão via `sessionStorage`).
+- **Arquivos alterados**: `src/routes/__root.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Animação GIF de abertura gerada com a logo oficial — CONCLUÍDA
 - **`public/abertura_adega_da_vila.gif`**: gerada com 60 quadros (`900x900`, `60ms`/quadro) usando `public/logo.png` com recorte circular centralizado, fundo `#050505`, 95 partículas douradas flutuantes, fade + zoom suave e feixe de brilho dourado diagonal com blur gaussiano (`~9.3 MB`).

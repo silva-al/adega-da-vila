@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -170,11 +170,49 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function OpeningSplash() {
+  const [visible, setVisible] = useState(false);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem("adega_splash_seen_v1")) return;
+      window.sessionStorage.setItem("adega_splash_seen_v1", "1");
+    } catch {
+      // ignore storage errors
+    }
+    setVisible(true);
+    const fadeTimer = window.setTimeout(() => setFading(true), 3500);
+    const hideTimer = window.setTimeout(() => setVisible(false), 4050);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#050505] transition-opacity duration-500 ${
+        fading ? "pointer-events-none opacity-0" : "opacity-100"
+      }`}
+    >
+      <img
+        src="/abertura_adega_da_vila.gif"
+        alt="Adega da Vila"
+        className="h-[min(86vw,440px)] w-[min(86vw,440px)] object-contain"
+      />
+    </div>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
+      <OpeningSplash />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>
