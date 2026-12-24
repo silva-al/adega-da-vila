@@ -73,21 +73,21 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    background-color: #0b0b0d;
+    background-color: #060503;
     background-image:
       radial-gradient(
-        ellipse 80% 420px at 50% -110px,
-        color-mix(in oklab, var(--primary) 10%, transparent),
-        transparent 72%
+        circle 340px at 14% 4%,
+        rgba(245, 185, 45, 0.24),
+        transparent 68%
       ),
       radial-gradient(
-        ellipse 55% 320px at 88% 8%,
-        color-mix(in oklab, var(--accent) 4%, transparent),
+        ellipse 60% 260px at 78% 2%,
+        rgba(255, 200, 56, 0.14),
         transparent 70%
       ),
       repeating-linear-gradient(
         135deg,
-        rgba(255, 255, 255, 0.012) 0px,
+        rgba(255, 255, 255, 0.01) 0px,
         rgba(255, 255, 255, 0.012) 1px,
         transparent 1px,
         transparent 4px
