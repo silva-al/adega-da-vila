@@ -162,7 +162,7 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/stella-330.png",
     ],
   },
-  { id: "Combos", label: "Combos • Brindar com Amigos", images: ["/products/red-label-1l.png", "/products/absolut-1l.png?v=6", "/products/beefeater-750.png"], badge: "COMBO" },
+  { id: "Combos", label: "Combos • Brindar com Amigos", images: ["/products/red-label-1l.png", "/products/absolut-1l.png?v=7", "/products/beefeater-750.png"], badge: "COMBO" },
   {
     id: "Copão de 10",
     label: "Copão de 10",
@@ -196,7 +196,7 @@ export const CATEGORIES: CategoryTile[] = [
   { id: "Churrasco", label: "Churrasco", images: ["/products/carvao.png", "/products/pack-brahma-12.png"] },
   { id: "Packs", label: "Packs", images: ["/products/pack-brahma-12.png", "/products/pack-skol-15.png"] },
   { id: "Águas e Gelo", label: "Águas e Gelo", images: ["/products/agua-gas.png", "/products/gelo.png"] },
-  { id: "Destilados", label: "Destilados", images: ["/products/chivas-12.png", "/products/absolut-1l.png?v=6", "/products/tanqueray-750.png"] },
+  { id: "Destilados", label: "Destilados", images: ["/products/chivas-12.png", "/products/absolut-1l.png?v=7", "/products/tanqueray-750.png"] },
   { id: "Chocolates", label: "Chocolates", images: ["/products/lacta-caixa.png", "/products/bis-aoleite.png"] },
 ];
 
