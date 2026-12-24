@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 01:07 (-03:00)  
+**Última atualização:** 2026-12-24 17:45 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `449e6a5` (`fix(ui): show opening splash animation only on storefront route`)
+**Último commit antes deste checkpoint:** `9eef2ba` (`fix(motoboy): tighten GPS/geofence accuracy and open wa.me link on arrival`)
+
+## Imagens atualizadas (`becks-330.png` e `refrigerante.png`) — CONCLUÍDA
+- **`public/products/becks-330.png`** e **`public/products/refrigerante.png`**: alterações locais salvas e sincronizadas com `origin/main`.
+- **Arquivos alterados**: `public/products/becks-330.png`, `public/products/refrigerante.png`, `STATE_CHECKPOINT.md`.
 
 ## Pré-carregamento (`preload`) do GIF de abertura — CONCLUÍDA
 - **`src/routes/__root.tsx`**: adicionado `<link rel="preload" as="image" href="/abertura_adega_da_vila.gif?v=2" />` no `<head>` para que o GIF comece a baixar imediatamente ao abrir o link (antes era a requisição #174 de 192, iniciando após ~8s).
