@@ -95,12 +95,13 @@ async function computeMinimumCartTotal(
   items: Array<{ productId: number; qty: number; isCombo?: boolean | undefined }> | null | undefined,
 ): Promise<number | null | "unknown_product"> {
   if (!items || items.length === 0) return null;
-  const overrides: Record<number, number> = {};
+  // comboPrice: null = combo removido no /admin; undefined = mantém o do catálogo
+  const overrides: Record<number, { price?: number; comboPrice?: number | null }> = {};
   const sb = getSupabaseServerConfig(env);
   if (sb) {
     try {
       const res = await fetchWithTimeout(
-        `${sb.url}/rest/v1/product_overrides?select=product_id,price`,
+        `${sb.url}/rest/v1/product_overrides?select=product_id,price,volume`,
         { headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` } },
         6_000,
       );
@@ -108,10 +109,27 @@ async function computeMinimumCartTotal(
         const rows = (await res.json().catch(() => [])) as Array<{
           product_id?: number;
           price?: number | string | null;
+          volume?: string | null;
         }>;
         for (const r of rows) {
+          if (r.product_id == null) continue;
+          const entry: { price?: number; comboPrice?: number | null } = {};
           const p = Number(r.price);
-          if (r.product_id != null && Number.isFinite(p) && p > 0) overrides[r.product_id] = p;
+          if (Number.isFinite(p) && p > 0) entry.price = p;
+          try {
+            const meta = JSON.parse(r.volume ?? "{}") as { comboPrice?: unknown };
+            if (meta.comboPrice === null) entry.comboPrice = null;
+            else if (
+              typeof meta.comboPrice === "number" &&
+              Number.isFinite(meta.comboPrice) &&
+              meta.comboPrice > 0
+            ) {
+              entry.comboPrice = meta.comboPrice;
+            }
+          } catch {
+            // metadado inválido: mantém o catálogo
+          }
+          overrides[r.product_id] = entry;
         }
       }
     } catch {
@@ -121,12 +139,14 @@ async function computeMinimumCartTotal(
   let subtotal = 0;
   for (const it of items) {
     const product = PRODUCTS.find((p) => p.id === it.productId);
-    if (!product) return "unknown_product";
-    const unit = overrides[product.id] ?? product.price;
+    const ov = overrides[it.productId];
+    // Produtos criados no /admin não estão no catálogo fixo, só nos overrides
+    const unit = ov?.price ?? product?.price;
+    if (unit === undefined) return "unknown_product";
+    const comboPrice =
+      ov?.comboPrice === null ? undefined : (ov?.comboPrice ?? product?.comboPrice);
     const itemMinPrice =
-      it.isCombo && typeof product.comboPrice === "number"
-        ? product.comboPrice
-        : Math.min(unit, product.comboPrice ?? unit);
+      it.isCombo && comboPrice !== undefined ? comboPrice : Math.min(unit, comboPrice ?? unit);
     subtotal += itemMinPrice * it.qty;
   }
   return Number((subtotal + MIN_DELIVERY_FEE).toFixed(2));

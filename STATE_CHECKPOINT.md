@@ -4,6 +4,13 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Validação da Varredura do Claude (Pagamentos / Segurança / Bugs) — CONCLUÍDA
+- **`public.product_overrides` criada no Supabase** e confirmada (`200 OK`).
+- **`src/lib/store.ts`**: removida entrada duplicada `"Copão de 10"` em `BRANDS`.
+- **`src/server/mercadopago.ts`**: `computeMinimumCartTotal()` agora busca `product_id,price,volume`, valida produtos customizados criados no `/admin` e respeita `comboPrice` editado ou removido (`null`) na checagem de valor mínimo (com `Number.isFinite`).
+- **Validação**: `npx tsc --noEmit` (**0 erros**) e `npm test` (**8 arquivos, 57/57 testes passando**).
+- **Arquivos alterados**: `src/lib/store.ts`, `src/server/mercadopago.ts`, `STATE_CHECKPOINT.md`.
+
 ## Correção da Sincronização `/admin` → Loja (`product_overrides`) — CONCLUÍDA (falta criar tabela no Supabase)
 - **Causa raiz identificada diretamente no banco Supabase (`ofuvrfpkwxwrvaekosvh.supabase.co`)**:
   - A tabela `public.orders` existe (`200 OK`), mas a tabela **`public.product_overrides` NÃO existe** (`404 PGRST205: Could not find the table 'public.product_overrides' in the schema cache`).

@@ -113,7 +113,6 @@ export const BRANDS: Brand[] = [
   { id: "Bohemia", name: "Bohemia", image: "/brands/bohemia.svg" },
   { id: "Budweiser", name: "Budweiser", image: "/brands/budweiser.svg" },
   { id: "Beck's", name: "Beck's", image: "/brands/becks.svg" },
-  { id: "Copão de 10", name: "Copão de 10", image: "/brands/copao-de-10.svg" },
 ];
 
 export type ProductSection =
