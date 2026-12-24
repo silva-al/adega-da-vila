@@ -175,6 +175,7 @@ function OpeningSplash() {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
+    if (window.location.pathname !== "/") return;
     try {
       if (window.sessionStorage.getItem("adega_splash_seen_v1")) return;
       window.sessionStorage.setItem("adega_splash_seen_v1", "1");

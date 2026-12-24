@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:56 (-03:00)  
+**Última atualização:** 2026-12-24 00:58 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `9a01520` (`style(ui): restore white studio background on top category cards`)
+**Último commit antes deste checkpoint:** `8f6ac29` (`fix(admin): match Ice, Energéticos and Destilados category filters with storefront`)
+
+## Animação de abertura restrita apenas à loja (`/`) — CONCLUÍDA
+- **`src/routes/__root.tsx`**: adicionado `if (window.location.pathname !== "/") return;` no `OpeningSplash`, garantindo que a animação apareça **apenas na loja** (`/`) e nunca em `/admin`, `/pedidos` ou `/motoboy`.
+- **Arquivos alterados**: `src/routes/__root.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Filtros de categoria do `/admin` sincronizados com a loja (`Ice`, `Energéticos`, `Destilados`) — CONCLUÍDA
 - **`src/routes/admin.tsx`**: adicionadas as mesmas regras de filtro de `src/routes/index.tsx` para **`Energéticos`**, **`Ice`** e **`Destilados`**. Antes, o `/admin` fazia apenas `p.cat === cat`, então clicar em **Ice** ou **Energéticos** exibia "nenhum produto encontrado".
