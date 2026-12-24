@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:01 (-03:00)  
+**Última atualização:** 2026-12-23 23:05 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `97ab62e` (`fix(auth): use SameSite=Lax so staff session cookie persists on mobile`)
+**Último commit antes deste checkpoint:** `c003684` (`style(brand): remove address and subtitle from logo`)
+
+## Logo refinada: um único círculo dourado e letras maiores — CONCLUÍDA
+- **`public/logo.png`**: removida a borda circular interna (mantido apenas **um único círculo dourado externo** brilhante) e ampliado o tamanho/peso das letras **`ADEGA / — DA VILA —`**.
+- **Arquivos alterados**: `public/logo.png`, `STATE_CHECKPOINT.md`.
 
 ## Logo atualizada sem endereço (apenas ADEGA DA VILA) — CONCLUÍDA
 - **`public/logo.png`**: removidos o endereço, o ícone de localização, o Instagram e o subtítulo pequeno, mantendo o mesmo estilo preto e dourado com prateleiras iluminadas, anel dourado, silhueta da garrafa e apenas o nome **ADEGA DA VILA**.
