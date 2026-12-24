@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 22:30 (-03:00)  
+**Última atualização:** 2026-12-23 22:40 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `16d72dd` (`fix(ui): restore white studio box on energy drink combo cards`)
+**Último commit antes deste checkpoint:** `56ede47` (`fix(admin): respect custom energy drink images on storefront and align card style`)
+
+## Sessão do PIN salva por 90 dias no celular — CONCLUÍDA
+- **`src/server/auth.ts`**: aumentado `SESSION_TTL_SECONDS` de **12 horas** para **90 dias** (`90 * 24 * 60 * 60`), mantendo o cookie assinado `HttpOnly` (`adega_staff_session`). Assim o usuário digita o PIN apenas na primeira vez no celular, sem salvar a senha em texto puro no navegador.
+- **Arquivos alterados**: `src/server/auth.ts`, `STATE_CHECKPOINT.md`.
 
 ## Correção real: imagem do Energético salva no `/admin` não era respeitada na loja — CONCLUÍDA
 - **`src/routes/index.tsx`**: em `resolveProductBalyOptions()`, corrigida a ordem de prioridade de `BALY_FLAVOR_VISUALS[o.name]?.image ?? o.image` para `o.image || BALY_FLAVOR_VISUALS[o.name]?.image || "/products/baly/baly-tradicional.png?v=4"`. Antes, a loja **sempre sobrescrevia** a imagem enviada no `/admin` pela imagem fixa do código.
