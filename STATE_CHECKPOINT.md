@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:05 (-03:00)  
+**Última atualização:** 2026-12-23 23:06 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c003684` (`style(brand): remove address and subtitle from logo`)
+**Último commit antes deste checkpoint:** `56f6f04` (`style(brand): keep single outer gold ring and enlarge logo text`)
+
+## Animação GIF de abertura gerada com a logo oficial — CONCLUÍDA
+- **`public/abertura_adega_da_vila.gif`**: gerada com 60 quadros (`900x900`, `60ms`/quadro) usando `public/logo.png` com recorte circular centralizado, fundo `#050505`, 95 partículas douradas flutuantes, fade + zoom suave e feixe de brilho dourado diagonal com blur gaussiano (`~9.3 MB`).
+- **Arquivos alterados**: `public/abertura_adega_da_vila.gif`, `STATE_CHECKPOINT.md`.
 
 ## Logo refinada: um único círculo dourado e letras maiores — CONCLUÍDA
 - **`public/logo.png`**: removida a borda circular interna (mantido apenas **um único círculo dourado externo** brilhante) e ampliado o tamanho/peso das letras **`ADEGA / — DA VILA —`**.
