@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-24 00:30 (-03:00)  
+**Última atualização:** 2026-12-24 00:41 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `f7a83d7` (`feat(ui): remove Ofertas card, expand Destilados to 6 bottles with real Jack Daniel's`)
+**Último commit antes deste checkpoint:** `44fb5ea` (`feat(images): upgrade all 35 category card images to 800px HD with grounded studio shadows`)
+
+## Fundo branco restaurado nos cards de categoria do topo — CONCLUÍDA
+- **`src/routes/index.tsx`**: restaurado o fundo branco de estúdio (`bg-gradient-to-b from-white to-[#f6f3ec]`) e sombra suave (`drop-shadow-[0_4px_8px_rgba(0,0,0,0.16)]`) nos cards de categoria do topo, mantendo a linha dourada embaixo, bordas douradas grossas, as 35 imagens em `800×800 HD` e o card `Destilados` com 6 garrafas.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Todos os 35 produtos dos cards de categoria atualizados para 800×800 HD com acabamento de estúdio — CONCLUÍDA
 - **6 renders Nano Banana originais (`864×1152`)** reprocessados em **`800×800` RGBA antialiased** com descontaminação de halo branco e limpeza do canto da `skol-zero-350.png`: `chivas-12.png`, `jack-daniels-1l.png`, `redbull-250.png`, `beats-pink-269.png`, `beats-senses-ln.png`, `skol-zero-350.png`.
