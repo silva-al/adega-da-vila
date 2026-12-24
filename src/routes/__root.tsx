@@ -199,7 +199,7 @@ function OpeningSplash() {
       }`}
     >
       <img
-        src="/abertura_adega_da_vila.gif"
+        src="/abertura_adega_da_vila.gif?v=2"
         alt="Adega da Vila"
         className="h-[min(86vw,440px)] w-[min(86vw,440px)] object-contain"
       />
