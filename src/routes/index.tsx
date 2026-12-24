@@ -748,11 +748,11 @@ function ComboCustomizerSection({
                       : "adega-gold-glow-card-subtle hover:border-amber-400/65"
                     }`}
                 >
-                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-transparent p-1.5 sm:h-28">
+                  <div className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 sm:h-28">
                     <img
                       src={ginImgSrc}
                       alt={`${product.name} ${gf.name}`}
-                      className="h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]"
+                      className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <span className={`flex min-h-[1.75rem] items-center justify-center text-xs font-bold leading-tight ${selected ? "text-amber-300" : "text-white"}`}>
@@ -910,11 +910,11 @@ function ComboCustomizerSection({
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="relative flex h-16 w-14 shrink-0 items-center justify-center rounded-xl bg-transparent p-1">
+                  <div className="relative flex h-16 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1">
                     <img
                       src={opt.image || visual?.image || "/products/gelo-coco.png?v=2"}
                       alt={opt.name}
-                      className="h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
+                      className="h-full w-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.14)]"
                     />
                   </div>
                   <div className="min-w-0">
@@ -3875,7 +3875,7 @@ function Index() {
                             <button
                               type="button"
                               onClick={() => setSelectedProduct(p)}
-                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-transparent p-1.5 ring-1 ring-amber-400/25"
+                              className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/35"
                             >
                               <img
                                 src={p.image}
@@ -4053,7 +4053,7 @@ function Index() {
                           <button
                             type="button"
                             onClick={() => setSelectedProduct(p)}
-                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-transparent p-1.5 ring-1 ring-amber-400/20"
+                            className="mb-2 h-24 w-full overflow-hidden rounded-xl bg-gradient-to-b from-white to-[#f6f3ec] p-1.5 ring-1 ring-amber-400/30"
                           >
                             <img
                               src={p.image}
@@ -4144,7 +4144,7 @@ function Index() {
 
             <div className="flex flex-row items-center gap-3.5 sm:gap-5">
               <div
-                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-[radial-gradient(circle_at_50%_45%,rgba(245,185,45,0.16),rgba(16,13,8,0.92)_75%)] shadow-[0_0_24px_-8px_rgba(245,185,45,0.4)] sm:w-44"
+                className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-b from-white to-[#f6f3ec] shadow-[0_0_24px_-8px_rgba(245,185,45,0.4)] sm:w-44"
               >
                 {selectedProduct.comboPrice != null ? (
                   <img

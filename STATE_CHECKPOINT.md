@@ -4,8 +4,8 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
-## Remoção do fundo branco nos combos, gins, energéticos e gelos — CONCLUÍDA
-- **`src/routes/index.tsx`**: removido o fundo branco `bg-gradient-to-b from-white to-[#f6f3ec]` dos cards de seleção de **Gin** (incluindo Eternit), **Energético/Baly**, **Gelo**, cards VIP de **Combos**, carrossel VIP da home e modal de detalhes do produto — agora os PNGs transparentes flutuam limpos com sombra sobre o tema preto e dourado.
+## Fundo transparente mantido apenas nos energéticos — CONCLUÍDA
+- **`src/routes/index.tsx`**: restaurado o fundo branco original (`bg-gradient-to-b from-white to-[#f6f3ec]`) nos cards de **Gin**, **Gelo**, **Combos VIP**, carrossel VIP da home e modal de detalhes, mantendo `bg-transparent` apenas no seletor de **Energético/Baly**.
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Card inteiro do produto clicável na loja — CONCLUÍDA
