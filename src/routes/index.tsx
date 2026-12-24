@@ -4417,7 +4417,7 @@ function Index() {
               </div>
               <div>
                 <p className="text-[11px] text-muted-foreground">WhatsApp de Atendimento</p>
-                <p className="font-bold text-foreground">(19) 99551-8980</p>
+                <p className="font-bold text-foreground">(19) 98914-1718</p>
               </div>
             </div>
           </div>
@@ -4431,7 +4431,7 @@ function Index() {
               </div>
               <div>
                 <p className="text-[11px] text-muted-foreground">SAC / Pedidos &amp; Suporte</p>
-                <p className="text-sm font-black text-foreground">(19) 99551-8980</p>
+                <p className="text-sm font-black text-foreground">(19) 98914-1718</p>
               </div>
               <div>
                 <p className="text-[11px] text-muted-foreground">Entrega Expressa</p>
@@ -4447,7 +4447,7 @@ function Index() {
               </div>
             </div>
             <a
-              href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20vim%20pelo%20site%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20atendimento!"
+              href="https://wa.me/5519989141718?text=Ol%C3%A1%2C%20vim%20pelo%20site%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20atendimento!"
               target="_blank"
               rel="noreferrer"
               className="mx-auto inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 active:scale-[0.98]"
@@ -4455,7 +4455,7 @@ function Index() {
               <svg viewBox="0 0 32 32" aria-hidden="true" className="h-5 w-5 shrink-0 fill-white">
                 <path d="M16.004 3C8.836 3 3 8.834 3 16c0 2.297.601 4.541 1.744 6.519L3 29l6.652-1.744A12.94 12.94 0 0 0 16.004 29C23.17 29 29 23.166 29 16S23.17 3 16.004 3zm0 23.77c-1.947 0-3.854-.522-5.515-1.509l-.395-.235-3.949 1.036 1.055-3.85-.257-.406A10.72 10.72 0 0 1 5.23 16c0-5.942 4.833-10.774 10.774-10.774 5.941 0 10.77 4.832 10.77 10.774 0 5.942-4.829 10.77-10.77 10.77zm5.908-8.067c-.324-.162-1.915-.945-2.212-1.053-.297-.108-.513-.162-.729.162s-.837 1.053-1.026 1.269c-.189.216-.378.243-.702.081-.324-.162-1.368-.504-2.606-1.608-.963-.859-1.613-1.92-1.802-2.244-.189-.324-.02-.499.142-.66.146-.145.324-.378.486-.567.162-.189.216-.324.324-.54.108-.216.054-.405-.027-.567-.081-.162-.729-1.755-.999-2.403-.263-.63-.53-.545-.729-.555-.189-.009-.405-.011-.621-.011s-.567.081-.864.405c-.297.324-1.134 1.107-1.134 2.7s1.161 3.132 1.323 3.348c.162.216 2.285 3.488 5.535 4.892.773.334 1.377.533 1.848.682.776.247 1.483.212 2.041.129.622-.093 1.915-.783 2.185-1.539.27-.756.27-1.404.189-1.539-.081-.135-.297-.216-.621-.378z" />
               </svg>
-              <span>Falar no WhatsApp (19) 99551-8980</span>
+              <span>Falar no WhatsApp (19) 98914-1718</span>
             </a>
           </div>
 
@@ -6217,7 +6217,7 @@ function Index() {
       {/* Floating WhatsApp Help Button (hidden while product/cart/tracking modal is open to avoid overlapping action buttons) */}
       {!trackingSheetOpen && !selectedProduct && !cartOpen && (
         <a
-          href="https://wa.me/5519995518980?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
+          href="https://wa.me/5519989141718?text=Ol%C3%A1%2C%20estou%20no%20app%20da%20Adega%20da%20Vila%20e%20gostaria%20de%20tirar%20uma%20d%C3%BAvida!"
           target="_blank"
           rel="noreferrer"
           title="Falar com a Adega no WhatsApp"

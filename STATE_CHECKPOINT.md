@@ -4,6 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Atualização do número de WhatsApp da loja — CONCLUÍDA
+- **`src/routes/index.tsx`**: atualizado o WhatsApp do rodapé institucional (3 pontos + link `wa.me`) e do botão flutuante para **`(19) 98914-1718`** (`5519989141718`).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Rodapé institucional de 3 cards com CNPJ oficial — CONCLUÍDA
 - **`src/routes/index.tsx`**: adicionado rodapé institucional em 3 cards (**Dados da Loja & Contato** com CNPJ `68.184.839/0001-60`, **Atendimento & Entrega** com botão verde oficial do WhatsApp e **Pagamento & Segurança** com selos `SSL Seguro`, `CNPJ Ativo` e `+18 Responsável`), sem expor botão `Copiar CNPJ` no checkout Pix.
 - **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
