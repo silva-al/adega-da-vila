@@ -4,6 +4,11 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Packs de 6x para todos os sabores de Ice — CONCLUÍDA
+- **`public/products/ice/`**: criadas 4 imagens PNG transparentes de pack com 6 unidades a partir das garrafas reais de cada sabor (`smirnoff-ice-pack-6-raspberry.png`, `askov-ice-pack-6-blueberry.png`, `askov-ice-pack-6-frutas-vermelhas.png`, `askov-ice-pack-6-limao.png`).
+- **`src/lib/store.ts`**: adicionados os 4 produtos `id: 956..959` (`cat: "Packs"`, `brand: "Ice"`, `sections: ["drinks", "packs"]`, selo `PACK 6`).
+- **Arquivos alterados**: `public/products/ice/*pack-6*.png`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
+
 ## Scroll automático ao clicar em "Tudo" (sem cortar atrás do header) — CONCLUÍDA
 - **`src/routes/index.tsx`**:
   - Adicionado `scrollToCatalog()` ao clicar na categoria **"Tudo"** (`c.id === "Todas"`), igual às demais categorias.
