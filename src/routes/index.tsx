@@ -3539,6 +3539,7 @@ function Index() {
                       onClick={() => {
                         if (c.id === "Todas") {
                           resetToHome();
+                          scrollToCatalog();
                         } else {
                           setSearch("");
                           setCat(c.id);

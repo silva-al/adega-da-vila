@@ -4,6 +4,10 @@
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `74ef41d` (`fix(images): remove white background from all 127 product images (JPG->PNG transparent)`)
 
+## Scroll automático ao clicar em "Tudo" — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionado `scrollToCatalog()` ao clicar na categoria **"Tudo"** (`c.id === "Todas"`), igual às demais categorias.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
+
 ## Validação da Varredura do Claude (Pagamentos / Segurança / Bugs) — CONCLUÍDA
 - **`public.product_overrides` criada no Supabase** e confirmada (`200 OK`).
 - **`src/lib/store.ts`**: removida entrada duplicada `"Copão de 10"` em `BRANDS`.
