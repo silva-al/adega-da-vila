@@ -3601,14 +3601,14 @@ function Index() {
 
                         {/* Product bottles showcase area (soft warm charcoal radial glow with illuminated gold divider) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(92,76,52,0.78)_0%,rgba(30,25,18,0.95)_64%,#0e0b08_100%)] px-1 pt-1 pb-0.5 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
+                          className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(116,94,62,0.82)_0%,rgba(40,32,22,0.95)_64%,#130f0b_100%)] px-1.5 pt-1 pb-0.5 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
                             isComboTile
-                              ? "-space-x-1.5 pt-3.5 sm:space-x-0"
+                              ? "gap-2 pt-3.5 sm:gap-4"
                               : c.images.length >= 5
-                                ? "-space-x-3.5 sm:-space-x-3"
+                                ? "gap-0"
                                 : c.images.length >= 3
-                                  ? "-space-x-2.5 sm:-space-x-2"
-                                  : "-space-x-1.5"
+                                  ? "gap-0.5"
+                                  : "gap-2"
                           }`}
                         >
                           {c.images.map((img, idx) => (
@@ -3617,14 +3617,14 @@ function Index() {
                               src={img}
                               alt={c.label}
                               loading="eager"
-                              className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
+                              className={`object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
-                                  ? "h-15 w-14 sm:h-[72px] sm:w-16"
+                                  ? "h-15 w-14 shrink-0 sm:h-[72px] sm:w-16"
                                   : c.images.length >= 5
-                                    ? "h-15 w-9 sm:h-[68px] sm:w-10"
+                                    ? "h-14 min-w-0 flex-1 sm:h-[64px]"
                                     : c.images.length >= 3
-                                      ? "h-15 w-11 sm:h-[68px] sm:w-12"
-                                      : "h-15 w-14 sm:h-[68px] sm:w-15"
+                                      ? "h-14 min-w-0 flex-1 sm:h-[64px]"
+                                      : "h-15 min-w-0 max-w-[46%] flex-1 sm:h-[68px]"
                               }`}
                             />
                           ))}

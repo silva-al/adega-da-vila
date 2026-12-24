@@ -1,8 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:31 (-03:00)  
+**Última atualização:** 2026-12-23 23:36 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `caa7c19` (`fix(images): repair spaten-350 and absolut-1l PNG cutouts and bust cache`)
+**Último commit antes deste checkpoint:** `fe87566` (`style(ui): slightly lighten top category card backdrop and enlarge bottles`)
+
+## Correção do corte lateral dos cards do topo + Absolut 100% sólida — CONCLUÍDA
+- **`public/products/absolut-1l.png`**: refeita com flood-fill estrito (`thresh=249`) a partir das bordas da imagem original, removendo a mancha escura na parte inferior esquerda da garrafa branca. Validada sobre fundo escuro (`#2a2218`).
+- **`src/routes/index.tsx`**: trocado `shrink-0` por `min-w-0 flex-1` nas garrafas dos cards de categoria do topo (eliminando o corte lateral em **Tudo** e **Cerveja Gelada**) e clareado o fundo radial mais um nível (`rgba(116,94,62,0.82)` → `#130f0b`).
+- **`src/lib/store.ts`**: atualizado cache-bust de `absolut-1l.png` para `?v=6`.
+- **Arquivos alterados**: `public/products/absolut-1l.png`, `src/routes/index.tsx`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Cards de categoria do topo: fundo levemente mais claro e bebidas maiores — CONCLUÍDA
 - **`src/routes/index.tsx`**: clareado levemente o degradê radial atrás das bebidas (`rgba(92,76,52,0.78)` → `#0e0b08`) e aumentadas levemente as dimensões das imagens dentro dos cards de categoria do topo.
