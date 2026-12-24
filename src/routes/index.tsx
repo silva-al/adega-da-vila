@@ -3557,7 +3557,7 @@ function Index() {
         {!search.trim() && (
           <>
             <section className="mb-4">
-              <div className="grid grid-flow-col grid-rows-2 auto-cols-[96px] gap-2 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[126px] sm:gap-2.5">
+              <div className="grid grid-flow-col grid-rows-2 auto-cols-[142px] gap-2.5 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[170px] sm:gap-3">
                 {CATEGORIES.map((c) => {
                   const active = cat === c.id;
                   const isComboTile = c.id === "Combos";
@@ -3576,7 +3576,7 @@ function Index() {
                           scrollToCatalog();
                         }
                       }}
-                      className={`group relative flex h-[100px] w-full flex-col justify-between overflow-hidden rounded-2xl text-center transition duration-200 active:scale-95 sm:h-[116px] ${
+                      className={`group relative flex h-[112px] w-full flex-col justify-between overflow-hidden rounded-2xl text-center transition duration-200 active:scale-95 sm:h-[126px] ${
                         isComboTile ? "col-span-2" : ""
                       }`}
                     >
@@ -3601,14 +3601,14 @@ function Index() {
 
                         {/* Product bottles showcase area (soft warm charcoal radial glow with illuminated gold divider) */}
                         <div
-                          className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(116,94,62,0.82)_0%,rgba(40,32,22,0.95)_64%,#130f0b_100%)] px-1 pt-1 pb-0.5 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
+                          className={`relative flex flex-1 items-center justify-center overflow-hidden border-b border-amber-400/75 bg-[radial-gradient(ellipse_at_50%_68%,rgba(116,94,62,0.82)_0%,rgba(40,32,22,0.95)_64%,#130f0b_100%)] px-1.5 pt-1.5 pb-1 shadow-[inset_0_-8px_18px_-10px_rgba(250,194,48,0.55)] ${
                             isComboTile
-                              ? "gap-1 pt-3 sm:gap-3"
+                              ? "gap-3 pt-3.5 sm:gap-5"
                               : c.images.length >= 5
-                                ? "-space-x-5 sm:-space-x-4"
+                                ? "-space-x-2.5 sm:-space-x-2"
                                 : c.images.length >= 3
-                                  ? "-space-x-3 sm:-space-x-2"
-                                  : "gap-1"
+                                  ? "-space-x-2 sm:-space-x-1"
+                                  : "gap-2"
                           }`}
                         >
                           {c.images.map((img, idx) => (
@@ -3619,12 +3619,12 @@ function Index() {
                               loading="eager"
                               className={`shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition duration-300 group-hover:scale-110 ${
                                 isComboTile
-                                  ? "h-16 w-16 sm:h-[76px] sm:w-[72px]"
+                                  ? "h-[68px] w-[62px] sm:h-[82px] sm:w-[76px]"
                                   : c.images.length >= 5
-                                    ? "h-14 w-11 sm:h-[66px] sm:w-12"
+                                    ? "h-[58px] w-[36px] sm:h-[70px] sm:w-[44px]"
                                     : c.images.length >= 3
-                                      ? "h-14 w-12 sm:h-[66px] sm:w-14"
-                                      : "h-15 w-14 sm:h-[70px] sm:w-16"
+                                      ? "h-[60px] w-[48px] sm:h-[72px] sm:w-[56px]"
+                                      : "h-[66px] w-[58px] sm:h-[76px] sm:w-[66px]"
                               }`}
                             />
                           ))}

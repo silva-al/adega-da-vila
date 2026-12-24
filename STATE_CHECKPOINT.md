@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:44 (-03:00)  
+**Última atualização:** 2026-12-23 23:47 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `74f76ae` (`fix(ui): prevent clipping in top category cards, lighten backdrop, and repair absolut bottle`)
+**Último commit antes deste checkpoint:** `f54fbe5` (`fix(ui): enlarge all top category bottles without clipping and seal absolut base`)
+
+## Cards de categoria do topo ampliados para caber tudo sem cortar — CONCLUÍDA
+- **`src/routes/index.tsx`**: aumentada a largura dos cards de `auto-cols-[96px] / sm:auto-cols-[126px]` para **`auto-cols-[142px] / sm:auto-cols-[170px]`** e a altura de `h-[100px] / sm:h-[116px]` para **`h-[112px] / sm:h-[126px]`**, com todas as garrafas grandes e 100% inteiras dentro de cada card (sem nenhum corte lateral).
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Garrafas maiores sem corte nos cards do topo + base da Absolut 100% branca — CONCLUÍDA
 - **`public/products/absolut-1l.png`**: preenchidos os últimos pixels transparentes da base da garrafa branca (validado sobre fundo escuro `#282016`: 100% sólida do topo até a última linha).
