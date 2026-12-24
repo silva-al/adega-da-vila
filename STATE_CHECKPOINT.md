@@ -1,8 +1,12 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:28 (-03:00)  
+**Última atualização:** 2026-12-23 23:31 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `80441be` (`fix(pwa): bump manifest and icon version to v3 for new logo`)
+**Último commit antes deste checkpoint:** `caa7c19` (`fix(images): repair spaten-350 and absolut-1l PNG cutouts and bust cache`)
+
+## Cards de categoria do topo: fundo levemente mais claro e bebidas maiores — CONCLUÍDA
+- **`src/routes/index.tsx`**: clareado levemente o degradê radial atrás das bebidas (`rgba(92,76,52,0.78)` → `#0e0b08`) e aumentadas levemente as dimensões das imagens dentro dos cards de categoria do topo.
+- **Arquivos alterados**: `src/routes/index.tsx`, `STATE_CHECKPOINT.md`.
 
 ## Correção dos PNGs quebrados (`spaten-350.png` e `absolut-1l.png`) — CONCLUÍDA
 - **`public/products/spaten-350.png`**: restaurada da versão original `.jpg` (`74ef41d~1`) usando flood-fill apenas no fundo externo branco, mantendo a parte branca inferior da lata 100% íntegra.
