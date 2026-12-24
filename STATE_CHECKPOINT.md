@@ -1,8 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
-**Última atualização:** 2026-12-23 23:59 (-03:00)  
+**Última atualização:** 2026-12-24 00:10 (-03:00)  
 **Branch:** `main` (`origin`)  
-**Último commit antes deste checkpoint:** `c056050` (`fix(ui): widen top category cards so all large bottles fit without clipping`)
+**Último commit antes deste checkpoint:** `3fab271` (`fix(images): replace cropped chivas, beats senses, skol zero and repair corona cero`)
+
+## Auditoria visual completa dos 35 cards de categoria + Nano Banana — CONCLUÍDA
+- Gerada folha de auditoria visual dos 35 produtos de `CATEGORIES` sobre fundo escuro (`#2a2218`) e corrigidos todos os 3 defeitos restantes:
+  - **`public/products/redbull-250.png`**: gerada nova lata inteira de estúdio (`500x500`, sem a faixa azul lateral `"BEBIDA ENERGÉTICA RED BULL / 250 ml"`).
+  - **`public/products/beats-pink-269.png`**: substituída a imagem errada (que era lata de Skol) por uma lata **Beats GT Pink 269ml** de estúdio (`500x500`, fundo transparente limpo).
+  - **`public/products/agua-gas.png`**: restaurada do original `74ef41d~1:public/products/agua-gas.jpg` com flood-fill estrito (`thresh=248`), eliminando o furo escuro no rótulo branco.
+- **`src/lib/store.ts`**: adicionado `?v=5` em `redbull-250.png`, `beats-pink-269.png` e `agua-gas.png` em `CATEGORIES`.
+- **Arquivos alterados**: `public/products/redbull-250.png`, `public/products/beats-pink-269.png`, `public/products/agua-gas.png`, `src/lib/store.ts`, `STATE_CHECKPOINT.md`.
 
 ## Correção de imagens cortadas e `corona-cero-330.png` — CONCLUÍDA
 - **`public/products/corona-cero-330.png`**: restaurada do original `74ef41d~1:public/products/corona-cero-330.jpg` com flood-fill estrito (`thresh=248`), recuperando o gargalo branco inteiro (validado sobre fundo escuro `#282016`).
