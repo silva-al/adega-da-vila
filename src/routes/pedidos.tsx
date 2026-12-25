@@ -9,6 +9,8 @@ import {
   Phone,
   Send,
   Store,
+  Trash2,
+  XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import StaffAuthGate, { fetchStaffSessionStatus } from "@/components/StaffAuthGate";
@@ -16,6 +18,8 @@ import { getInitialStaffSessionFn } from "@/lib/staffSession";
 import { playOrderAlertSound, sendBrowserNotification } from "@/lib/notifications";
 import {
   brl,
+  cancelOrderDelivery,
+  deleteOrder,
   releaseOrderFromStore,
   useStore,
   type Pedido,
@@ -91,6 +95,7 @@ function SepararPedidosContent() {
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
   const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
   const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
@@ -102,7 +107,34 @@ function SepararPedidosContent() {
       setNotifPerm(window.Notification.permission);
     }
     const tick = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => {
+    const handleCancelOrDelete = (order: Pedido) => {
+    const hasOnlinePayment =
+      order.metodoPgto !== "PAGAR_NA_ENTREGA" &&
+      order.metodoPgto !== "WHATSAPP" &&
+      order.pagamento?.gateway === "MERCADO_PAGO" &&
+      (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
+
+    setConfirmCancelId(null);
+    setConfirmReleaseId((prev) => (prev === order.id ? null : prev));
+    setCheckedItemsByOrder((prev) => {
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
+
+    if (hasOnlinePayment) {
+      cancelOrderDelivery(order.id, {
+        cancelledBy: "LOJA",
+        reason: "Cancelado pela Adega a pedido do cliente",
+      });
+      notify(`Pedido ${order.codigo} cancelado e estorno automático solicitado!`);
+    } else {
+      deleteOrder(order.id);
+      notify(`Pedido ${order.codigo} cancelado e excluído!`);
+    }
+  };
+
+  return () => {
       window.clearInterval(tick);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
@@ -203,6 +235,33 @@ function SepararPedidosContent() {
       return next;
     });
     notify(`Pedido ${order.codigo} enviado para o Motoboy!`);
+  };
+
+  const handleCancelOrDelete = (order: Pedido) => {
+    const hasOnlinePayment =
+      order.metodoPgto !== "PAGAR_NA_ENTREGA" &&
+      order.metodoPgto !== "WHATSAPP" &&
+      order.pagamento?.gateway === "MERCADO_PAGO" &&
+      (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
+
+    setConfirmCancelId(null);
+    setConfirmReleaseId((prev) => (prev === order.id ? null : prev));
+    setCheckedItemsByOrder((prev) => {
+      const next = { ...prev };
+      delete next[order.id];
+      return next;
+    });
+
+    if (hasOnlinePayment) {
+      cancelOrderDelivery(order.id, {
+        cancelledBy: "LOJA",
+        reason: "Cancelado pela Adega a pedido do cliente",
+      });
+      notify(`Pedido ${order.codigo} cancelado e estorno automático solicitado!`);
+    } else {
+      deleteOrder(order.id);
+      notify(`Pedido ${order.codigo} cancelado e excluído!`);
+    }
   };
 
   return (
@@ -456,6 +515,55 @@ function SepararPedidosContent() {
                     Voltar e conferir os itens
                   </button>
                 )}
+
+                {/* Cancelar / Excluir Pedido */}
+                <div className="mt-2.5">
+                  {confirmCancelId === order.id ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-2.5">
+                      <span className="min-w-0 flex-1 text-[11px] font-bold text-destructive">
+                        {order.pagamento?.gateway === "MERCADO_PAGO" &&
+                        order.pagamento?.status === "PAGO"
+                          ? `Cancelar ${order.codigo} e estornar pagamento ao cliente?`
+                          : `Cancelar e excluir o pedido ${order.codigo}?`}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(null)}
+                          className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                        >
+                          Não
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelOrDelete(order)}
+                          className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                        >
+                          Sim, cancelar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelId(order.id)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                    >
+                      {order.pagamento?.gateway === "MERCADO_PAGO" &&
+                      order.pagamento?.status === "PAGO" ? (
+                        <>
+                          <XCircle className="h-3.5 w-3.5" />
+                          <span>Cancelar Pedido (Estornar)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Cancelar / Excluir Pedido</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </article>
             );
           })

@@ -10,6 +10,7 @@
 - **Arquivos**: src/routes/pedidos.tsx, src/routes/motoboy.tsx, STATE_CHECKPOINT.md.
 - **Confirmações (2026-12-25 20:22)**: 'Confirmar Entrega' e 'Reabrir rota' agora pedem confirmação em 2 toques.
 - **Bug notificação falsa (20:27)**: alerta de 'novo pedido/entrega' disparava ao abrir a página (lista vazia -> cache -> servidor). Agora janela de aquecimento de 6s só registra pedidos existentes. Testes em src/test/staff-panels-ux.test.tsx (62/62 ok).
+- **Cancelar/Excluir em /pedidos + Blindagem Supabase em testes (20:40)**: adicionado botão de Cancelar/Excluir em /pedidos (com confirmação em 2 toques e estorno automático se pago no Mercado Pago); isolado src/lib/supabase.ts em ambiente Vitest (MODE=test) e removidos pedidos fantasmas de teste (#9520, #7153) que poluíam o banco real com coordenadas fixas a 140m da porta e geravam alertas falsos.
 - **Próximos**: nenhum pendente (troco/observação descartado pelo usuário — sem mudança de banco).
 
 
@@ -1104,6 +1105,7 @@
 
 ## PrÃ³ximos passos / pendÃªncias
 - Deploy automÃ¡tico na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com a logo circular fixa sem achatamento no cabeÃ§alho de `/pedidos` e demais pÃ¡ginas.
+
 
 
 

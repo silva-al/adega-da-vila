@@ -31,6 +31,8 @@ const h = vi.hoisted(() => ({
   accept: vi.fn(() => undefined as unknown),
   updateDistance: vi.fn(),
   reopen: vi.fn(),
+  cancel: vi.fn(),
+  deleteOrder: vi.fn(),
 }));
 
 vi.mock("@/lib/store", async (orig) => {
@@ -42,6 +44,8 @@ vi.mock("@/lib/store", async (orig) => {
     acceptOrderForDelivery: h.accept,
     updateOrderDistance: h.updateDistance,
     resetGeofenceCacheForOrder: h.reopen,
+    cancelOrderDelivery: h.cancel,
+    deleteOrder: h.deleteOrder,
     setDriverLiveSnapshot: vi.fn(),
     clearDriverLiveSnapshot: vi.fn(),
     updateActiveDeliveriesDriverLocation: vi.fn(),
@@ -125,6 +129,42 @@ describe("/pedidos", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Enviar para o Motoboy/ })[0]!);
     expect(h.release).toHaveBeenCalledWith("old");
   });
+
+  it("permite cancelar/excluir pedido com confirmação (exclui direto sem pgto online e estorna no Mercado Pago)", async () => {
+    h.orders = [
+      makeOrder({ id: "cash", codigo: "#CASH", metodoPgto: "PAGAR_NA_ENTREGA" }),
+      makeOrder({
+        id: "paid",
+        codigo: "#PIX1",
+        metodoPgto: "PIX",
+        pagamento: { gateway: "MERCADO_PAGO", status: "PAGO", externalPaymentId: "mp_123" },
+        criadoEm: new Date().toISOString(),
+      }),
+    ];
+    await renderRoute("pedidos");
+
+    // 1) Pedido Pagar na Entrega -> exclui após confirmação
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar \/ Excluir Pedido/ }));
+    expect(h.deleteOrder).not.toHaveBeenCalled();
+    expect(screen.getByText(/Cancelar e excluir o pedido #CASH\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Não$/ }));
+    expect(screen.queryByText(/Cancelar e excluir o pedido #CASH\?/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar \/ Excluir Pedido/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Sim, cancelar/ }));
+    expect(h.deleteOrder).toHaveBeenCalledWith("cash");
+
+    // 2) Pedido Pago Online (Mercado Pago) -> cancela e dispara estorno automático
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar Pedido \(Estornar\)/ }));
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Cancelar #PIX1 e estornar pagamento ao cliente\?/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Sim, cancelar/ }));
+    expect(h.cancel).toHaveBeenCalledWith("paid", {
+      cancelledBy: "LOJA",
+      reason: "Cancelado pela Adega a pedido do cliente",
+    });
+  });
 });
 
 describe("alerta de nova entrega", () => {
@@ -135,7 +175,6 @@ describe("alerta de nova entrega", () => {
     const view = await renderRoute("motoboy");
     // cache/servidor chegam logo depois com pedido já existente
     h.orders = [makeOrder({ id: "velho", status: "PREPARANDO" })];
-    view.rerender(<view.container.firstChild as never />);
     const mod = await import("@/routes/motoboy");
     const Comp = (mod.Route as unknown as { options: { component: React.FC } }).options.component;
     view.rerender(<Comp />);
