@@ -9,7 +9,7 @@
 - **/motoboy**: aceite só confirma se der certo (Maps não abre em falha), Wake Lock mantém tela acesa em rota, Novos FIFO / Entregues recentes primeiro, aviso de notificações bloqueadas, botão GPS amarelo p/ sinal fraco.
 - **Arquivos**: src/routes/pedidos.tsx, src/routes/motoboy.tsx, STATE_CHECKPOINT.md.
 - **Confirmações (2026-12-25 20:22)**: 'Confirmar Entrega' e 'Reabrir rota' agora pedem confirmação em 2 toques.
-- **Próximos**: troco/observação exige novos campos no checkout + schema Supabase.
+- **Próximos**: nenhum pendente (troco/observação descartado pelo usuário — sem mudança de banco).
 
 
 **Ãšltima atualizaÃ§Ã£o:** 2026-12-24 18:02 (-03:00)  
@@ -1103,5 +1103,6 @@
 
 ## PrÃ³ximos passos / pendÃªncias
 - Deploy automÃ¡tico na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com a logo circular fixa sem achatamento no cabeÃ§alho de `/pedidos` e demais pÃ¡ginas.
+
 
 
