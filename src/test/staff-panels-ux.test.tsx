@@ -112,7 +112,7 @@ describe("/pedidos", () => {
     expect(screen.getByText("há 12 min")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /98888-7777/ })[0]).toHaveAttribute(
       "href",
-      "tel:11988887777",
+      "https://wa.me/5511988887777",
     );
 
     const sendBtn = screen.getAllByRole("button", { name: /Enviar para o Motoboy/ })[0]!;

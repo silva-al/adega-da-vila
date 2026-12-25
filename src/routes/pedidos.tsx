@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   MapPin,
   Clock,
+  MessageCircle,
   Package,
-  Phone,
   Send,
   Store,
   Trash2,
@@ -80,6 +80,14 @@ function formatPaymentLabel(order: Pedido): string {
   return order.metodoPgto === "CARTAO_DEBITO"
     ? "Cartão de Débito (Maquininha)"
     : "Cartão de Crédito (Maquininha)";
+}
+
+function formatBrazilWhatsAppDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
+  if (digits.length >= 10 && digits.length <= 11) {
+    return `55${digits}`;
+  }
+  return digits;
 }
 
 function formatElapsed(iso: string, now: number): string {
@@ -395,15 +403,21 @@ function SepararPedidosContent() {
                           {formatElapsed(order.criadoEm, now)}
                         </span>
                       )}
-                      {order.cliente.telefone?.replace(/\D/g, "") && (
-                        <a
-                          href={`tel:${order.cliente.telefone.replace(/\D/g, "")}`}
-                          className="inline-flex items-center gap-1 text-primary hover:underline"
-                        >
-                          <Phone className="h-3 w-3" />
-                          {order.cliente.telefone}
-                        </a>
-                      )}
+                      {(() => {
+                        const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone ?? "");
+                        if (!waDigits) return null;
+                        return (
+                          <a
+                            href={`https://wa.me/${waDigits}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>{order.cliente.telefone}</span>
+                          </a>
+                        );
+                      })()}
                     </div>
                   </div>
 
