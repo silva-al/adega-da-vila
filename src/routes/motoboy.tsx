@@ -118,6 +118,8 @@ function MotoboyContent() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmClearCancelled, setConfirmClearCancelled] = useState(false);
+  const [confirmDeliverId, setConfirmDeliverId] = useState<string | null>(null);
+  const [confirmReopenId, setConfirmReopenId] = useState<string | null>(null);
   const [geocodedCoords, setGeocodedCoords] = useState<CoordsMap>({});
   const [driverGpsStatus, setDriverGpsStatus] = useState<
     "idle" | "active" | "low_accuracy" | "error"
@@ -1074,9 +1076,19 @@ function MotoboyContent() {
                         </button>
                       </div>
 
+                      {confirmDeliverId === order.id && (
+                        <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center text-[11px] font-bold text-emerald-200">
+                          Confirma que entregou o pedido {order.codigo} para {order.cliente.nome}?
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
+                          if (confirmDeliverId !== order.id) {
+                            setConfirmDeliverId(order.id);
+                            return;
+                          }
+                          setConfirmDeliverId(null);
                           const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
                           const nextStop = remaining[0];
@@ -1109,11 +1121,22 @@ function MotoboyContent() {
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         <span>
-                          {emRota.length > 1
-                            ? "Confirmar Entregue e Iniciar Próxima Rota"
-                            : "Confirmar Entrega (Entregue)"}
+                          {confirmDeliverId === order.id
+                            ? "Sim, foi entregue"
+                            : emRota.length > 1
+                              ? "Confirmar Entregue e Iniciar Próxima Rota"
+                              : "Confirmar Entrega (Entregue)"}
                         </span>
                       </button>
+                      {confirmDeliverId === order.id && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeliverId(null)}
+                          className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground"
+                        >
+                          Ainda não entreguei
+                        </button>
+                      )}
                     </>
                   )}
 
@@ -1186,19 +1209,40 @@ function MotoboyContent() {
                       </span>
                       <div className="flex items-center gap-3">
                         {/* Só permite reabrir entregas concluídas, NUNCA pedidos cancelados/estornados */}
-                        {isDelivered && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              autoNotifiedRef.current.delete(order.id);
-                              resetGeofenceCacheForOrder(order.id);
-                              handleTabChange("em_rota");
-                            }}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
-                          >
-                            <RotateCcw className="h-3 w-3" /> Reabrir rota
-                          </button>
-                        )}
+                        {isDelivered &&
+                          (confirmReopenId === order.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-bold text-amber-300">Voltar p/ Em Rota?</span>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmReopenId(null)}
+                                className="rounded-lg border bg-background px-2 py-1 text-[10px] font-bold text-foreground"
+                              >
+                                Não
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmReopenId(null);
+                                  autoNotifiedRef.current.delete(order.id);
+                                  resetGeofenceCacheForOrder(order.id);
+                                  handleTabChange("em_rota");
+                                  notify(`Pedido ${order.codigo} reaberto em rota.`);
+                                }}
+                                className="rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-extrabold text-black"
+                              >
+                                Sim, reabrir
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmReopenId(order.id)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                            >
+                              <RotateCcw className="h-3 w-3" /> Reabrir rota
+                            </button>
+                          ))}
                         {confirmDeleteId === order.id ? (
                           <div className="flex items-center gap-1.5">
                             <button
