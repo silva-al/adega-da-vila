@@ -94,7 +94,7 @@ function SepararPedidosContent() {
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
   const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
-  const didInitOrdersAlertRef = useRef(false);
+  const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
@@ -135,8 +135,9 @@ function SepararPedidosContent() {
   );
 
   useEffect(() => {
-    if (!didInitOrdersAlertRef.current) {
-      didInitOrdersAlertRef.current = true;
+    // Janela de aquecimento: a lista vai de vazia -> cache -> servidor ao abrir a página.
+    // Registra sem alertar para não disparar notificação de pedido antigo/inexistente.
+    if (Date.now() - mountedAtRef.current < 6000) {
       for (const o of paraSeparar) knownPaidOrderIdsRef.current.add(o.id);
       return;
     }

@@ -93,6 +93,7 @@ type MotoboyTab = "novos" | "em_rota" | "entregues";
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
 const ADEGA_PRESENCE_RADIUS_METERS = 120;
 const MAX_DRIVER_GPS_ACCURACY_METERS = 100;
+const ALERT_WARMUP_MS = 6000;
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -138,7 +139,7 @@ function MotoboyContent() {
   const toastTimerRef = useRef<number | null>(null);
   const autoNotifiedRef = useRef<Set<string>>(new Set());
   const knownNovosIdsRef = useRef<Set<string>>(new Set());
-  const didInitNovosAlertRef = useRef(false);
+  const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -260,8 +261,9 @@ function MotoboyContent() {
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
 
   useEffect(() => {
-    if (!didInitNovosAlertRef.current) {
-      didInitNovosAlertRef.current = true;
+    // Nos primeiros segundos a lista ainda está carregando (estado vazio -> cache -> servidor):
+    // apenas registra os pedidos existentes, sem disparar alerta falso.
+    if (Date.now() - mountedAtRef.current < ALERT_WARMUP_MS) {
       for (const o of novos) knownNovosIdsRef.current.add(o.id);
       return;
     }

@@ -9,6 +9,7 @@
 - **/motoboy**: aceite só confirma se der certo (Maps não abre em falha), Wake Lock mantém tela acesa em rota, Novos FIFO / Entregues recentes primeiro, aviso de notificações bloqueadas, botão GPS amarelo p/ sinal fraco.
 - **Arquivos**: src/routes/pedidos.tsx, src/routes/motoboy.tsx, STATE_CHECKPOINT.md.
 - **Confirmações (2026-12-25 20:22)**: 'Confirmar Entrega' e 'Reabrir rota' agora pedem confirmação em 2 toques.
+- **Bug notificação falsa (20:27)**: alerta de 'novo pedido/entrega' disparava ao abrir a página (lista vazia -> cache -> servidor). Agora janela de aquecimento de 6s só registra pedidos existentes. Testes em src/test/staff-panels-ux.test.tsx (62/62 ok).
 - **Próximos**: nenhum pendente (troco/observação descartado pelo usuário — sem mudança de banco).
 
 
@@ -1103,6 +1104,7 @@
 
 ## PrÃ³ximos passos / pendÃªncias
 - Deploy automÃ¡tico na Vercel via `origin/main` em `https://www.adegadavila19.com.br` com a logo circular fixa sem achatamento no cabeÃ§alho de `/pedidos` e demais pÃ¡ginas.
+
 
 
 
