@@ -243,6 +243,9 @@ function MotoboyContent() {
       } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
       else e.push(o);
     }
+    const ts = (o: Pedido) => Date.parse(o.criadoEm) || 0;
+    n.sort((a, b) => ts(a) - ts(b)); // mais antigo primeiro (FIFO)
+    e.sort((a, b) => ts(b) - ts(a)); // mais recente primeiro
     const originForSort =
       driverGpsStatus === "active" && driverLiveCoords ? driverLiveCoords : ADEGA_ORIGIN;
     return {
@@ -302,6 +305,34 @@ function MotoboyContent() {
     [emRota, geocodedCoords, driverOriginParam],
   );
   const hasActiveRoute = emRota.length > 0;
+
+  // Mantém a tela acesa durante a rota (evita o celular dormir e pausar o GPS ao vivo)
+  useEffect(() => {
+    if (!hasActiveRoute || typeof navigator === "undefined") return;
+    const wl = (navigator as Navigator & {
+      wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+    }).wakeLock;
+    if (!wl) return;
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    const acquire = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const s = await wl.request("screen");
+        if (cancelled) void s.release();
+        else sentinel = s;
+      } catch {
+        // sem suporte / bateria fraca
+      }
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", acquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", acquire);
+      if (sentinel) void sentinel.release().catch(() => undefined);
+    };
+  }, [hasActiveRoute]);
 
   // Refs evitam destruir e recriar watchPosition a cada 5s quando `orders` atualiza
   const emRotaRef = useRef(emRota);
@@ -523,6 +554,11 @@ function MotoboyContent() {
             </button>
           </div>
         )}
+        {notifSupported && notifPerm === "denied" && (
+          <div className="rounded-2xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-[11px] font-semibold text-destructive">
+            Avisos bloqueados no navegador. Libere as notificações nas configurações do site (ícone de cadeado) para receber alertas de novas entregas.
+          </div>
+        )}
         {(hasActiveRoute || driverGpsStatus !== "idle") && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-bold shadow-sm backdrop-blur-md ${driverGpsStatus === "active"
@@ -549,7 +585,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => setGpsRetryCount((c) => c + 1)}
-                className="shrink-0 rounded-lg bg-destructive px-2.5 py-1 text-[10px] font-black text-destructive-foreground shadow-sm"
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-black shadow-sm ${driverGpsStatus === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black"}`}
               >
                 Atualizar GPS
               </button>
@@ -919,9 +955,11 @@ function MotoboyContent() {
                       <button
                         type="button"
                         onClick={() => {
-                          acceptOrderForDelivery(order.id);
+                          const accepted = acceptOrderForDelivery(order.id);
                           notify(
-                            `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`,
+                            accepted
+                              ? `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`
+                              : `Não foi possível aceitar ${order.codigo} (pedido já alterado ou pagamento pendente).`,
                           );
                         }}
                         className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
@@ -934,8 +972,15 @@ function MotoboyContent() {
                         href={mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => {
-                          acceptOrderForDelivery(order.id);
+                        onClick={(ev) => {
+                          const accepted = acceptOrderForDelivery(order.id);
+                          if (!accepted) {
+                            ev.preventDefault();
+                            notify(
+                              `Não foi possível aceitar ${order.codigo} (pedido já alterado ou pagamento pendente).`,
+                            );
+                            return;
+                          }
                           handleTabChange("em_rota");
                         }}
                         className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"

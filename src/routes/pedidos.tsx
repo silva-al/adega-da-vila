@@ -4,7 +4,9 @@ import {
   Bike,
   CheckCircle2,
   MapPin,
+  Clock,
   Package,
+  Phone,
   Send,
   Store,
 } from "lucide-react";
@@ -69,6 +71,16 @@ function formatPaymentLabel(order: Pedido): string {
     : "Cartão de Crédito (Maquininha)";
 }
 
+function formatElapsed(iso: string, now: number): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const min = Math.max(0, Math.floor((now - t) / 60000));
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60);
+  return `há ${h}h${String(min % 60).padStart(2, "0")}`;
+}
+
 function SepararPedidosContent() {
   const { orders } = useStore();
   const [toast, setToast] = useState<string | null>(null);
@@ -78,6 +90,8 @@ function SepararPedidosContent() {
   >({});
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
+  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
   const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
   const didInitOrdersAlertRef = useRef(false);
@@ -87,7 +101,9 @@ function SepararPedidosContent() {
       setNotifSupported(true);
       setNotifPerm(window.Notification.permission);
     }
+    const tick = window.setInterval(() => setNow(Date.now()), 30000);
     return () => {
+      window.clearInterval(tick);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -111,9 +127,10 @@ function SepararPedidosContent() {
   // Mostra apenas os pedidos prontos para a dona da adega separar (status === "PENDENTE" e pagos / pagar na entrega)
   const paraSeparar = useMemo(
     () =>
-      orders.filter(
-        (o) => o.status === "PENDENTE" && isOrderReadyForStorePreparation(o),
-      ),
+      orders
+        .filter((o) => o.status === "PENDENTE" && isOrderReadyForStorePreparation(o))
+        // mais antigo primeiro: quem pediu antes é atendido antes
+        .sort((a, b) => (Date.parse(a.criadoEm) || 0) - (Date.parse(b.criadoEm) || 0)),
     [orders],
   );
 
@@ -127,7 +144,7 @@ function SepararPedidosContent() {
     for (const o of paraSeparar) knownPaidOrderIdsRef.current.add(o.id);
     if (newlyArrived.length === 0) return;
 
-    const latest = newlyArrived[0]!;
+    const latest = newlyArrived[newlyArrived.length - 1]!;
     playOrderAlertSound();
     sendBrowserNotification(
       `🍺 Novo pedido para separar • ${latest.codigo}`,
@@ -156,6 +173,13 @@ function SepararPedidosContent() {
 
   const handleRelease = (order: Pedido) => {
     if (releasingIds[order.id]) return;
+    const checkedMap = checkedItemsByOrder[order.id] ?? {};
+    const allChecked = order.itens.every((_, idx) => Boolean(checkedMap[idx]));
+    if (!allChecked && confirmReleaseId !== order.id) {
+      setConfirmReleaseId(order.id);
+      return;
+    }
+    setConfirmReleaseId(null);
     setReleasingIds((prev) => ({ ...prev, [order.id]: true }));
     const released = releaseOrderFromStore(order.id);
     if (!released) {
@@ -254,6 +278,11 @@ function SepararPedidosContent() {
             </button>
           </div>
         )}
+        {notifSupported && notifPerm === "denied" && (
+          <div className="rounded-2xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-[11px] font-semibold text-destructive">
+            Avisos bloqueados no navegador. Libere as notificações nas configurações do site (ícone de cadeado) para ser avisada de novos pedidos.
+          </div>
+        )}
         {paraSeparar.length === 0 ? (
           <div className="adega-card rounded-3xl p-10 text-center">
             <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl border border-primary/25 bg-primary/10 text-primary">
@@ -292,6 +321,23 @@ function SepararPedidosContent() {
                     <p className="mt-1.5 text-sm font-extrabold text-foreground">
                       {order.cliente.nome}
                     </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-muted-foreground">
+                      {order.criadoEm && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {formatElapsed(order.criadoEm, now)}
+                        </span>
+                      )}
+                      {order.cliente.telefone?.replace(/\D/g, "") && (
+                        <a
+                          href={`tel:${order.cliente.telefone.replace(/\D/g, "")}`}
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
+                          <Phone className="h-3 w-3" />
+                          {order.cliente.telefone}
+                        </a>
+                      )}
+                    </div>
                   </div>
 
                   <div className="text-right">
@@ -394,8 +440,21 @@ function SepararPedidosContent() {
                   className="adega-btn-emerald mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
-                  <span>Enviar para o Motoboy</span>
+                  <span>
+                    {confirmReleaseId === order.id
+                      ? `Faltam ${totalItems - checkedCount} itens — enviar mesmo assim?`
+                      : "Enviar para o Motoboy"}
+                  </span>
                 </button>
+                {confirmReleaseId === order.id && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReleaseId(null)}
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground"
+                  >
+                    Voltar e conferir os itens
+                  </button>
+                )}
               </article>
             );
           })
