@@ -101,7 +101,11 @@ function formatElapsed(iso: string, now: number): string {
 }
 
 function SepararPedidosContent() {
-  const { orders } = useStore();
+  const { orders, products } = useStore();
+  const productById = useMemo(
+    () => new Map((products ?? []).map((p) => [p.id, p])),
+    [products],
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [releasingIds, setReleasingIds] = useState<Record<string, boolean>>({});
   const [checkedItemsByOrder, setCheckedItemsByOrder] = useState<
@@ -109,7 +113,6 @@ function SepararPedidosContent() {
   >({});
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
-  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
@@ -130,7 +133,6 @@ function SepararPedidosContent() {
       (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
 
     setConfirmCancelId(null);
-    setConfirmReleaseId((prev) => (prev === order.id ? null : prev));
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
@@ -222,12 +224,12 @@ function SepararPedidosContent() {
   const handleRelease = (order: Pedido) => {
     if (releasingIds[order.id]) return;
     const checkedMap = checkedItemsByOrder[order.id] ?? {};
-    const allChecked = order.itens.every((_, idx) => Boolean(checkedMap[idx]));
-    if (!allChecked && confirmReleaseId !== order.id) {
-      setConfirmReleaseId(order.id);
+    const allChecked =
+      order.itens.length > 0 && order.itens.every((_, idx) => Boolean(checkedMap[idx]));
+    if (!allChecked) {
+      notify("Confira e marque todos os itens do pedido antes de enviar para o motoboy.");
       return;
     }
-    setConfirmReleaseId(null);
     setReleasingIds((prev) => ({ ...prev, [order.id]: true }));
     const released = releaseOrderFromStore(order.id);
     if (!released) {
@@ -260,7 +262,6 @@ function SepararPedidosContent() {
       (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
 
     setConfirmCancelId(null);
-    setConfirmReleaseId((prev) => (prev === order.id ? null : prev));
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
@@ -483,9 +484,11 @@ function SepararPedidosContent() {
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {order.itens.map((it, idx) => {
                       const isChecked = Boolean(checkedMap[idx]);
+                      const catalogItem = productById.get(it.productId);
+                      const isComboOrder = it.name.includes("(") && it.name.includes(")");
                       return (
                         <button
                           key={`${order.id}-${it.productId}-${idx}`}
@@ -493,29 +496,67 @@ function SepararPedidosContent() {
                           role="checkbox"
                           aria-checked={isChecked}
                           onClick={() => toggleItemChecked(order.id, idx)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
                             isChecked
-                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                              : "border-white/[0.08] bg-card/80 text-foreground hover:border-primary/45"
+                              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-100"
+                              : "border-white/[0.1] bg-card/85 text-foreground hover:border-primary/50"
                           }`}
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
                             <span
-                              className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border text-[11px] font-black transition ${
+                              className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-black transition ${
                                 isChecked
                                   ? "border-emerald-400 bg-emerald-500 text-black"
-                                  : "border-white/25 bg-background/80"
+                                  : "border-white/30 bg-background/80"
                               }`}
                             >
                               {isChecked ? "✓" : ""}
                             </span>
-                            <span
-                              className={`text-xs font-extrabold ${
-                                isChecked ? "line-through opacity-75" : ""
-                              }`}
-                            >
-                              {it.qty}x {it.name}
-                            </span>
+
+                            {catalogItem?.image ? (
+                              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/15 bg-white p-0.5 shadow-sm">
+                                <img
+                                  src={catalogItem.image}
+                                  alt={it.name}
+                                  className="h-full w-full object-contain"
+                                />
+                              </span>
+                            ) : (
+                              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-lg">
+                                {it.emoji || "🍺"}
+                              </span>
+                            )}
+
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="tabular-price inline-flex shrink-0 items-center rounded-md bg-primary px-1.5 py-0.5 text-xs font-black text-primary-foreground">
+                                  {it.qty}x
+                                </span>
+                                <span
+                                  className={`text-xs font-extrabold leading-snug ${
+                                    isChecked ? "line-through opacity-75" : "text-foreground"
+                                  }`}
+                                >
+                                  {it.name}
+                                </span>
+                              </div>
+
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-muted-foreground">
+                                {catalogItem?.desc && !isComboOrder && (
+                                  <span>{catalogItem.desc}</span>
+                                )}
+                                {catalogItem?.cat && (
+                                  <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.2 text-[9px] font-extrabold text-primary">
+                                    {catalogItem.cat}
+                                  </span>
+                                )}
+                                {catalogItem?.returnable && (
+                                  <span className="rounded bg-emerald-600/25 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-300">
+                                    ♻️ Retornável
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                           </div>
                           <span className="tabular-price shrink-0 font-bold text-muted-foreground">
                             {brl(it.price * it.qty)}
@@ -526,29 +567,30 @@ function SepararPedidosContent() {
                   </div>
                 </div>
 
-                {/* Botão direto: Enviar para o Motoboy */}
-                <button
-                  type="button"
-                  disabled={Boolean(releasingIds[order.id])}
-                  onClick={() => handleRelease(order)}
-                  className="adega-btn-emerald mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                  <span>
-                    {confirmReleaseId === order.id
-                      ? `Faltam ${totalItems - checkedCount} itens — enviar mesmo assim?`
-                      : "Enviar para o Motoboy"}
-                  </span>
-                </button>
-                {confirmReleaseId === order.id && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReleaseId(null)}
-                    className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground"
-                  >
-                    Voltar e conferir os itens
-                  </button>
-                )}
+                {/* Botão direto: Enviar para o Motoboy (bloqueado até conferir 100% dos itens) */}
+                {(() => {
+                  const allChecked = totalItems > 0 && checkedCount === totalItems;
+                  const missingCount = Math.max(0, totalItems - checkedCount);
+                  return (
+                    <button
+                      type="button"
+                      disabled={!allChecked || Boolean(releasingIds[order.id])}
+                      onClick={() => handleRelease(order)}
+                      className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black transition ${
+                        allChecked
+                          ? "adega-btn-emerald"
+                          : "cursor-not-allowed border border-white/10 bg-white/[0.05] text-muted-foreground opacity-70"
+                      } disabled:opacity-70`}
+                    >
+                      <Send className="h-4 w-4" />
+                      <span>
+                        {allChecked
+                          ? "Enviar para o Motoboy"
+                          : `Confira ${missingCount === 1 ? "o item" : `os ${missingCount} itens`} acima para liberar`}
+                      </span>
+                    </button>
+                  );
+                })()}
 
                 {/* Cancelar / Excluir Pedido */}
                 <div className="mt-2.5">

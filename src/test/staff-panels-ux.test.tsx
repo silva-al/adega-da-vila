@@ -39,7 +39,11 @@ vi.mock("@/lib/store", async (orig) => {
   const actual = await orig<typeof import("@/lib/store")>();
   return {
     ...actual,
-    useStore: () => ({ orders: h.orders, driver: { nome: "Moto", veiculo: "CG" } }),
+    useStore: () => ({
+      orders: h.orders,
+      driver: { nome: "Moto", veiculo: "CG" },
+      products: actual.PRODUCTS,
+    }),
     releaseOrderFromStore: h.release,
     acceptOrderForDelivery: h.accept,
     updateOrderDistance: h.updateDistance,
@@ -100,7 +104,7 @@ beforeEach(() => {
 });
 
 describe("/pedidos", () => {
-  it("ordena FIFO, mostra tempo/telefone e pede confirmação com itens não conferidos", async () => {
+  it("ordena FIFO, mostra tempo/WhatsApp, exibe detalhes exatos do produto e bloqueia envio até conferir 100% dos itens", async () => {
     h.orders = [
       makeOrder({ id: "new", codigo: "#NOVO", criadoEm: new Date().toISOString() }),
       makeOrder({ id: "old", codigo: "#VELHO" }),
@@ -114,19 +118,30 @@ describe("/pedidos", () => {
       "href",
       "https://wa.me/5511988887777",
     );
+    // Mostra detalhes exatos do produto (foto, descrição e selo retornável)
+    expect(screen.getAllByText(/Litrinho retornável trincando/i).length).toBeGreaterThan(0);
 
-    const sendBtn = screen.getAllByRole("button", { name: /Enviar para o Motoboy/ })[0]!;
-    fireEvent.click(sendBtn);
+    // Enquanto faltam itens para conferir, o botão fica bloqueado (disabled)
+    const blockedBtn = screen.getAllByRole("button", {
+      name: /Confira os 2 itens acima para liberar/i,
+    })[0]!;
+    expect(blockedBtn).toBeDisabled();
+    fireEvent.click(blockedBtn);
     expect(h.release).not.toHaveBeenCalled();
-    expect(screen.getByText(/Faltam 2 itens/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Voltar e conferir/ }));
-    expect(screen.queryByText(/Faltam 2 itens/)).not.toBeInTheDocument();
 
-    // conferindo tudo, envia direto
+    // Conferindo 1 de 2 -> ainda bloqueado
     const boxes = screen.getAllByRole("checkbox").slice(0, 2);
-    boxes.forEach((b) => fireEvent.click(b));
+    fireEvent.click(boxes[0]!);
+    expect(
+      screen.getByRole("button", { name: /Confira o item acima para liberar/i }),
+    ).toBeDisabled();
+
+    // Conferindo todos (2/2) -> libera o botão verde Enviar para o Motoboy
+    fireEvent.click(boxes[1]!);
     expect(screen.getByText("2/2 conferidos")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: /Enviar para o Motoboy/ })[0]!);
+    const readyBtn = screen.getByRole("button", { name: /^Enviar para o Motoboy$/ });
+    expect(readyBtn).not.toBeDisabled();
+    fireEvent.click(readyBtn);
     expect(h.release).toHaveBeenCalledWith("old");
   });
 
