@@ -38,12 +38,9 @@ import { isOrderReleasedForMotoboy } from "@/lib/payments";
 import {
   ADEGA_ORIGIN,
   buildMapsDirectionsUrl,
-  buildMapsTextDirectionsUrl,
   buildMultiStopMapsUrl,
-  getMapsDestination,
   getOrderCoords,
   getOrderDistanceKm,
-  getOrderGpsPinUrl,
   haversineMeters,
   isAdegaFallbackCoords,
   sortOrdersNearestToFarthest,
@@ -243,8 +240,20 @@ function MotoboyContent() {
     for (const o of orders) {
       if (o.status === "PENDENTE" || o.status === "PREPARANDO") {
         if (isOrderReleasedForMotoboy(o)) n.push(o);
-      } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") r.push(o);
-      else e.push(o);
+      } else if (o.status === "EM_ROTA" || o.status === "PROXIMO_500M") {
+        r.push(o);
+      } else if (o.status === "CANCELADO") {
+        // Mantém no histórico do motoboy apenas se houver estorno pendente/falho para acompanhar;
+        // pedidos sem cobrança online ou já estornados saem de todas as listas da equipe.
+        if (
+          o.pagamento?.gateway === "MERCADO_PAGO" &&
+          (o.pagamento.status === "ESTORNO_SOLICITADO" || o.pagamento.status === "FALHA_ESTORNO")
+        ) {
+          e.push(o);
+        }
+      } else {
+        e.push(o);
+      }
     }
     const ts = (o: Pedido) => Date.parse(o.criadoEm) || 0;
     n.sort((a, b) => ts(a) - ts(b)); // mais antigo primeiro (FIFO)
@@ -774,14 +783,19 @@ function MotoboyContent() {
         ) : (
           activeList.map((order, index) => {
             const mapsUrl = buildMapsDirectionsUrl(order, driverOriginParam, geocodedCoords);
-            const mapsTextUrl = buildMapsTextDirectionsUrl(order, driverOriginParam);
-            const mapsUsesCoords = mapsUrl !== mapsTextUrl;
             const isNew = order.status === "PREPARANDO";
             const isActive = order.status === "EM_ROTA" || order.status === "PROXIMO_500M";
             const isDelivered = order.status === "ENTREGUE";
             const isCancelled = order.status === "CANCELADO";
             const waPhone = formatBrazilWhatsAppDigits(order.cliente.telefone);
             const adegaKm = getOrderDistanceKm(order, geocodedCoords);
+            const trocoPara =
+              order.metodoPgto === "PAGAR_NA_ENTREGA" &&
+              typeof order.cliente.trocoPara === "number" &&
+              order.cliente.trocoPara > 0
+                ? order.cliente.trocoPara
+                : null;
+            const trocoLevar = trocoPara ? Math.max(0, trocoPara - order.total) : 0;
 
             return (
               <article
@@ -879,7 +893,11 @@ function MotoboyContent() {
                         </span>
                       ) : order.metodoPgto === "PAGAR_NA_ENTREGA" ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
-                          Cobrar na entrega (Maquininha / Dinheiro)
+                          {trocoPara
+                            ? `💵 Troco p/ ${brl(trocoPara)} (levar ${brl(trocoLevar)})`
+                            : order.cliente.trocoPara === 0
+                              ? "Cobrar na entrega (Sem troco / Maquininha)"
+                              : "Cobrar na entrega"}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-300">
@@ -907,8 +925,18 @@ function MotoboyContent() {
                   </div>
                 </div>
 
-                {/* Endereço GPS do cliente */}
-                <div className="adega-inset mt-3.5 rounded-2xl p-3.5">
+                {/* Endereço GPS do cliente (objetivo) */}
+                {trocoPara && (
+                  <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-3.5 py-2.5 text-xs font-extrabold text-amber-200">
+                    💵 Levar{" "}
+                    <span className="tabular-price text-amber-300 underline">
+                      {brl(trocoLevar)}
+                    </span>{" "}
+                    de troco (cliente paga com{" "}
+                    <span className="tabular-price">{brl(trocoPara)}</span>)
+                  </div>
+                )}
+                <div className="adega-inset mt-3 rounded-2xl p-3.5">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
                       <MapPin className="h-3.5 w-3.5" />
@@ -918,35 +946,18 @@ function MotoboyContent() {
                         {order.cliente.endereco}
                       </p>
                       <p className="tabular-price mt-0.5 text-[11px] text-muted-foreground">
-                        Distância da Adega: {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
+                        {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
                       </p>
-                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-sky-500/25 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-300">
-                        {mapsUsesCoords
-                          ? "📍 Pino exato da rua/casa no Maps"
-                          : "📍 Rota no Maps usa este endereço digitado"}
-                      </p>
-                      {order.cliente.localizacaoPrecisa && (
-                        <p className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                          🎯 Pino GPS de apoio anexado
-                          {order.cliente.accuracyMetros ? ` (±${order.cliente.accuracyMetros}m)` : ""}
-                        </p>
-                      )}
                     </div>
                   </div>
                 </div>
 
                 {/* Itens do pedido para conferência */}
-                <div className="adega-inset mt-3 space-y-1.5 rounded-2xl p-3.5 text-xs">
-                  <p className="mb-1 text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
-                    Itens para levar
-                  </p>
+                <div className="adega-inset mt-2.5 space-y-1 rounded-2xl p-3 text-xs">
                   {order.itens.map((it, idx) => (
                     <div key={`${order.id}-${it.productId}-${idx}`} className="flex justify-between gap-2">
-                      <span className="font-semibold text-foreground">
+                      <span className="font-bold text-foreground">
                         {it.qty}x {it.name}
-                      </span>
-                      <span className="tabular-price shrink-0 text-muted-foreground">
-                        {brl(it.price * it.qty)}
                       </span>
                     </div>
                   ))}
@@ -1004,36 +1015,8 @@ function MotoboyContent() {
                         className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-sky-400 via-sky-500 to-sky-600 py-3.5 text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_26px_-10px_rgba(14,165,233,0.65)] transition hover:brightness-110 active:scale-[0.985]"
                       >
                         <Navigation className="h-4 w-4" />
-                        <span>Abrir Rota no Maps (Moto)</span>
+                        <span>Abrir no Maps</span>
                       </a>
-
-                      {mapsUsesCoords ? (
-                        <a
-                          href={mapsTextUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground transition hover:border-primary/60 hover:text-foreground"
-                        >
-                          <MapPin className="h-3.5 w-3.5" />
-                          <span>Abrir por endereço escrito (alternativo)</span>
-                        </a>
-                      ) : (
-                        (() => {
-                          const pinUrl = getOrderGpsPinUrl(order, driverOriginParam);
-                          if (!pinUrl) return null;
-                          return (
-                            <a
-                              href={pinUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20"
-                            >
-                              <MapPin className="h-3.5 w-3.5" />
-                              <span>Ver pino GPS de apoio (se não achar o nº)</span>
-                            </a>
-                          );
-                        })()
-                      )}
 
                       <div className="grid grid-cols-2 gap-2">
                         {waPhone.length >= 12 ? (
@@ -1126,8 +1109,8 @@ function MotoboyContent() {
                           {confirmDeliverId === order.id
                             ? "Sim, foi entregue"
                             : emRota.length > 1
-                              ? "Confirmar Entregue e Iniciar Próxima Rota"
-                              : "Confirmar Entrega (Entregue)"}
+                              ? "Entregue • Próxima Rota"
+                              : "Confirmar Entrega"}
                         </span>
                       </button>
                       {confirmDeliverId === order.id && (

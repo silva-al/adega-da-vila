@@ -36,6 +36,8 @@ export interface Usuario {
   /** true = coordenada do GPS do celular do cliente (porta da casa) */
   localizacaoPrecisa?: boolean;
   accuracyMetros?: number;
+  /** Valor para o qual o cliente precisa de troco em dinheiro (0 = não precisa / maquininha) */
+  trocoPara?: number;
   criadoEm: string;
 }
 
@@ -3054,6 +3056,16 @@ function mergeIncomingOrder(local: Pedido | undefined, incoming: Pedido): Pedido
     : incoming;
   const pending = pendingMutations[incoming.id];
   if (pending) {
+    // Se o servidor já está em estado terminal (CANCELADO / ENTREGUE) mais avançado,
+    // respeita o estado terminal imediatamente (ex.: cliente cancelou logo após a loja enviar).
+    if (
+      (incomingWithPayment.status === "CANCELADO" || incomingWithPayment.status === "ENTREGUE") &&
+      STATUS_RANK[pending.status] < STATUS_RANK[incomingWithPayment.status]
+    ) {
+      delete pendingMutations[incoming.id];
+      savePendingMutations();
+      return incomingWithPayment;
+    }
     const ttl = pending.synced ? SYNCED_SHIELD_TTL_MS : PENDING_UNSYNCED_TTL_MS;
     if (Date.now() - pending.at >= ttl) {
       delete pendingMutations[incoming.id];
@@ -3666,6 +3678,7 @@ export function createNewOrder(params: {
   distanciaKm: number;
   localizacaoPrecisa?: boolean;
   accuracyMetros?: number;
+  trocoPara?: number;
 }): Pedido {
   const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
   const id = params.id ?? generateUniqueOrderId();
@@ -3681,6 +3694,9 @@ export function createNewOrder(params: {
     lng: params.lng,
     localizacaoPrecisa: Boolean(params.localizacaoPrecisa),
     ...(params.accuracyMetros !== undefined ? { accuracyMetros: params.accuracyMetros } : {}),
+    ...(params.trocoPara !== undefined && params.trocoPara >= 0
+      ? { trocoPara: Number(params.trocoPara.toFixed(2)) }
+      : {}),
     criadoEm: new Date().toISOString(),
   };
 

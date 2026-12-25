@@ -225,4 +225,42 @@ describe("/motoboy", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sim, reabrir/ }));
     expect(h.reopen).toHaveBeenCalledWith("o1");
   });
+
+  it("exibe valor de troco calculado em /pedidos e /motoboy e oculta cancelados sem estorno pendente", async () => {
+    const baseOrder = makeOrder({
+      id: "troco1",
+      codigo: "#TR1",
+      total: 25,
+    });
+    h.orders = [
+      {
+        ...baseOrder,
+        status: "PENDENTE",
+        cliente: { ...baseOrder.cliente, trocoPara: 100 },
+      },
+    ];
+    const pedidosView = await renderRoute("pedidos");
+    expect(screen.getByText(/Cliente pediu troco para/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s*75,00/).length).toBeGreaterThan(0);
+    pedidosView.unmount();
+
+    window.history.replaceState(null, "", "/motoboy?aba=em_rota");
+    h.orders = [
+      {
+        ...baseOrder,
+        status: "EM_ROTA",
+        cliente: { ...baseOrder.cliente, trocoPara: 100 },
+      },
+      makeOrder({
+        id: "canc-cash",
+        codigo: "#CANC1",
+        status: "CANCELADO",
+        metodoPgto: "PAGAR_NA_ENTREGA",
+      }),
+    ];
+    await renderRoute("motoboy");
+    expect(screen.getAllByText(/R\$\s*75,00/).length).toBeGreaterThan(0);
+    // Aba Entregues deve contar 0 (cancelado sem estorno online some de tudo)
+    expect(screen.getByRole("tab", { name: /Entregues/ })).toHaveTextContent("0");
+  });
 });

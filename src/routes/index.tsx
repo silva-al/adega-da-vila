@@ -1016,6 +1016,7 @@ function Index() {
   const [cat, setCat] = useState("Todas");
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [modalDraftQty, setModalDraftQty] = useState<number>(1);
   const [homeRotation, setHomeRotation] = useState(0);
   const [search, setSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1062,6 +1063,8 @@ function Index() {
   const submittingOrderRef = useRef(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [cardSubmitting, setCardSubmitting] = useState(false);
+  const [needsChange, setNeedsChange] = useState(false);
+  const [changeForInput, setChangeForInput] = useState("");
 
   const showSuccessToast = (msg: string) => {
     setOrderSuccessToast(msg);
@@ -1676,7 +1679,9 @@ function Index() {
 
   useEffect(() => {
     if (!selectedProduct) return;
-    setPurchaseMode(selectedProduct.comboPrice != null ? "combo" : "bottle");
+    const defaultMode = selectedProduct.comboPrice != null ? "combo" : "bottle";
+    setPurchaseMode(defaultMode);
+    setModalDraftQty(Math.max(1, cart[selectedProduct.id] ?? 1));
     const iceOpts = resolveProductIceOptions(selectedProduct);
     const count = selectedProduct.comboIceCount ?? 3;
     const initialIce: Record<string, number> = {};
@@ -2589,6 +2594,28 @@ function Index() {
       })),
     ];
 
+    const resolvedMethod = pixOverride ? "PIX" : paymentMethod;
+    const parsedChangeFor = Number(
+      changeForInput.replace(/[^\d.,]/g, "").replace(",", "."),
+    );
+    const resolvedTotalVal = Number((subtotal + resolvedFee).toFixed(2));
+    if (
+      resolvedMethod === "PAGAR_NA_ENTREGA" &&
+      needsChange &&
+      (!Number.isFinite(parsedChangeFor) || parsedChangeFor <= resolvedTotalVal)
+    ) {
+      setCheckoutError(
+        `Informe um valor de troco maior que o total do pedido (${brl(resolvedTotalVal)}).`,
+      );
+      return null;
+    }
+    const resolvedTrocoPara =
+      resolvedMethod === "PAGAR_NA_ENTREGA"
+        ? needsChange && Number.isFinite(parsedChangeFor) && parsedChangeFor > resolvedTotalVal
+          ? Number(parsedChangeFor.toFixed(2))
+          : 0
+        : undefined;
+
     const newOrder = createNewOrder({
       ...(mpPayment?.orderId
         ? { id: mpPayment.orderId }
@@ -2602,7 +2629,8 @@ function Index() {
       lng: initialCoords ? initialCoords.lng : selectedZone.lng,
       localizacaoPrecisa: Boolean(validatedGps),
       ...(validatedGps ? { accuracyMetros: validatedGps.accuracy } : {}),
-      metodoPgto: pixOverride ? "PIX" : paymentMethod,
+      ...(resolvedTrocoPara !== undefined ? { trocoPara: resolvedTrocoPara } : {}),
+      metodoPgto: resolvedMethod,
       ...(mpPayment
         ? {
           pagamento: {
@@ -2685,6 +2713,8 @@ function Index() {
 
     setCart({});
     setComboCart([]);
+    setNeedsChange(false);
+    setChangeForInput("");
     setCartOpen(false);
     setConfirmedOrder(newOrder);
     if (isAwaitingOnlinePayment(newOrder)) {
@@ -4187,12 +4217,28 @@ function Index() {
                     {brl(
                       selectedProduct.comboPrice != null && purchaseMode === "combo"
                         ? selectedProduct.comboPrice
-                        : selectedProduct.price * Math.max(1, cart[selectedProduct.id] ?? 0),
+                        : selectedProduct.price *
+                            Math.max(
+                              1,
+                              (cart[selectedProduct.id] ?? 0) > 0
+                                ? cart[selectedProduct.id]!
+                                : modalDraftQty,
+                            ),
                     )}
                   </span>
-                  {selectedProduct.originalPrice && purchaseMode === "bottle" && (
+                  {selectedProduct.originalPrice &&
+                    selectedProduct.originalPrice > selectedProduct.price &&
+                    purchaseMode === "bottle" && (
                     <span className="tabular-price text-xs text-muted-foreground line-through sm:text-sm">
-                      {brl(selectedProduct.originalPrice * Math.max(1, cart[selectedProduct.id] ?? 0))}
+                      {brl(
+                        selectedProduct.originalPrice *
+                          Math.max(
+                            1,
+                            (cart[selectedProduct.id] ?? 0) > 0
+                              ? cart[selectedProduct.id]!
+                              : modalDraftQty,
+                          ),
+                      )}
                     </span>
                   )}
                 </div>
@@ -4201,7 +4247,10 @@ function Index() {
                   <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setPurchaseMode("bottle")}
+                      onClick={() => {
+                        setPurchaseMode("bottle");
+                        if (modalDraftQty < 1) setModalDraftQty(1);
+                      }}
                       className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-bold transition ${purchaseMode === "bottle"
                         ? "border-primary bg-primary/15 text-primary shadow-sm"
                         : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
@@ -4234,93 +4283,123 @@ function Index() {
                   </p>
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
-                    <div className="flex flex-col items-start gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
-                          <button
-                            type="button"
-                            onClick={() => change(selectedProduct.id, -1)}
-                            disabled={(cart[selectedProduct.id] ?? 0) === 0}
-                            aria-label="Diminuir quantidade"
-                            className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95 disabled:opacity-40"
-                          >
-                            −
-                          </button>
-                          <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
-                            {cart[selectedProduct.id] ?? 0}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => change(selectedProduct.id, 1)}
-                            aria-label="Aumentar quantidade"
-                            className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-
-                      {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (() => {
-                        const currentQty = cart[selectedProduct.id] ?? 0;
-                        const isPack6 = currentQty === 6;
-                        const isPack12 = currentQty === 12;
-                        return (
-                          <div className="flex w-full flex-col gap-1.5">
-                            <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-                              Escolha pack / fardo fechado:
-                            </span>
-                            <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:min-w-[240px]">
+                    {(() => {
+                      const inCartQty = cart[selectedProduct.id] ?? 0;
+                      const displayQty = inCartQty > 0 ? inCartQty : Math.max(1, modalDraftQty);
+                      return (
+                        <div className="flex flex-col items-start gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center gap-3 rounded-xl border border-primary/45 bg-primary/10 p-1">
                               <button
                                 type="button"
-                                onClick={() => setQty(selectedProduct.id, 6)}
-                                className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
-                                  isPack6
-                                    ? "border-primary bg-primary/20 shadow-[0_0_0_1px_rgba(245,158,11,0.4)]"
-                                    : "border-primary/30 bg-white/[0.03] hover:border-primary/70 hover:bg-primary/10"
-                                }`}
+                                onClick={() => {
+                                  if (inCartQty > 1) {
+                                    change(selectedProduct.id, -1);
+                                    setModalDraftQty(inCartQty - 1);
+                                  } else if (inCartQty === 1) {
+                                    setQty(selectedProduct.id, 0);
+                                    setModalDraftQty(1);
+                                  } else if (modalDraftQty > 1) {
+                                    setModalDraftQty(modalDraftQty - 1);
+                                  }
+                                }}
+                                disabled={inCartQty === 0 && displayQty <= 1}
+                                aria-label="Diminuir quantidade"
+                                className="grid h-8 w-8 place-items-center rounded-lg bg-secondary font-bold text-foreground transition active:scale-95 disabled:opacity-40"
                               >
-                                <span className="flex w-full items-center justify-between text-[10px] font-black text-primary">
-                                  <span>Pack (6 un)</span>
-                                  {isPack6 && <Check className="h-3 w-3" />}
-                                </span>
-                                <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                  {brl(selectedProduct.price * 6)}
-                                </span>
+                                −
                               </button>
+                              <span className="tabular-price min-w-5 text-center text-sm font-black text-primary">
+                                {displayQty}
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => setQty(selectedProduct.id, 12)}
-                                className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
-                                  isPack12
-                                    ? "border-amber-400 bg-amber-500/20 shadow-[0_0_0_1px_rgba(251,191,36,0.4)]"
-                                    : "border-amber-500/35 bg-white/[0.03] hover:border-amber-400 hover:bg-amber-500/10"
-                                }`}
+                                onClick={() => {
+                                  const next = displayQty + 1;
+                                  setModalDraftQty(next);
+                                  setQty(selectedProduct.id, next);
+                                }}
+                                aria-label="Aumentar quantidade"
+                                className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
                               >
-                                <span className="flex w-full items-center justify-between text-[10px] font-black text-amber-300">
-                                  <span>Fardo (12 un)</span>
-                                  {isPack12 && <Check className="h-3 w-3" />}
-                                </span>
-                                <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                  {brl(selectedProduct.price * 12)}
-                                </span>
+                                +
                               </button>
                             </div>
                           </div>
-                        );
-                      })()}
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedProduct(null);
-                          setCartOpen(true);
-                        }}
-                        className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
-                      >
-                        <ShoppingBag className="h-4 w-4" />
-                        <span>Ir para a sacola</span>
-                      </button>
-                    </div>
+                          {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (() => {
+                            const isPack6 = displayQty === 6 && inCartQty === 6;
+                            const isPack12 = displayQty === 12 && inCartQty === 12;
+                            return (
+                              <div className="flex w-full flex-col gap-1.5">
+                                <span className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                                  Escolha pack / fardo fechado:
+                                </span>
+                                <div className="grid grid-cols-2 gap-1.5 sm:w-auto sm:min-w-[240px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setModalDraftQty(6);
+                                      setQty(selectedProduct.id, 6);
+                                    }}
+                                    className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
+                                      isPack6
+                                        ? "border-primary bg-primary/20 shadow-[0_0_0_1px_rgba(245,158,11,0.4)]"
+                                        : "border-primary/30 bg-white/[0.03] hover:border-primary/70 hover:bg-primary/10"
+                                    }`}
+                                  >
+                                    <span className="flex w-full items-center justify-between text-[10px] font-black text-primary">
+                                      <span>Pack (6 un)</span>
+                                      {isPack6 && <Check className="h-3 w-3" />}
+                                    </span>
+                                    <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                      {brl(selectedProduct.price * 6)}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setModalDraftQty(12);
+                                      setQty(selectedProduct.id, 12);
+                                    }}
+                                    className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
+                                      isPack12
+                                        ? "border-amber-400 bg-amber-500/20 shadow-[0_0_0_1px_rgba(251,191,36,0.4)]"
+                                        : "border-amber-500/35 bg-white/[0.03] hover:border-amber-400 hover:bg-amber-500/10"
+                                    }`}
+                                  >
+                                    <span className="flex w-full items-center justify-between text-[10px] font-black text-amber-300">
+                                      <span>Fardo (12 un)</span>
+                                      {isPack12 && <Check className="h-3 w-3" />}
+                                    </span>
+                                    <span className="tabular-price text-[11px] font-extrabold text-foreground">
+                                      {brl(selectedProduct.price * 12)}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if ((cart[selectedProduct.id] ?? 0) === 0) {
+                                setQty(selectedProduct.id, Math.max(1, modalDraftQty));
+                              }
+                              setSelectedProduct(null);
+                              setCartOpen(true);
+                            }}
+                            className="adega-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black sm:w-auto sm:px-5 sm:text-sm"
+                          >
+                            <ShoppingBag className="h-4 w-4" />
+                            <span>
+                              {inCartQty > 0 ? "Ir para a sacola" : "Adicionar e ir para a sacola"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -5164,18 +5243,31 @@ function Index() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              const idToCancel = trackingOrder.id;
-                              cancelOrderDelivery(idToCancel, {
-                                reason: "Cancelado pelo cliente no rastreamento ao vivo",
-                                cancelledBy: "CLIENTE",
-                              });
-                              setConfirmTrackingCancel(false);
-                              setCancelledTrackingOrderId(idToCancel);
-                              if (pinnedOrderId === idToCancel) {
-                                setPinnedOrderId(null);
-                              }
-                            }}
+                              onClick={() => {
+                                const idToCancel = trackingOrder.id;
+                                const hasOnlinePay =
+                                  trackingOrder.metodoPgto !== "PAGAR_NA_ENTREGA" &&
+                                  trackingOrder.metodoPgto !== "WHATSAPP" &&
+                                  trackingOrder.pagamento?.gateway === "MERCADO_PAGO" &&
+                                  (trackingOrder.pagamento?.status === "PAGO" ||
+                                    Boolean(trackingOrder.pagamento?.externalPaymentId));
+                                if (hasOnlinePay) {
+                                  cancelOrderDelivery(idToCancel, {
+                                    reason: "Cancelado pelo cliente no rastreamento ao vivo",
+                                    cancelledBy: "CLIENTE",
+                                  });
+                                  setCancelledTrackingOrderId(idToCancel);
+                                } else {
+                                  deleteOrder(idToCancel);
+                                  setMyOrderIds(removeMyOrderId(idToCancel));
+                                  setCancelledTrackingOrderId(null);
+                                  setTrackingSheetOpen(false);
+                                }
+                                setConfirmTrackingCancel(false);
+                                if (pinnedOrderId === idToCancel) {
+                                  setPinnedOrderId(null);
+                                }
+                              }}
                             className="rounded-xl bg-destructive py-2.5 text-xs font-black text-destructive-foreground shadow transition hover:brightness-110 active:scale-95"
                           >
                             Sim, cancelar e estornar
@@ -5476,10 +5568,21 @@ function Index() {
                             <button
                               type="button"
                               onClick={() => {
-                                cancelOrderDelivery(o.id, {
-                                  reason: "Cancelado pelo cliente",
-                                  cancelledBy: "CLIENTE",
-                                });
+                                const hasOnlinePay =
+                                  o.metodoPgto !== "PAGAR_NA_ENTREGA" &&
+                                  o.metodoPgto !== "WHATSAPP" &&
+                                  o.pagamento?.gateway === "MERCADO_PAGO" &&
+                                  (o.pagamento?.status === "PAGO" ||
+                                    Boolean(o.pagamento?.externalPaymentId));
+                                if (hasOnlinePay) {
+                                  cancelOrderDelivery(o.id, {
+                                    reason: "Cancelado pelo cliente",
+                                    cancelledBy: "CLIENTE",
+                                  });
+                                } else {
+                                  deleteOrder(o.id);
+                                  setMyOrderIds(removeMyOrderId(o.id));
+                                }
                                 setConfirmCancelOrderId(null);
                                 if (pinnedOrderId === o.id) {
                                   setPinnedOrderId(null);
@@ -6004,7 +6107,7 @@ function Index() {
                   )}
 
                   {paymentMethod === "PAGAR_NA_ENTREGA" && (
-                    <div className="adega-inset space-y-1.5 rounded-2xl p-3.5">
+                    <div className="adega-inset space-y-2.5 rounded-2xl p-3.5">
                       <div className="flex items-center justify-between text-xs font-bold text-foreground">
                         <span className="flex items-center gap-1.5">
                           <Bike className="h-4 w-4 text-primary" />
@@ -6015,8 +6118,88 @@ function Index() {
                         </span>
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        O motoboy leva a maquininha (Crédito, Débito ou Pix na maquininha) ou recebe em dinheiro quando entregar seu pedido.
+                        O motoboy leva a maquininha (Crédito, Débito ou Pix) ou recebe em dinheiro.
                       </p>
+
+                      <div className="space-y-2 border-t border-white/10 pt-2.5">
+                        <p className="text-xs font-extrabold text-foreground">
+                          Vai pagar em dinheiro e precisa de troco?
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNeedsChange(false);
+                              setChangeForInput("");
+                              setCheckoutError(null);
+                            }}
+                            className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                              !needsChange
+                                ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
+                                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Não preciso / Maquininha
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNeedsChange(true);
+                              setCheckoutError(null);
+                            }}
+                            className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                              needsChange
+                                ? "border-primary bg-primary/20 text-primary"
+                                : "border-white/10 bg-white/[0.04] text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            Sim, preciso de troco
+                          </button>
+                        </div>
+
+                        {needsChange && (
+                          <div className="space-y-2 pt-1">
+                            <div className="flex flex-wrap gap-1.5">
+                              {[50, 100, 150, 200]
+                                .filter((val) => val > total)
+                                .slice(0, 3)
+                                .map((val) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => {
+                                      setChangeForInput(String(val));
+                                      setCheckoutError(null);
+                                    }}
+                                    className={`tabular-price rounded-lg border px-2.5 py-1 text-[11px] font-black transition ${
+                                      Number(changeForInput.replace(",", ".")) === val
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-white/15 bg-white/[0.05] text-foreground hover:border-primary/50"
+                                    }`}
+                                  >
+                                    Troco p/ R$ {val}
+                                  </button>
+                                ))}
+                            </div>
+                            <div className="relative">
+                              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-extrabold text-muted-foreground">
+                                Troco para R$
+                              </span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                placeholder="Ex: 100"
+                                value={changeForInput}
+                                onChange={(e) => {
+                                  setChangeForInput(e.target.value);
+                                  setCheckoutError(null);
+                                }}
+                                className="tabular-price w-full rounded-xl border border-white/15 bg-background/80 py-2.5 pr-3 pl-28 text-xs font-black text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 

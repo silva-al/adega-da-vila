@@ -62,6 +62,13 @@ function formatPaymentLabel(order: Pedido): string {
     return `Pago Online (${tipo})`;
   }
   if (order.metodoPgto === "PAGAR_NA_ENTREGA") {
+    if (typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0) {
+      const troco = Math.max(0, order.cliente.trocoPara - order.total);
+      return `Dinheiro • Troco p/ ${brl(order.cliente.trocoPara)} (levar ${brl(troco)})`;
+    }
+    if (order.cliente.trocoPara === 0) {
+      return "Cobrar na Entrega (Sem troco / Maquininha)";
+    }
     return "Cobrar na Entrega (Maquininha / Dinheiro)";
   }
   if (order.metodoPgto === "WHATSAPP") {
@@ -411,6 +418,19 @@ function SepararPedidosContent() {
                 </div>
 
                 {/* Endereço do Cliente */}
+                {typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0 && (
+                  <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-3.5 py-2.5 text-xs font-extrabold text-amber-200">
+                    💵 Cliente pediu troco para{" "}
+                    <span className="tabular-price text-amber-300">
+                      {brl(order.cliente.trocoPara)}
+                    </span>{" "}
+                    → enviar{" "}
+                    <span className="tabular-price underline">
+                      {brl(Math.max(0, order.cliente.trocoPara - order.total))}
+                    </span>{" "}
+                    de troco com o motoboy
+                  </div>
+                )}
                 <div className="adega-inset mt-3.5 rounded-2xl p-3.5 text-xs">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
