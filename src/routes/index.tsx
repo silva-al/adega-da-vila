@@ -1035,15 +1035,13 @@ function Index() {
   const [cep, setCep] = useState("");
   const [cepLoading, setCepLoading] = useState(false);
   const [cepError, setCepError] = useState<string | null>(null);
+  const [cepInfoNote, setCepInfoNote] = useState<string | null>(null);
+  const [cepResolved, setCepResolved] = useState(false);
+  const [cepLookupUnavailable, setCepLookupUnavailable] = useState(false);
+  const [manualAddressFallback, setManualAddressFallback] = useState(false);
+  const [addressModalError, setAddressModalError] = useState<string | null>(null);
   const [street, setStreet] = useState("");
   const [addressNumber, setAddressNumber] = useState("");
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number; accuracy: number } | null>(
-    null,
-  );
-  const useGpsForDelivery = true;
-  const [gpsStatus, setGpsStatus] = useState<"idle" | "loading" | "ok" | "imprecise" | "error">(
-    "idle",
-  );
   const [geocodedAddressCoords, setGeocodedAddressCoords] = useState<{
     address: string;
     lat: number;
@@ -1051,8 +1049,6 @@ function Index() {
   } | null>(null);
   const [isAfterMidnight, setIsAfterMidnight] = useState(false);
   const [isRaining, setIsRaining] = useState(false);
-  const gpsWatchIdRef = useRef<number | null>(null);
-  const gpsTimeoutRef = useRef<number | null>(null);
   const cepAbortRef = useRef<AbortController | null>(null);
   const lastAutoCepFillRef = useRef<{ cep: string; street: string; neighborhood: string } | null>(
     null,
@@ -1095,71 +1091,17 @@ function Index() {
     pixCopyTimerRef.current = window.setTimeout(() => setPixCopied(false), 2500);
   };
 
-  const stopGpsWatch = () => {
-    if (typeof navigator !== "undefined" && gpsWatchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
-      gpsWatchIdRef.current = null;
-    }
-    if (typeof window !== "undefined" && gpsTimeoutRef.current !== null) {
-      window.clearTimeout(gpsTimeoutRef.current);
-      gpsTimeoutRef.current = null;
-    }
-  };
-
-  const captureCustomerLocation = () => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGpsStatus("error");
-      return;
-    }
-    stopGpsWatch();
-    setGpsStatus("loading");
-
-    let best: { lat: number; lng: number; accuracy: number } | null = gpsCoords;
-
-    // watchPosition refina o sinal GPS (Wi-Fi inicial -> satélite ±5m-15m na porta)
-    gpsWatchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        const acc = Math.round(pos.coords.accuracy);
-        if (!best || acc < best.accuracy) {
-          best = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: acc,
-          };
-          if (acc <= 150) {
-            setGpsCoords(best);
-            setGpsStatus("ok");
-            if (acc <= 15) {
-              stopGpsWatch();
-            }
-          } else {
-            setGpsStatus((prev) => (prev === "ok" ? "ok" : "imprecise"));
-          }
-        }
-      },
-      () => {
-        if (!best || best.accuracy > 150) {
-          setGpsStatus("error");
-        }
-        stopGpsWatch();
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
-
-    if (typeof window !== "undefined") {
-      gpsTimeoutRef.current = window.setTimeout(() => {
-        stopGpsWatch();
-      }, 15000);
-    }
-  };
-
   const [complement, setComplement] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [cityUf, setCityUf] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
+  const cepInputRef = useRef<HTMLInputElement>(null);
+  const modalCepInputRef = useRef<HTMLInputElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
+  const modalNumberInputRef = useRef<HTMLInputElement>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const addressFieldsUnlocked = cepResolved || manualAddressFallback;
 
   const [cart, setCart] = useState<Record<number, number>>({});
   const [comboCart, setComboCart] = useState<ComboCartItem[]>([]);
@@ -1169,20 +1111,8 @@ function Index() {
   const [comboTab, setComboTab] = useState<"all" | "whisky" | "gin" | "vodka">("all");
   const hasRestoredComboTabRef = useRef(false);
 
-  // Ao abrir a sacola/endereço com sincronização ativa, captura snapshot do local do pedido
-  useEffect(() => {
-    if ((cartOpen || addressModalOpen) && useGpsForDelivery && (gpsStatus === "idle" || !gpsCoords)) {
-      captureCustomerLocation();
-    }
-    if (!cartOpen && !addressModalOpen) {
-      stopGpsWatch();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartOpen, addressModalOpen, useGpsForDelivery]);
-
   useEffect(() => {
     return () => {
-      stopGpsWatch();
       cepAbortRef.current?.abort();
       const toastTimer = toastTimerRef.current;
       const pixCopyTimer = pixCopyTimerRef.current;
@@ -1553,6 +1483,22 @@ function Index() {
           if (typeof parsed.cityUf === "string") setCityUf(parsed.cityUf);
           if (typeof parsed.customAddress === "string" && parsed.customAddress.trim()) {
             setCustomAddress(parsed.customAddress);
+          }
+          const savedCepDigits =
+            typeof parsed.cep === "string" ? parsed.cep.replace(/\D/g, "") : "";
+          if (
+            savedCepDigits.length === 8 &&
+            typeof parsed.street === "string" &&
+            parsed.street.trim() &&
+            typeof parsed.cityUf === "string" &&
+            parsed.cityUf.trim()
+          ) {
+            setCepResolved(true);
+            lastAutoCepFillRef.current = {
+              cep: savedCepDigits,
+              street: parsed.street.trim(),
+              neighborhood: typeof parsed.neighborhood === "string" ? parsed.neighborhood.trim() : "",
+            };
           }
         }
       }
@@ -2046,30 +1992,10 @@ function Index() {
   }, [cartOpen, addressModalOpen, street, addressNumber, customAddress]);
 
   const deliveryDistanceInfo = useMemo(() => {
-    const hasPreciseGps = useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150;
     const matchingGeo =
       geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
         ? geocodedAddressCoords
         : null;
-
-    if (hasPreciseGps && gpsCoords) {
-      const gpsCloseToAddress =
-        !matchingGeo ||
-        haversineMeters(gpsCoords.lat, gpsCoords.lng, matchingGeo.lat, matchingGeo.lng) <= 1000;
-      if (gpsCloseToAddress) {
-        const km = Math.max(
-          0.2,
-          Number(
-            (
-              (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, gpsCoords.lat, gpsCoords.lng) *
-                1.25) /
-              1000
-            ).toFixed(1),
-          ),
-        );
-        return { km, viaGps: true, lat: gpsCoords.lat, lng: gpsCoords.lng };
-      }
-    }
 
     if (matchingGeo) {
       const km = Math.max(
@@ -2082,16 +2008,15 @@ function Index() {
           ).toFixed(1),
         ),
       );
-      return { km, viaGps: false, lat: matchingGeo.lat, lng: matchingGeo.lng };
+      return { km, lat: matchingGeo.lat, lng: matchingGeo.lng };
     }
 
     return {
       km: selectedZone.distanciaKm,
-      viaGps: false,
       lat: selectedZone.lat,
       lng: selectedZone.lng,
     };
-  }, [useGpsForDelivery, gpsCoords, geocodedAddressCoords, customAddress, selectedZone]);
+  }, [geocodedAddressCoords, customAddress, selectedZone]);
 
   const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
     isAfterMidnight,
@@ -2243,7 +2168,7 @@ function Index() {
   const lookupCep = async (rawCep: string) => {
     const digits = rawCep.replace(/\D/g, "");
     if (digits.length !== 8) {
-      setCepError("Digite os 8 dígitos do CEP.");
+      setCepError("Digite os 8 dígitos do CEP da sua rua.");
       return;
     }
     cepAbortRef.current?.abort();
@@ -2253,6 +2178,9 @@ function Index() {
 
     setCepLoading(true);
     setCepError(null);
+    setCepInfoNote(null);
+    setCepLookupUnavailable(false);
+    setAddressModalError(null);
     try {
       let nextStreet = "";
       let nextNeighborhood = "";
@@ -2345,48 +2273,76 @@ function Index() {
 
       if (controller.signal.aborted) return;
       if (!found) {
+        setCepResolved(false);
+        setCepLookupUnavailable(!explicitNotFound);
         setCepError(
           explicitNotFound
-            ? "CEP não encontrado. Verifique e tente novamente."
-            : "Não foi possível consultar o CEP agora. Preencha manualmente abaixo.",
+            ? "CEP não encontrado. Confira os 8 dígitos do CEP da sua rua e tente novamente."
+            : "Não foi possível consultar o CEP agora. Tente novamente ou preencha manualmente.",
         );
         return;
       }
 
       const formatted = formatCep(digits);
       const prevAuto = lastAutoCepFillRef.current;
-      const keepManualStreet =
-        !nextStreet && (!prevAuto || (prevAuto.cep === digits && street === prevAuto.street));
-      const keepManualNeighborhood =
-        !nextNeighborhood &&
-        (!prevAuto || (prevAuto.cep === digits && neighborhood === prevAuto.neighborhood));
-      const resolvedStreet = nextStreet || (keepManualStreet ? street : "");
-      const resolvedNeighborhood =
-        nextNeighborhood || (keepManualNeighborhood ? neighborhood : "");
-      const resolvedCityUf = nextCityUf || cityUf;
+      // Só mantém rua/bairro digitados manualmente se for o MESMO CEP reconsultado,
+      // evitando misturar bairro/rua de outro CEP anterior (ex.: Vila Real vs Sumaré).
+      const isSameCep = Boolean(prevAuto && prevAuto.cep === digits);
+      const resolvedStreet = nextStreet || (isSameCep ? street : "");
+      const resolvedNeighborhood = nextNeighborhood || (isSameCep ? neighborhood : "");
+      const resolvedCityUf = nextCityUf || (isSameCep ? cityUf : "");
+      const resolvedNumber = isSameCep ? addressNumber : "";
+      const resolvedComplement = isSameCep ? complement : "";
 
       lastAutoCepFillRef.current = {
         cep: digits,
         street: nextStreet,
         neighborhood: nextNeighborhood,
       };
+      setCep(formatted);
+      setCepResolved(true);
+      setCepLookupUnavailable(false);
+      setManualAddressFallback(false);
       setStreet(resolvedStreet);
       setNeighborhood(resolvedNeighborhood);
-      if (nextCityUf) setCityUf(nextCityUf);
+      setCityUf(resolvedCityUf);
+      if (!isSameCep) {
+        setAddressNumber("");
+        setComplement("");
+      }
+      setGeocodedAddressCoords(null);
       setAddressGeoFailed(null);
       setCheckoutError(null);
+      setAddressModalError(null);
+      if (!nextStreet && resolvedCityUf) {
+        setCepInfoNote(
+          `CEP geral de ${resolvedCityUf} encontrado. Preencha o nome da rua, número e bairro abaixo.`,
+        );
+      } else {
+        setCepInfoNote(null);
+      }
       syncCustomAddress(
         resolvedStreet,
-        addressNumber,
-        complement,
+        resolvedNumber,
+        resolvedComplement,
         resolvedNeighborhood,
         resolvedCityUf,
         formatted,
       );
-      window.setTimeout(() => numberInputRef.current?.focus(), 50);
+      if (resolvedStreet) {
+        window.setTimeout(() => {
+          if (addressModalOpen) {
+            modalNumberInputRef.current?.focus();
+          } else {
+            numberInputRef.current?.focus();
+          }
+        }, 60);
+      }
     } catch {
       if (!controller.signal.aborted) {
-        setCepError("Não foi possível consultar o CEP agora. Preencha manualmente abaixo.");
+        setCepResolved(false);
+        setCepLookupUnavailable(true);
+        setCepError("Não foi possível consultar o CEP agora. Tente novamente ou preencha manualmente.");
       }
     } finally {
       window.clearTimeout(timeoutId);
@@ -2396,13 +2352,56 @@ function Index() {
     }
   };
 
-  const handleCepChange = (value: string) => {
-    const formatted = formatCep(value);
-    setCep(formatted);
+  const resetCepAndAddress = (focusTarget: "cart" | "modal") => {
+    cepAbortRef.current?.abort();
+    setCep("");
+    setCepResolved(false);
     setCepError(null);
+    setCepInfoNote(null);
+    setCepLookupUnavailable(false);
+    setManualAddressFallback(false);
+    setStreet("");
+    setAddressNumber("");
+    setComplement("");
+    setNeighborhood("");
+    setCityUf("");
+    setCustomAddress("");
+    setGeocodedAddressCoords(null);
     setAddressGeoFailed(null);
     setCheckoutError(null);
-    if (formatted.replace(/\D/g, "").length === 8) {
+    setAddressModalError(null);
+    lastAutoCepFillRef.current = null;
+    window.setTimeout(() => {
+      if (focusTarget === "modal") {
+        modalCepInputRef.current?.focus();
+      } else {
+        cepInputRef.current?.focus();
+      }
+    }, 30);
+  };
+
+  const handleCepChange = (value: string) => {
+    const formatted = formatCep(value);
+    const digits = formatted.replace(/\D/g, "");
+    setCep(formatted);
+    setCepError(null);
+    setCepInfoNote(null);
+    setCepLookupUnavailable(false);
+    setAddressGeoFailed(null);
+    setCheckoutError(null);
+    setAddressModalError(null);
+    if (digits.length < 8 && cepResolved) {
+      setCepResolved(false);
+      setStreet("");
+      setAddressNumber("");
+      setComplement("");
+      setNeighborhood("");
+      setCityUf("");
+      setCustomAddress("");
+      setGeocodedAddressCoords(null);
+      lastAutoCepFillRef.current = null;
+    }
+    if (digits.length === 8) {
       void lookupCep(formatted);
     }
   };
@@ -2431,6 +2430,15 @@ function Index() {
       return false;
     }
 
+    const cepDigits = cep.replace(/\D/g, "");
+    if (!manualAddressFallback && (cepDigits.length !== 8 || !cepResolved)) {
+      if (!silentFocus) {
+        setCheckoutError("Busque primeiro o CEP da sua rua para preencher o endereço certinho.");
+        setTimeout(() => cepInputRef.current?.focus(), 50);
+      }
+      return false;
+    }
+
     if (!street.trim() || !addressNumber.trim()) {
       if (!silentFocus) {
         setCheckoutError(
@@ -2439,6 +2447,15 @@ function Index() {
         if (street.trim() && !addressNumber.trim()) {
           setTimeout(() => numberInputRef.current?.focus(), 50);
         }
+      }
+      return false;
+    }
+
+    if (!neighborhood.trim() || !cityUf.trim()) {
+      if (!silentFocus) {
+        setCheckoutError(
+          "Confira o bairro e a cidade/UF do seu endereço para evitar erros na entrega.",
+        );
       }
       return false;
     }
@@ -2456,13 +2473,7 @@ function Index() {
       }
       return false;
     }
-    const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
-    if (
-      !allowGeoRetry &&
-      addressGeoFailed &&
-      addressGeoFailed === customAddress.trim() &&
-      !hasPreciseGpsNow
-    ) {
+    if (!allowGeoRetry && addressGeoFailed && addressGeoFailed === customAddress.trim()) {
       if (!silentFocus) {
         setCheckoutError(
           "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
@@ -2477,15 +2488,14 @@ function Index() {
 
   const verifyCheckoutAddressAsync = async (options?: {
     silentFocus?: boolean;
-  }): Promise<{ lat: number; lng: number; address: string } | "ok_gps" | null> => {
+  }): Promise<{ lat: number; lng: number; address: string } | null> => {
     if (!validateCheckoutAddress({ ...options, allowGeoRetry: !options?.silentFocus })) return null;
     const targetAddress = customAddress.trim();
-    const hasPreciseGpsNow = Boolean(useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150);
     if (geocodedAddressCoords && geocodedAddressCoords.address === targetAddress) {
       return geocodedAddressCoords;
     }
     if (!targetAddress) {
-      return hasPreciseGpsNow ? "ok_gps" : null;
+      return null;
     }
     const geo = await geocodeAppAddress(targetAddress);
     if (geo) {
@@ -2496,9 +2506,6 @@ function Index() {
     }
     setGeocodedAddressCoords(null);
     setAddressGeoFailed(targetAddress);
-    if (hasPreciseGpsNow) {
-      return "ok_gps";
-    }
     if (!options?.silentFocus) {
       setCheckoutError(
         "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
@@ -2535,20 +2542,11 @@ function Index() {
       }
     }
 
-    const preciseGps =
-      useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
-    const matchingGeo =
+    const initialCoords =
       pixOverride?.verifiedCoords ??
       (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
         ? geocodedAddressCoords
         : null);
-    const validatedGps =
-      preciseGps &&
-        (!matchingGeo ||
-          haversineMeters(matchingGeo.lat, matchingGeo.lng, preciseGps.lat, preciseGps.lng) <= 1000)
-        ? preciseGps
-        : null;
-    const initialCoords = validatedGps ?? matchingGeo;
 
     const realDistanceKm =
       pixOverride?.distanceKmOverride ??
@@ -2627,8 +2625,7 @@ function Index() {
       endereco: customAddress.trim() || selectedZone.label,
       lat: initialCoords ? initialCoords.lat : selectedZone.lat,
       lng: initialCoords ? initialCoords.lng : selectedZone.lng,
-      localizacaoPrecisa: Boolean(validatedGps),
-      ...(validatedGps ? { accuracyMetros: validatedGps.accuracy } : {}),
+      localizacaoPrecisa: false,
       ...(resolvedTrocoPara !== undefined ? { trocoPara: resolvedTrocoPara } : {}),
       metodoPgto: resolvedMethod,
       ...(mpPayment
@@ -2673,39 +2670,8 @@ function Index() {
 
     void geocodePromise.then((geo) => {
       if (!geo) return;
-      if (!preciseGps) {
-        updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
-        return;
-      }
-      // Se o número exato existe no OSM, tolera até 400m; se o OSM só achou o centro da rua,
-      // tolera até 1000m ao longo da mesma rua para manter o GPS exato da porta onde o cliente pediu.
-      const maxDist = geo.exact ? 400 : 1000;
-      const dist = haversineMeters(geo.lat, geo.lng, preciseGps.lat, preciseGps.lng);
-      if (dist > maxDist) {
-        // Cliente pediu de outro lugar (trabalho/mercado): descarta GPS e prioriza o endereço digitado.
-        updateOrderClienteCoords(orderId, geo.lat, geo.lng, false, undefined, true);
-      }
+      updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
     });
-
-    // Se o cliente clicou rápido antes do GPS travar, ainda captura 1 snapshot único se permitido
-    if (!preciseGps && useGpsForDelivery && typeof navigator !== "undefined" && "geolocation" in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const acc = Math.round(pos.coords.accuracy);
-          if (acc > 150) return;
-          void geocodePromise.then((geo) => {
-            if (geo) {
-              const maxDist = geo.exact ? 400 : 1000;
-              const dist = haversineMeters(geo.lat, geo.lng, pos.coords.latitude, pos.coords.longitude);
-              if (dist > maxDist) return;
-            }
-            updateOrderClienteCoords(orderId, pos.coords.latitude, pos.coords.longitude, true, acc);
-          });
-        },
-        () => undefined,
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-      );
-    }
 
     if (pixOverride && !pixOverride.paid) {
       return newOrder;
@@ -2741,22 +2707,8 @@ function Index() {
       const verifiedGeo = await verifyCheckoutAddressAsync(options);
       if (!verifiedGeo) return;
 
-      const resolvedCoords = verifiedGeo === "ok_gps" ? null : verifiedGeo;
-      const preciseGps =
-        useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150 ? gpsCoords : null;
-      const useGps =
-        preciseGps &&
-          (!resolvedCoords ||
-            haversineMeters(
-              resolvedCoords.lat,
-              resolvedCoords.lng,
-              preciseGps.lat,
-              preciseGps.lng,
-            ) <= 1000)
-          ? preciseGps
-          : null;
-      const activeCoords = useGps ?? resolvedCoords;
-      const resolvedKm = activeCoords
+      const resolvedCoords = verifiedGeo;
+      const resolvedKm = resolvedCoords
         ? Math.max(
           0.2,
           Number(
@@ -2764,8 +2716,8 @@ function Index() {
               (haversineMeters(
                 ADEGA_ORIGIN.lat,
                 ADEGA_ORIGIN.lng,
-                activeCoords.lat,
-                activeCoords.lng,
+                resolvedCoords.lat,
+                resolvedCoords.lng,
               ) *
                 1.25) /
               1000
@@ -2953,8 +2905,7 @@ function Index() {
   // Auto-gera o QR Code Pix inline na sacola quando a aba PIX está ativa e o endereço foi validado,
   // sem roubar foco enquanto o cliente digita e sem criar pedidos fantasmas em outras abas
   const hasVerifiedAddressForAutoPix = Boolean(
-    (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()) ||
-    (useGpsForDelivery && gpsCoords && gpsCoords.accuracy <= 150),
+    geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim(),
   );
   const canAutoStartPix =
     cartOpen &&
@@ -2966,8 +2917,11 @@ function Index() {
     total > 0 &&
     customerName.trim().length >= 2 &&
     customerPhone.replace(/\D/g, "").length >= 10 &&
+    (cepResolved || manualAddressFallback) &&
     street.trim().length >= 3 &&
     addressNumber.trim().length > 0 &&
+    neighborhood.trim().length > 0 &&
+    cityUf.trim().length > 0 &&
     !addressGeoFailed &&
     hasVerifiedAddressForAutoPix;
 
@@ -5840,12 +5794,26 @@ function Index() {
 
                   {/* CEP-first exact location */}
                   <div className="adega-inset space-y-2 rounded-2xl p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-amber-200/95">
+                        Busque primeiro pelo CEP da sua rua
+                      </span>
+                      <a
+                        href="https://buscacepinter.correios.com.br/app/endereco/index.php"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                      >
+                        Não sei meu CEP
+                      </a>
+                    </div>
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
                         <input
+                          ref={cepInputRef}
                           value={cep}
                           onChange={(e) => handleCepChange(e.target.value)}
-                          placeholder="CEP (ex: 01310-100)"
+                          placeholder="CEP da sua rua (ex: 13184-662)"
                           inputMode="numeric"
                           maxLength={9}
                           className="adega-input w-full rounded-xl px-3 py-2 font-mono text-xs outline-none"
@@ -5864,104 +5832,146 @@ function Index() {
                       </button>
                     </div>
                     {cepError && (
-                      <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+                        {cepLookupUnavailable && !addressFieldsUnlocked && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualAddressFallback(true);
+                              setCepError(null);
+                            }}
+                            className="text-[11px] font-bold text-primary underline underline-offset-2"
+                          >
+                            Preencher endereço manualmente
+                          </button>
+                        )}
+                      </div>
                     )}
 
-                    <div className="grid grid-cols-3 gap-2">
-                      <input
-                        value={street}
-                        onChange={(e) => {
-                          setStreet(e.target.value);
-                          setAddressGeoFailed(null);
-                          setCheckoutError(null);
-                          syncCustomAddress(
-                            e.target.value,
-                            addressNumber,
-                            complement,
-                            neighborhood,
-                            cityUf,
-                            cep,
-                          );
-                        }}
-                        placeholder="Rua / Avenida"
-                        className="adega-input col-span-2 rounded-xl px-3 py-2 outline-none"
-                      />
-                      <input
-                        ref={numberInputRef}
-                        value={addressNumber}
-                        onChange={(e) => {
-                          setAddressNumber(e.target.value);
-                          setAddressGeoFailed(null);
-                          setCheckoutError(null);
-                          syncCustomAddress(
-                            street,
-                            e.target.value,
-                            complement,
-                            neighborhood,
-                            cityUf,
-                            cep,
-                          );
-                        }}
-                        placeholder="Número"
-                        className="adega-input rounded-xl px-3 py-2 outline-none"
-                      />
-                    </div>
+                    {!addressFieldsUnlocked ? (
+                      <p className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                        Digite os 8 dígitos do CEP da sua rua para preencher rua, bairro e cidade
+                        automaticamente sem erro de endereço.
+                      </p>
+                    ) : (
+                      <>
+                        {cepResolved && (
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                            <span className="truncate font-semibold">
+                              ✓ CEP {cep}
+                              {cityUf ? ` • ${cityUf}` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => resetCepAndAddress("cart")}
+                              className="shrink-0 font-bold text-emerald-200 underline underline-offset-2 hover:text-white"
+                            >
+                              Trocar CEP
+                            </button>
+                          </div>
+                        )}
+                        {cepInfoNote && (
+                          <p className="text-[11px] font-medium text-amber-200/90">{cepInfoNote}</p>
+                        )}
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        value={neighborhood}
-                        onChange={(e) => {
-                          setNeighborhood(e.target.value);
-                          setAddressGeoFailed(null);
-                          setCheckoutError(null);
-                          syncCustomAddress(
-                            street,
-                            addressNumber,
-                            complement,
-                            e.target.value,
-                            cityUf,
-                            cep,
-                          );
-                        }}
-                        placeholder="Bairro"
-                        className="adega-input rounded-xl px-3 py-2 outline-none"
-                      />
-                      <input
-                        value={complement}
-                        onChange={(e) => {
-                          setComplement(e.target.value);
-                          syncCustomAddress(
-                            street,
-                            addressNumber,
-                            e.target.value,
-                            neighborhood,
-                            cityUf,
-                            cep,
-                          );
-                        }}
-                        placeholder="Complemento / Apto"
-                        className="adega-input rounded-xl px-3 py-2 outline-none"
-                      />
-                    </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <input
+                            value={street}
+                            onChange={(e) => {
+                              setStreet(e.target.value);
+                              setAddressGeoFailed(null);
+                              setCheckoutError(null);
+                              syncCustomAddress(
+                                e.target.value,
+                                addressNumber,
+                                complement,
+                                neighborhood,
+                                cityUf,
+                                cep,
+                              );
+                            }}
+                            placeholder="Rua / Avenida"
+                            className="adega-input col-span-2 rounded-xl px-3 py-2 outline-none"
+                          />
+                          <input
+                            ref={numberInputRef}
+                            value={addressNumber}
+                            onChange={(e) => {
+                              setAddressNumber(e.target.value);
+                              setAddressGeoFailed(null);
+                              setCheckoutError(null);
+                              syncCustomAddress(
+                                street,
+                                e.target.value,
+                                complement,
+                                neighborhood,
+                                cityUf,
+                                cep,
+                              );
+                            }}
+                            placeholder="Número"
+                            className="adega-input rounded-xl px-3 py-2 outline-none"
+                          />
+                        </div>
 
-                    <input
-                      value={cityUf}
-                      onChange={(e) => {
-                        setCityUf(e.target.value);
-                        setAddressGeoFailed(null);
-                        setCheckoutError(null);
-                        syncCustomAddress(
-                          street,
-                          addressNumber,
-                          complement,
-                          neighborhood,
-                          e.target.value,
-                          cep,
-                        );
-                      }}
-                      placeholder="Cidade / UF"
-                      className="adega-input w-full rounded-xl px-3 py-2 outline-none"
-                    />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            value={neighborhood}
+                            onChange={(e) => {
+                              setNeighborhood(e.target.value);
+                              setAddressGeoFailed(null);
+                              setCheckoutError(null);
+                              syncCustomAddress(
+                                street,
+                                addressNumber,
+                                complement,
+                                e.target.value,
+                                cityUf,
+                                cep,
+                              );
+                            }}
+                            placeholder="Bairro"
+                            className="adega-input rounded-xl px-3 py-2 outline-none"
+                          />
+                          <input
+                            value={complement}
+                            onChange={(e) => {
+                              setComplement(e.target.value);
+                              syncCustomAddress(
+                                street,
+                                addressNumber,
+                                e.target.value,
+                                neighborhood,
+                                cityUf,
+                                cep,
+                              );
+                            }}
+                            placeholder="Complemento / Apto"
+                            className="adega-input rounded-xl px-3 py-2 outline-none"
+                          />
+                        </div>
+
+                        <input
+                          value={cityUf}
+                          onChange={(e) => {
+                            setCityUf(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              complement,
+                              neighborhood,
+                              e.target.value,
+                              cep,
+                            );
+                          }}
+                          placeholder="Cidade / UF"
+                          className="adega-input w-full rounded-xl px-3 py-2 outline-none"
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -6343,12 +6353,26 @@ function Index() {
             </div>
 
             <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-amber-200/95">
+                  Busque primeiro pelo CEP da sua rua
+                </span>
+                <a
+                  href="https://buscacepinter.correios.com.br/app/endereco/index.php"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                  Não sei meu CEP
+                </a>
+              </div>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                   <input
+                    ref={modalCepInputRef}
                     value={cep}
                     onChange={(e) => handleCepChange(e.target.value)}
-                    placeholder="CEP (ex: 01310-100)"
+                    placeholder="CEP da sua rua (ex: 13184-662)"
                     inputMode="numeric"
                     maxLength={9}
                     autoFocus
@@ -6369,107 +6393,178 @@ function Index() {
               </div>
 
               {cepError && (
-                <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-destructive">{cepError}</p>
+                  {cepLookupUnavailable && !addressFieldsUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualAddressFallback(true);
+                        setCepError(null);
+                      }}
+                      className="text-[11px] font-bold text-primary underline underline-offset-2"
+                    >
+                      Preencher endereço manualmente
+                    </button>
+                  )}
+                </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  value={street}
-                  onChange={(e) => {
-                    setStreet(e.target.value);
-                    setAddressGeoFailed(null);
-                    setCheckoutError(null);
-                    syncCustomAddress(
-                      e.target.value,
-                      addressNumber,
-                      complement,
-                      neighborhood,
-                      cityUf,
-                      cep,
-                    );
-                  }}
-                  placeholder="Rua / Avenida"
-                  className="adega-input col-span-2 rounded-xl px-3 py-2.5 outline-none"
-                />
-                <input
-                  value={addressNumber}
-                  onChange={(e) => {
-                    setAddressNumber(e.target.value);
-                    setAddressGeoFailed(null);
-                    setCheckoutError(null);
-                    syncCustomAddress(
-                      street,
-                      e.target.value,
-                      complement,
-                      neighborhood,
-                      cityUf,
-                      cep,
-                    );
-                  }}
-                  placeholder="Número"
-                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                />
-              </div>
+              {!addressFieldsUnlocked ? (
+                <p className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+                  Digite os 8 dígitos do CEP da sua rua para preencher rua, bairro e cidade
+                  automaticamente sem erro de endereço.
+                </p>
+              ) : (
+                <>
+                  {cepResolved && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-300">
+                      <span className="truncate font-semibold">
+                        ✓ CEP {cep}
+                        {cityUf ? ` • ${cityUf}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => resetCepAndAddress("modal")}
+                        className="shrink-0 font-bold text-emerald-200 underline underline-offset-2 hover:text-white"
+                      >
+                        Trocar CEP
+                      </button>
+                    </div>
+                  )}
+                  {cepInfoNote && (
+                    <p className="text-[11px] font-medium text-amber-200/90">{cepInfoNote}</p>
+                  )}
 
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={neighborhood}
-                  onChange={(e) => {
-                    setNeighborhood(e.target.value);
-                    setAddressGeoFailed(null);
-                    setCheckoutError(null);
-                    syncCustomAddress(
-                      street,
-                      addressNumber,
-                      complement,
-                      e.target.value,
-                      cityUf,
-                      cep,
-                    );
-                  }}
-                  placeholder="Bairro"
-                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                />
-                <input
-                  value={complement}
-                  onChange={(e) => {
-                    setComplement(e.target.value);
-                    syncCustomAddress(
-                      street,
-                      addressNumber,
-                      e.target.value,
-                      neighborhood,
-                      cityUf,
-                      cep,
-                    );
-                  }}
-                  placeholder="Complemento"
-                  className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                />
-              </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      value={street}
+                      onChange={(e) => {
+                        setStreet(e.target.value);
+                        setAddressGeoFailed(null);
+                        setCheckoutError(null);
+                        setAddressModalError(null);
+                        syncCustomAddress(
+                          e.target.value,
+                          addressNumber,
+                          complement,
+                          neighborhood,
+                          cityUf,
+                          cep,
+                        );
+                      }}
+                      placeholder="Rua / Avenida"
+                      className="adega-input col-span-2 rounded-xl px-3 py-2.5 outline-none"
+                    />
+                    <input
+                      ref={modalNumberInputRef}
+                      value={addressNumber}
+                      onChange={(e) => {
+                        setAddressNumber(e.target.value);
+                        setAddressGeoFailed(null);
+                        setCheckoutError(null);
+                        setAddressModalError(null);
+                        syncCustomAddress(
+                          street,
+                          e.target.value,
+                          complement,
+                          neighborhood,
+                          cityUf,
+                          cep,
+                        );
+                      }}
+                      placeholder="Número"
+                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                    />
+                  </div>
 
-              <input
-                value={cityUf}
-                onChange={(e) => {
-                  setCityUf(e.target.value);
-                  setAddressGeoFailed(null);
-                  setCheckoutError(null);
-                  syncCustomAddress(
-                    street,
-                    addressNumber,
-                    complement,
-                    neighborhood,
-                    e.target.value,
-                    cep,
-                  );
-                }}
-                placeholder="Cidade / UF"
-                className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
-              />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={neighborhood}
+                      onChange={(e) => {
+                        setNeighborhood(e.target.value);
+                        setAddressGeoFailed(null);
+                        setCheckoutError(null);
+                        setAddressModalError(null);
+                        syncCustomAddress(
+                          street,
+                          addressNumber,
+                          complement,
+                          e.target.value,
+                          cityUf,
+                          cep,
+                        );
+                      }}
+                      placeholder="Bairro"
+                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                    />
+                    <input
+                      value={complement}
+                      onChange={(e) => {
+                        setComplement(e.target.value);
+                        syncCustomAddress(
+                          street,
+                          addressNumber,
+                          e.target.value,
+                          neighborhood,
+                          cityUf,
+                          cep,
+                        );
+                      }}
+                      placeholder="Complemento"
+                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                    />
+                  </div>
+
+                  <input
+                    value={cityUf}
+                    onChange={(e) => {
+                      setCityUf(e.target.value);
+                      setAddressGeoFailed(null);
+                      setCheckoutError(null);
+                      setAddressModalError(null);
+                      syncCustomAddress(
+                        street,
+                        addressNumber,
+                        complement,
+                        neighborhood,
+                        e.target.value,
+                        cep,
+                      );
+                    }}
+                    placeholder="Cidade / UF"
+                    className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
+                  />
+                </>
+              )}
+
+              {addressModalError && (
+                <p className="text-[11px] font-semibold text-destructive">{addressModalError}</p>
+              )}
 
               <button
                 type="button"
-                onClick={() => closeOverlay(() => setAddressModalOpen(false))}
+                onClick={() => {
+                  const cepDigits = cep.replace(/\D/g, "");
+                  if (!manualAddressFallback && (cepDigits.length !== 8 || !cepResolved)) {
+                    setAddressModalError(
+                      "Busque primeiro o CEP da sua rua para preencher o endereço certinho.",
+                    );
+                    modalCepInputRef.current?.focus();
+                    return;
+                  }
+                  if (!street.trim() || !addressNumber.trim()) {
+                    setAddressModalError("Informe a rua e o número da casa.");
+                    modalNumberInputRef.current?.focus();
+                    return;
+                  }
+                  if (!neighborhood.trim() || !cityUf.trim()) {
+                    setAddressModalError("Confira o bairro e a cidade/UF.");
+                    return;
+                  }
+                  setAddressModalError(null);
+                  closeOverlay(() => setAddressModalOpen(false));
+                }}
                 className="adega-btn-primary mt-2 w-full rounded-full py-3 text-sm font-extrabold"
               >
                 Confirmar Localização

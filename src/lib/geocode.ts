@@ -91,6 +91,67 @@ export function isMatchingStreetName(requestedStreet: string, candidateStreet: s
   return reqInCand === reqTokens.length && candInReq / candTokens.length >= 0.75;
 }
 
+const BAIRRO_PREFIX_RE =
+  /^(?:jardim|jd\.?|parque|pq\.?|vila|vl\.?|residencial|res\.?|chacara|ch\.?|loteamento|lot\.?|conjunto|conj\.?|nucleo|nuc\.?|recreio|rec\.?|sitio|sit\.?|fazenda|faz\.?)(?:\s+|$)/i;
+
+function extractBairroCoreTokens(bairro: string): string[] {
+  const norm = normalizeText(bairro).replace(BAIRRO_PREFIX_RE, "").trim();
+  if (!norm) return [];
+  return norm
+    .split(" ")
+    .map((t) => STREET_ABBREVIATIONS[t] ?? t)
+    .filter((t) => t.length > 0 && !PT_STOPWORDS.has(t));
+}
+
+function isMatchingBairro(requestedBairro: string, candidateBairro?: string): boolean {
+  if (!requestedBairro || !candidateBairro) return false;
+  const reqNorm = normalizeText(requestedBairro);
+  const candNorm = normalizeText(candidateBairro);
+  if (!reqNorm || !candNorm) return false;
+  if (candNorm.includes(reqNorm) || reqNorm.includes(candNorm)) return true;
+
+  const reqTokens = extractBairroCoreTokens(requestedBairro);
+  const candTokens = extractBairroCoreTokens(candidateBairro);
+  if (reqTokens.length === 0 || candTokens.length === 0) return false;
+  const candSet = new Set(candTokens);
+  const overlap = reqTokens.filter((t) => candSet.has(t)).length;
+  return overlap === reqTokens.length || overlap / Math.min(reqTokens.length, candTokens.length) >= 0.75;
+}
+
+function hasConflictingBairro(requestedBairro: string, candidateBairro?: string): boolean {
+  if (!requestedBairro || !candidateBairro) return false;
+  if (isMatchingBairro(requestedBairro, candidateBairro)) return false;
+  const reqTokens = extractBairroCoreTokens(requestedBairro);
+  const candTokens = extractBairroCoreTokens(candidateBairro);
+  if (reqTokens.length === 0 || candTokens.length === 0) return false;
+  const candSet = new Set(candTokens);
+  return !reqTokens.some((t) => candSet.has(t));
+}
+
+function inferLocalCityFromCep(cep: string): string {
+  const digits = cep.replace(/\D/g, "");
+  if (digits.length !== 8) return "";
+  const prefix5 = Number.parseInt(digits.slice(0, 5), 10);
+  if (!Number.isFinite(prefix5)) return "";
+  // Faixas oficiais dos Correios na região:
+  // Sumaré/SP: 13170-000 a 13182-999 | Hortolândia/SP: 13183-000 a 13189-999
+  if (prefix5 >= 13170 && prefix5 <= 13182) return "Sumaré";
+  if (prefix5 >= 13183 && prefix5 <= 13189) return "Hortolândia";
+  return "";
+}
+
+function hasConflictingCepCity(requestedCep: string, candidatePostcode?: string): boolean {
+  const reqDigits = requestedCep.replace(/\D/g, "");
+  const candDigits = (candidatePostcode ?? "").replace(/\D/g, "");
+  if (reqDigits.length !== 8 || candDigits.length !== 8) return false;
+  const reqCity = inferLocalCityFromCep(reqDigits);
+  const candCity = inferLocalCityFromCep(candDigits);
+  if (reqCity && candCity && reqCity !== candCity) return true;
+  // Prefixos de 3 dígitos diferentes indicam regiões/cidades completamente distintas
+  if (reqDigits.slice(0, 3) !== candDigits.slice(0, 3)) return true;
+  return false;
+}
+
 function isMatchingCity(requestedCity: string, candidateCity?: string): boolean {
   if (!requestedCity || !candidateCity) return true;
   const req = normalizeText(requestedCity);
@@ -181,9 +242,13 @@ interface NominatimItem {
     house_number?: string;
     road?: string;
     pedestrian?: string;
+    suburb?: string;
+    neighbourhood?: string;
     city?: string;
     town?: string;
     municipality?: string;
+    county?: string;
+    postcode?: string;
   };
 }
 
@@ -196,6 +261,8 @@ interface PhotonFeature {
     district?: string;
     locality?: string;
     city?: string;
+    county?: string;
+    postcode?: string;
     state?: string;
     countrycode?: string;
     extent?: [number, number, number, number];
@@ -242,13 +309,18 @@ async function photonSearch(query: string, biasToHortolandia: boolean): Promise<
   }
 }
 
+interface PhotonEvalResult extends GeocodeResult {
+  bairroMatch: boolean;
+  cityConfirmed: boolean;
+}
+
 function evaluatePhotonFeatures(
   features: PhotonFeature[],
   a: ParsedAddress,
   city: string,
-): GeocodeResult | null {
+): PhotonEvalResult | null {
   const normNumber = a.number.trim().toLowerCase();
-  const normBairro = normalizeText(a.bairro);
+  const reqCepDigits = a.cep.replace(/\D/g, "");
 
   interface Candidate {
     lat: number;
@@ -256,6 +328,8 @@ function evaluatePhotonFeatures(
     exact: boolean;
     streetName: string;
     bairroMatch: boolean;
+    postcodeMatch: boolean;
+    cityConfirmed: boolean;
     extent?: [number, number, number, number];
   }
 
@@ -269,6 +343,8 @@ function evaluatePhotonFeatures(
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
     if (p.countrycode && p.countrycode.toUpperCase() !== "BR") continue;
     if (!isMatchingCity(city, p.city)) continue;
+    if (!p.city && p.county && !isMatchingCity(city, p.county)) continue;
+    if (hasConflictingCepCity(reqCepDigits, p.postcode)) continue;
     if (
       !p.city &&
       normalizeText(city).includes("hortolandia") &&
@@ -280,10 +356,23 @@ function evaluatePhotonFeatures(
     const candidateStreet = p.street || (p.type === "street" ? p.name : "") || "";
     if (!candidateStreet || !isMatchingStreetName(a.street, candidateStreet)) continue;
 
+    const candBairroRaw = `${p.district ?? ""} ${p.locality ?? ""}`.trim();
+    // Se Photon omitiu a cidade, rejeita candidatos de bairro explicitamente conflitante
+    // (ex.: rua homônima na Vila Real/Hortolândia quando o cliente pediu Sumaré).
+    if (!p.city && a.bairro && candBairroRaw && hasConflictingBairro(a.bairro, candBairroRaw)) {
+      continue;
+    }
+
     const houseNum = (p.housenumber ?? "").trim().toLowerCase();
     const exact = Boolean(normNumber && houseNum && houseNum === normNumber);
-    const candBairro = normalizeText(`${p.district ?? ""} ${p.locality ?? ""}`);
-    const bairroMatch = Boolean(normBairro && candBairro && candBairro.includes(normBairro));
+    const bairroMatch = isMatchingBairro(a.bairro, candBairroRaw);
+    const candCepDigits = (p.postcode ?? "").replace(/\D/g, "");
+    const postcodeMatch = Boolean(
+      reqCepDigits.length === 8 &&
+        candCepDigits.length === 8 &&
+        (candCepDigits === reqCepDigits || candCepDigits.slice(0, 5) === reqCepDigits.slice(0, 5)),
+    );
+    const cityConfirmed = Boolean(p.city && isMatchingCity(city, p.city));
 
     matched.push({
       lat,
@@ -291,19 +380,30 @@ function evaluatePhotonFeatures(
       exact,
       streetName: candidateStreet,
       bairroMatch,
+      postcodeMatch,
+      cityConfirmed,
       ...(Array.isArray(p.extent) && p.extent.length === 4 ? { extent: p.extent } : {}),
     });
   }
 
   if (matched.length === 0) return null;
 
-  // Calcula extensão total da rua somando todos os trechos encontrados
+  // Prioriza candidatos que confirmam CEP e/ou bairro antes de escolher número exato,
+  // evitando que um número exato em outro bairro (ex.: Vila Real) vença o bairro correto.
+  const postcodePool = matched.some((m) => m.postcodeMatch)
+    ? matched.filter((m) => m.postcodeMatch)
+    : matched;
+  const preferredPool = postcodePool.some((m) => m.bairroMatch)
+    ? postcodePool.filter((m) => m.bairroMatch)
+    : postcodePool;
+
+  // Calcula extensão total da rua apenas dentro do pool preferencial
   let minLat = Number.POSITIVE_INFINITY;
   let maxLat = Number.NEGATIVE_INFINITY;
   let minLng = Number.POSITIVE_INFINITY;
   let maxLng = Number.NEGATIVE_INFINITY;
 
-  for (const m of matched) {
+  for (const m of preferredPool) {
     if (m.extent) {
       const [extMinLng, extMaxLat, extMaxLng, extMinLat] = m.extent;
       minLng = Math.min(minLng, extMinLng, extMaxLng);
@@ -323,20 +423,18 @@ function evaluatePhotonFeatures(
       ? Math.round(approxMeters(minLat, minLng, maxLat, maxLng))
       : undefined;
 
-  const exactHit = matched.find((m) => m.exact && m.bairroMatch) ?? matched.find((m) => m.exact);
+  const exactHit = preferredPool.find((m) => m.exact);
   if (exactHit) {
     return {
       lat: exactHit.lat,
       lng: exactHit.lng,
       exact: true,
+      bairroMatch: exactHit.bairroMatch,
+      cityConfirmed: exactHit.cityConfirmed,
       ...(streetSpanMeters !== undefined ? { streetSpanMeters } : {}),
       matchedStreet: exactHit.streetName,
     };
   }
-
-  const preferredPool = matched.some((m) => m.bairroMatch)
-    ? matched.filter((m) => m.bairroMatch)
-    : matched;
 
   const midLat = (minLat + maxLat) / 2;
   const midLng = (minLng + maxLng) / 2;
@@ -354,6 +452,8 @@ function evaluatePhotonFeatures(
     lat: best.lat,
     lng: best.lng,
     exact: false,
+    bairroMatch: best.bairroMatch,
+    cityConfirmed: best.cityConfirmed,
     ...(streetSpanMeters !== undefined ? { streetSpanMeters } : {}),
     matchedStreet: best.streetName,
   };
@@ -404,6 +504,12 @@ function toNominatimResult(
 
   const itemCity = item.address?.city || item.address?.town || item.address?.municipality || "";
   if (itemCity && !isMatchingCity(city, itemCity)) return null;
+  if (!itemCity && item.address?.county && !isMatchingCity(city, item.address.county)) return null;
+  if (hasConflictingCepCity(a.cep, item.address?.postcode)) return null;
+  const itemBairro = `${item.address?.suburb ?? ""} ${item.address?.neighbourhood ?? ""}`.trim();
+  if (!itemCity && a.bairro && itemBairro && hasConflictingBairro(a.bairro, itemBairro)) {
+    return null;
+  }
   if (
     !itemCity &&
     normalizeText(city).includes("hortolandia") &&
@@ -596,9 +702,18 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
   const task = (async (): Promise<GeocodeResult | null> => {
     const a = parseAppAddress(raw);
     if (!a.street || extractStreetCoreTokens(a.street).length === 0) return null;
-    const city = a.city || "Hortolândia";
+    const inferredCepCity = inferLocalCityFromCep(a.cep);
+    const city = a.city || inferredCepCity || (a.cep ? "" : "Hortolândia");
     const state = a.uf || "SP";
     const biasToHortolandia = normalizeText(city).includes("hortolandia");
+
+    const toPublicResult = (r: PhotonEvalResult): GeocodeResult => ({
+      lat: r.lat,
+      lng: r.lng,
+      exact: r.exact,
+      ...(r.streetSpanMeters !== undefined ? { streetSpanMeters: r.streetSpanMeters } : {}),
+      ...(r.matchedStreet ? { matchedStreet: r.matchedStreet } : {}),
+    });
 
     const remember = (res: GeocodeResult | null): GeocodeResult | null => {
       if (!res) return null;
@@ -609,6 +724,12 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       geocodeCache.set(cacheKey, res);
       return res;
     };
+
+    // Se há CEP válido mas sem cidade explícita fora das faixas locais, resolve primeiro pelo CEP oficial
+    if (!city && a.cep) {
+      const cepFirst = await fetchCepFallbackGeocode(a, "", state, false);
+      if (cepFirst) return remember(cepFirst);
+    }
 
     // 1) Busca no Photon com endereço completo (encontra casa exata ou rua com extensão)
     const photonQuery = [a.street, a.number, a.bairro, city, state].filter(Boolean).join(", ");
@@ -636,8 +757,8 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       }
     }
 
-    if (photonHit?.exact) {
-      return remember(photonHit);
+    if (photonHit?.exact && (photonHit.bairroMatch || !a.bairro)) {
+      return remember(toPublicResult(photonHit));
     }
 
     // 2) Tenta achar número exato da casa no Nominatim (timeout curto para não travar se der 429)
@@ -646,7 +767,7 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
         await nominatim(
           {
             street: `${a.number} ${a.street}`,
-            city,
+            ...(city ? { city } : {}),
             state,
             ...(a.cep ? { postalcode: a.cep } : {}),
             country: "Brasil",
@@ -667,24 +788,47 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
       }
     }
 
-    // 3) Se Photon já encontrou a rua validada, retorna imediatamente (ex: Rua do Ancis, Rua Bicudo do Norte)
-    if (photonHit) {
-      return remember(photonHit);
+    // 3) Se Photon já encontrou a rua validada com bairro/cidade confirmados, retorna imediatamente
+    if (photonHit && (photonHit.bairroMatch || !a.bairro || !a.cep)) {
+      return remember(toPublicResult(photonHit));
     }
 
-    // 4) Fallbacks Nominatim por rua (somente se casar com o nome da rua)
+    // 4) Fallbacks Nominatim por rua (priorizando postalcode quando CEP foi informado)
+    let triedCepFallback = false;
     if (a.cep) {
       const cepStreet = toNominatimResult(
-        await nominatim({ street: a.street, city, state, postalcode: a.cep, country: "Brasil" }),
+        await nominatim({
+          street: a.street,
+          ...(city ? { city } : {}),
+          state,
+          postalcode: a.cep,
+          country: "Brasil",
+        }),
         a,
         city,
         false,
       );
       if (cepStreet) return remember({ ...cepStreet, exact: false });
+
+      // Se Photon achou a rua sem confirmar o bairro, confirma coordenadas direto pelo CEP oficial
+      if (photonHit) {
+        triedCepFallback = true;
+        const cepOfficial = await fetchCepFallbackGeocode(a, city, state, biasToHortolandia);
+        if (cepOfficial) return remember(cepOfficial);
+      }
+    }
+
+    if (photonHit) {
+      return remember(toPublicResult(photonHit));
     }
 
     const streetOnly = toNominatimResult(
-      await nominatim({ street: a.street, city, state, country: "Brasil" }),
+      await nominatim({
+        street: a.street,
+        ...(city ? { city } : {}),
+        state,
+        country: "Brasil",
+      }),
       a,
       city,
       false,
@@ -700,8 +844,11 @@ export async function geocodeAppAddress(raw: string): Promise<GeocodeResult | nu
     if (fallback) return remember(fallback);
 
     // 5) Fallback por CEP oficial (AwesomeAPI / BrasilAPI v2) para travessas/vias ainda não mapeadas no OSM
-    const cepFallback = await fetchCepFallbackGeocode(a, city, state, biasToHortolandia);
-    return remember(cepFallback);
+    if (!triedCepFallback) {
+      const cepFallback = await fetchCepFallbackGeocode(a, city, state, biasToHortolandia);
+      return remember(cepFallback);
+    }
+    return null;
   })();
 
   inflightGeocode.set(cacheKey, task);

@@ -467,4 +467,112 @@ describe("geocodeAppAddress resilience (Photon + Nominatim fallback)", () => {
       isMatchingStreetName("Pç. da Matriz", "Praça da Matriz - lado par"),
     ).toBe(true);
   });
+
+  it("never routes a Sumaré address to a homonymous street in Vila Real (Hortolândia) when Photon omits city or has exact house number in wrong bairro", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("photon.komoot.io")) {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              // Candidato falso: mesma rua e mesmo número na Vila Real (Hortolândia) sem p.city!
+              {
+                type: "Feature",
+                properties: {
+                  type: "house",
+                  street: "Rua São Paulo",
+                  housenumber: "150",
+                  district: "Vila Real",
+                  postcode: "13183-100",
+                  state: "São Paulo",
+                  countrycode: "BR",
+                },
+                geometry: { type: "Point", coordinates: [-47.2045, -22.8591] },
+              },
+              // Candidato correto: Sumaré, Jardim Picerno
+              {
+                type: "Feature",
+                properties: {
+                  type: "street",
+                  name: "Rua São Paulo",
+                  district: "Jardim Picerno",
+                  city: "Sumaré",
+                  postcode: "13173-200",
+                  state: "São Paulo",
+                  countrycode: "BR",
+                },
+                geometry: { type: "Point", coordinates: [-47.2741, -22.8214] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("nominatim.openstreetmap.org")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const result = await geocodeAppAddress(
+      "Rua São Paulo, 150 • Jardim Picerno - Sumaré/SP • CEP 13173-200",
+    );
+
+    expect(result).not.toBeNull();
+    expect(result?.lat).toBeCloseTo(-22.8214, 4);
+    expect(result?.lng).toBeCloseTo(-47.2741, 4);
+  });
+
+  it("infers Sumaré from Sumaré CEP range (13170-13182) instead of defaulting to Hortolândia when city is omitted", async () => {
+    const requestedUrls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes("photon.komoot.io")) {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                type: "Feature",
+                properties: {
+                  type: "street",
+                  name: "Rua Paraná",
+                  district: "Vila Real",
+                  city: "Hortolândia",
+                  countrycode: "BR",
+                },
+                geometry: { type: "Point", coordinates: [-47.205, -22.858] },
+              },
+              {
+                type: "Feature",
+                properties: {
+                  type: "street",
+                  name: "Rua Paraná",
+                  district: "Parque Bandeirantes",
+                  city: "Sumaré",
+                  countrycode: "BR",
+                },
+                geometry: { type: "Point", coordinates: [-47.268, -22.823] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("nominatim.openstreetmap.org")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const result = await geocodeAppAddress("Rua Paraná, 80 • CEP 13175-120");
+    expect(result).not.toBeNull();
+    expect(result?.lat).toBeCloseTo(-22.823, 3);
+    expect(result?.lng).toBeCloseTo(-47.268, 3);
+    expect(requestedUrls.some((u) => u.includes("photon.komoot.io") && u.includes("Sumar"))).toBe(
+      true,
+    );
+  });
 });
