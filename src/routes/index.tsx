@@ -3041,6 +3041,14 @@ function Index() {
   }, [awaitingOnlineOrdersKey, pendingPixOrderId]);
 
   useEffect(() => {
+    if (!confirmedOrder) return;
+    const synced = orders.find((o) => o.id === confirmedOrder.id);
+    if (synced && synced.codigo !== confirmedOrder.codigo) {
+      setConfirmedOrder(synced);
+    }
+  }, [confirmedOrder, orders]);
+
+  useEffect(() => {
     if (
       !confirmedOrder ||
       !isAwaitingOnlinePayment(confirmedOrder) ||

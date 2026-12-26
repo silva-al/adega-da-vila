@@ -3,6 +3,8 @@ import {
   Bell,
   Bike,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   MapPin,
   Clock,
   MessageCircle,
@@ -114,6 +116,7 @@ function SepararPedidosContent() {
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
   const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
@@ -133,6 +136,7 @@ function SepararPedidosContent() {
       (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
 
     setConfirmCancelId(null);
+    setExpandedOrderId((prev) => (prev === order.id ? null : prev));
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
@@ -251,6 +255,7 @@ function SepararPedidosContent() {
       delete next[order.id];
       return next;
     });
+    setExpandedOrderId((prev) => (prev === order.id ? null : prev));
     notify(`Pedido ${order.codigo} enviado para o Motoboy!`);
   };
 
@@ -262,6 +267,7 @@ function SepararPedidosContent() {
       (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
 
     setConfirmCancelId(null);
+    setExpandedOrderId((prev) => (prev === order.id ? null : prev));
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
@@ -377,269 +383,331 @@ function SepararPedidosContent() {
             const checkedCount = order.itens.filter((_, idx) => Boolean(checkedMap[idx])).length;
             const totalItems = order.itens.length;
             const progressPct = totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
+            const isExpanded = expandedOrderId === order.id;
+            const itemsPreview = order.itens
+              .map((it) => `${it.qty}x ${it.name}`)
+              .join(" • ");
+            const totalUnits = order.itens.reduce((acc, it) => acc + it.qty, 0);
 
             return (
               <article
                 key={order.id}
-                className="adega-card-premium rounded-3xl p-4 sm:p-5"
+                className={`rounded-2xl transition ${
+                  isExpanded
+                    ? "adega-card-premium rounded-3xl p-4 sm:p-5"
+                    : "adega-card adega-card-hover overflow-hidden border border-primary/35 bg-card/95"
+                }`}
               >
-                {/* Cabeçalho: Código, Cliente e Valor */}
-                <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3.5">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-lg font-black tracking-tight text-primary">
-                        {order.codigo}
+                {/* Card compacto estilo notificação (toque para abrir/fechar o pedido completo) */}
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => {
+                    setConfirmCancelId(null);
+                    setExpandedOrderId((prev) => (prev === order.id ? null : order.id));
+                  }}
+                  className={`flex w-full items-center justify-between gap-3 text-left transition ${
+                    isExpanded
+                      ? "border-b border-white/[0.08] pb-3.5"
+                      : "px-3.5 py-3"
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-primary/40 bg-primary/15 text-primary">
+                      <Package className="h-4 w-4" />
+                      {checkedCount < totalItems && (
+                        <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-background" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-sm font-black tracking-tight text-primary sm:text-base">
+                          {order.codigo}
+                        </span>
+                        <span className="truncate text-xs font-extrabold text-foreground sm:text-sm">
+                          • {order.cliente.nome}
+                        </span>
+                        {order.criadoEm && (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-muted-foreground">
+                            <Clock className="h-2.5 w-2.5" />
+                            {formatElapsed(order.criadoEm, now)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground">
+                        {isExpanded
+                          ? formatPaymentLabel(order)
+                          : `${totalUnits} ${totalUnits === 1 ? "un." : "uns."} (${itemsPreview})`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div className="text-right">
+                      <span className="tabular-price block font-display text-sm font-black text-primary sm:text-base">
+                        {brl(order.total)}
                       </span>
+                      <span
+                        className={`tabular-price inline-block rounded-full px-1.5 py-0.2 text-[9px] font-extrabold ${
+                          checkedCount === totalItems && totalItems > 0
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-primary/15 text-primary"
+                        }`}
+                      >
+                        {checkedCount}/{totalItems} conf.
+                      </span>
+                    </div>
+                    <span className="grid h-7 w-7 place-items-center rounded-full border border-white/10 bg-white/[0.05] text-muted-foreground">
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-primary" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </span>
+                  </div>
+                </button>
+
+                {/* Tela completa do pedido (só aparece quando clicar na notificação) */}
+                {isExpanded && (
+                  <div>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
                       <span className="rounded-full border border-primary/35 bg-primary/15 px-2.5 py-0.5 text-[10px] font-extrabold text-primary">
                         {formatPaymentLabel(order)}
                       </span>
-                    </div>
-                    <p className="mt-1.5 text-sm font-extrabold text-foreground">
-                      {order.cliente.nome}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-bold text-muted-foreground">
-                      {order.criadoEm && (
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {formatElapsed(order.criadoEm, now)}
+                      <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground">
+                        <span className="tabular-price text-[10px] font-bold">
+                          Frete {brl(order.frete)}
                         </span>
-                      )}
-                      {(() => {
-                        const waDigits = formatBrazilWhatsAppDigits(order.cliente.telefone ?? "");
-                        if (!waDigits) return null;
-                        return (
-                          <a
-                            href={`https://wa.me/${waDigits}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            <span>{order.cliente.telefone}</span>
-                          </a>
-                        );
-                      })()}
+                        {(() => {
+                          const waDigits = formatBrazilWhatsAppDigits(
+                            order.cliente.telefone ?? "",
+                          );
+                          if (!waDigits) return null;
+                          return (
+                            <a
+                              href={`https://wa.me/${waDigits}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/25"
+                            >
+                              <MessageCircle className="h-3 w-3" />
+                              <span>WhatsApp ({order.cliente.telefone})</span>
+                            </a>
+                          );
+                        })()}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="text-right">
-                    <span className="tabular-price block font-display text-lg font-black text-primary">
-                      {brl(order.total)}
-                    </span>
-                    <span className="tabular-price text-[10px] font-bold text-muted-foreground">
-                      Frete {brl(order.frete)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Endereço do Cliente */}
-                {typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0 && (
-                  <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-3.5 py-2.5 text-xs font-extrabold text-amber-200">
-                    💵 Cliente pediu troco para{" "}
-                    <span className="tabular-price text-amber-300">
-                      {brl(order.cliente.trocoPara)}
-                    </span>{" "}
-                    → enviar{" "}
-                    <span className="tabular-price underline">
-                      {brl(Math.max(0, order.cliente.trocoPara - order.total))}
-                    </span>{" "}
-                    de troco com o motoboy
-                  </div>
-                )}
-                <div className="adega-inset mt-3.5 rounded-2xl p-3.5 text-xs">
-                  <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-                      <MapPin className="h-3.5 w-3.5" />
-                    </span>
-                    <div>
-                      <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
-                        Endereço de Entrega
-                      </p>
-                      <p className="mt-0.5 text-xs font-bold leading-snug text-foreground">
-                        {order.cliente.endereco}
-                      </p>
+                    {/* Endereço do Cliente */}
+                    {typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0 && (
+                      <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-3.5 py-2.5 text-xs font-extrabold text-amber-200">
+                        💵 Cliente pediu troco para{" "}
+                        <span className="tabular-price text-amber-300">
+                          {brl(order.cliente.trocoPara)}
+                        </span>{" "}
+                        → enviar{" "}
+                        <span className="tabular-price underline">
+                          {brl(Math.max(0, order.cliente.trocoPara - order.total))}
+                        </span>{" "}
+                        de troco com o motoboy
+                      </div>
+                    )}
+                    <div className="adega-inset mt-3 rounded-2xl p-3.5 text-xs">
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
+                          <MapPin className="h-3.5 w-3.5" />
+                        </span>
+                        <div>
+                          <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+                            Endereço de Entrega
+                          </p>
+                          <p className="mt-0.5 text-xs font-bold leading-snug text-foreground">
+                            {order.cliente.endereco}
+                          </p>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* Itens do Pedido para Separar */}
-                <div className="adega-inset mt-3 rounded-2xl p-3.5 text-xs">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
-                      Pedido para separar
-                    </p>
-                    <span
-                      className={`tabular-price rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                        checkedCount === totalItems && totalItems > 0
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-primary/15 text-primary"
-                      }`}
-                    >
-                      {checkedCount}/{totalItems} conferidos
-                    </span>
-                  </div>
-                  <div className="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-primary to-emerald-400 transition-all duration-300"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    {order.itens.map((it, idx) => {
-                      const isChecked = Boolean(checkedMap[idx]);
-                      const catalogItem = productById.get(it.productId);
-                      const isComboOrder = it.name.includes("(") && it.name.includes(")");
-                      return (
-                        <button
-                          key={`${order.id}-${it.productId}-${idx}`}
-                          type="button"
-                          role="checkbox"
-                          aria-checked={isChecked}
-                          onClick={() => toggleItemChecked(order.id, idx)}
-                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
-                            isChecked
-                              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-100"
-                              : "border-white/[0.1] bg-card/85 text-foreground hover:border-primary/50"
+                    {/* Itens do Pedido para Separar */}
+                    <div className="adega-inset mt-3 rounded-2xl p-3.5 text-xs">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+                          Pedido para separar
+                        </p>
+                        <span
+                          className={`tabular-price rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            checkedCount === totalItems && totalItems > 0
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-primary/15 text-primary"
                           }`}
                         >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-black transition ${
+                          {checkedCount}/{totalItems} conferidos
+                        </span>
+                      </div>
+                      <div className="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-primary to-emerald-400 transition-all duration-300"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        {order.itens.map((it, idx) => {
+                          const isChecked = Boolean(checkedMap[idx]);
+                          const catalogItem = productById.get(it.productId);
+                          const isComboOrder = it.name.includes("(") && it.name.includes(")");
+                          return (
+                            <button
+                              key={`${order.id}-${it.productId}-${idx}`}
+                              type="button"
+                              role="checkbox"
+                              aria-checked={isChecked}
+                              onClick={() => toggleItemChecked(order.id, idx)}
+                              className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
                                 isChecked
-                                  ? "border-emerald-400 bg-emerald-500 text-black"
-                                  : "border-white/30 bg-background/80"
+                                  ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-100"
+                                  : "border-white/[0.1] bg-card/85 text-foreground hover:border-primary/50"
                               }`}
                             >
-                              {isChecked ? "✓" : ""}
-                            </span>
-
-                            {catalogItem?.image ? (
-                              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/15 bg-white p-0.5 shadow-sm">
-                                <img
-                                  src={catalogItem.image}
-                                  alt={it.name}
-                                  className="h-full w-full object-contain"
-                                />
-                              </span>
-                            ) : (
-                              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-lg">
-                                {it.emoji || "🍺"}
-                              </span>
-                            )}
-
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="tabular-price inline-flex shrink-0 items-center rounded-md bg-primary px-1.5 py-0.5 text-xs font-black text-primary-foreground">
-                                  {it.qty}x
-                                </span>
+                              <div className="flex min-w-0 items-center gap-2.5">
                                 <span
-                                  className={`text-xs font-extrabold leading-snug ${
-                                    isChecked ? "line-through opacity-75" : "text-foreground"
+                                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-black transition ${
+                                    isChecked
+                                      ? "border-emerald-400 bg-emerald-500 text-black"
+                                      : "border-white/30 bg-background/80"
                                   }`}
                                 >
-                                  {it.name}
+                                  {isChecked ? "✓" : ""}
                                 </span>
-                              </div>
 
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-muted-foreground">
-                                {catalogItem?.desc && !isComboOrder && (
-                                  <span>{catalogItem.desc}</span>
-                                )}
-                                {catalogItem?.cat && (
-                                  <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.2 text-[9px] font-extrabold text-primary">
-                                    {catalogItem.cat}
+                                {catalogItem?.image ? (
+                                  <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/15 bg-white p-0.5 shadow-sm">
+                                    <img
+                                      src={catalogItem.image}
+                                      alt={it.name}
+                                      className="h-full w-full object-contain"
+                                    />
+                                  </span>
+                                ) : (
+                                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.05] text-lg">
+                                    {it.emoji || "🍺"}
                                   </span>
                                 )}
-                                {catalogItem?.returnable && (
-                                  <span className="rounded bg-emerald-600/25 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-300">
-                                    ♻️ Retornável
-                                  </span>
-                                )}
+
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="tabular-price inline-flex shrink-0 items-center rounded-md bg-primary px-1.5 py-0.5 text-xs font-black text-primary-foreground">
+                                      {it.qty}x
+                                    </span>
+                                    <span
+                                      className={`text-xs font-extrabold leading-snug ${
+                                        isChecked ? "line-through opacity-75" : "text-foreground"
+                                      }`}
+                                    >
+                                      {it.name}
+                                    </span>
+                                  </div>
+
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-muted-foreground">
+                                    {catalogItem?.desc && !isComboOrder && (
+                                      <span>{catalogItem.desc}</span>
+                                    )}
+                                    {catalogItem?.cat && (
+                                      <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.2 text-[9px] font-extrabold text-primary">
+                                        {catalogItem.cat}
+                                      </span>
+                                    )}
+                                    {catalogItem?.returnable && (
+                                      <span className="rounded bg-emerald-600/25 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-300">
+                                        ♻️ Retornável
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </div>
-                          <span className="tabular-price shrink-0 font-bold text-muted-foreground">
-                            {brl(it.price * it.qty)}
+                              <span className="tabular-price shrink-0 font-bold text-muted-foreground">
+                                {brl(it.price * it.qty)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Botão direto: Enviar para o Motoboy (bloqueado até conferir 100% dos itens) */}
+                    {(() => {
+                      const allChecked = totalItems > 0 && checkedCount === totalItems;
+                      const missingCount = Math.max(0, totalItems - checkedCount);
+                      return (
+                        <button
+                          type="button"
+                          disabled={!allChecked || Boolean(releasingIds[order.id])}
+                          onClick={() => handleRelease(order)}
+                          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black transition ${
+                            allChecked
+                              ? "adega-btn-emerald"
+                              : "cursor-not-allowed border border-white/10 bg-white/[0.05] text-muted-foreground opacity-70"
+                          } disabled:opacity-70`}
+                        >
+                          <Send className="h-4 w-4" />
+                          <span>
+                            {allChecked
+                              ? "Enviar para o Motoboy"
+                              : `Confira ${missingCount === 1 ? "o item" : `os ${missingCount} itens`} acima para liberar`}
                           </span>
                         </button>
                       );
-                    })}
-                  </div>
-                </div>
+                    })()}
 
-                {/* Botão direto: Enviar para o Motoboy (bloqueado até conferir 100% dos itens) */}
-                {(() => {
-                  const allChecked = totalItems > 0 && checkedCount === totalItems;
-                  const missingCount = Math.max(0, totalItems - checkedCount);
-                  return (
-                    <button
-                      type="button"
-                      disabled={!allChecked || Boolean(releasingIds[order.id])}
-                      onClick={() => handleRelease(order)}
-                      className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black transition ${
-                        allChecked
-                          ? "adega-btn-emerald"
-                          : "cursor-not-allowed border border-white/10 bg-white/[0.05] text-muted-foreground opacity-70"
-                      } disabled:opacity-70`}
-                    >
-                      <Send className="h-4 w-4" />
-                      <span>
-                        {allChecked
-                          ? "Enviar para o Motoboy"
-                          : `Confira ${missingCount === 1 ? "o item" : `os ${missingCount} itens`} acima para liberar`}
-                      </span>
-                    </button>
-                  );
-                })()}
-
-                {/* Cancelar / Excluir Pedido */}
-                <div className="mt-2.5">
-                  {confirmCancelId === order.id ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-2.5">
-                      <span className="min-w-0 flex-1 text-[11px] font-bold text-destructive">
-                        {order.pagamento?.gateway === "MERCADO_PAGO" &&
-                        order.pagamento?.status === "PAGO"
-                          ? `Cancelar ${order.codigo} e estornar pagamento ao cliente?`
-                          : `Cancelar e excluir o pedido ${order.codigo}?`}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmCancelId(null)}
-                          className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
-                        >
-                          Não
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCancelOrDelete(order)}
-                          className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
-                        >
-                          Sim, cancelar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmCancelId(order.id)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
-                    >
-                      {order.pagamento?.gateway === "MERCADO_PAGO" &&
-                      order.pagamento?.status === "PAGO" ? (
-                        <>
-                          <XCircle className="h-3.5 w-3.5" />
-                          <span>Cancelar Pedido (Estornar)</span>
-                        </>
+                    {/* Cancelar / Excluir Pedido */}
+                    <div className="mt-2.5">
+                      {confirmCancelId === order.id ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-2.5">
+                          <span className="min-w-0 flex-1 text-[11px] font-bold text-destructive">
+                            {order.pagamento?.gateway === "MERCADO_PAGO" &&
+                            order.pagamento?.status === "PAGO"
+                              ? `Cancelar ${order.codigo} e estornar pagamento ao cliente?`
+                              : `Cancelar e excluir o pedido ${order.codigo}?`}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelId(null)}
+                              className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                            >
+                              Não
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCancelOrDelete(order)}
+                              className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                            >
+                              Sim, cancelar
+                            </button>
+                          </div>
+                        </div>
                       ) : (
-                        <>
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>Cancelar / Excluir Pedido</span>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(order.id)}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                        >
+                          {order.pagamento?.gateway === "MERCADO_PAGO" &&
+                          order.pagamento?.status === "PAGO" ? (
+                            <>
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Cancelar Pedido (Estornar)</span>
+                            </>
+                          ) : (
+                            <>
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Cancelar / Excluir Pedido</span>
+                            </>
+                          )}
+                        </button>
                       )}
-                    </button>
-                  )}
-                </div>
+                    </div>
+                  </div>
+                )}
               </article>
             );
           })

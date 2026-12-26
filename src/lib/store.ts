@@ -3463,9 +3463,42 @@ function syncInsertOrderToSupabase(order: Pedido) {
   const client = supabase;
   enqueueOrderWrite(order.id, async () => {
     if (isOrderDeleted(order.id)) return;
+
+    // Numeração sequencial sincronizada com o banco a partir de #0000:
+    // busca os códigos existentes para nunca colidir entre clientes diferentes.
+    let orderToSave = order;
+    try {
+      const { data: existingCodes } = await client
+        .from("orders")
+        .select("id,codigo")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (Array.isArray(existingCodes)) {
+        let maxSeq = -1;
+        for (const row of existingCodes as Array<{ id?: string; codigo?: string }>) {
+          if (!row || row.id === order.id) continue;
+          const parsed = parseSequentialOrderCode(row.codigo);
+          if (parsed !== null && parsed > maxSeq) {
+            maxSeq = parsed;
+          }
+        }
+        const nextCodigo = formatSequentialOrderCode(maxSeq + 1);
+        if (nextCodigo !== order.codigo) {
+          orderToSave = { ...order, codigo: nextCodigo };
+          setState((prev) => ({
+            ...prev,
+            orders: prev.orders.map((o) => (o.id === order.id ? { ...o, codigo: nextCodigo } : o)),
+          }));
+        }
+      }
+    } catch {
+      // Se falhar a leitura prévia, mantém o código sequencial calculado localmente
+    }
+
+    if (isOrderDeleted(order.id)) return;
     const { error } = await client
       .from("orders")
-      .upsert(orderToRow(order), { onConflict: "id" });
+      .upsert(orderToRow(orderToSave), { onConflict: "id" });
     if (error) {
       console.error("Erro ao salvar pedido no Supabase:", error.message);
       return;
@@ -3662,6 +3695,36 @@ function generateUniqueOrderId(): string {
   return `ped-${Date.now()}-${rand}`;
 }
 
+const ORDER_SEQ_EPOCH_ISO = "2026-12-26T00:00:00.000Z";
+
+function parseSequentialOrderCode(codigo?: string): number | null {
+  if (!codigo) return null;
+  const m = codigo.trim().match(/^#(\d+)$/);
+  if (!m) return null;
+  const num = Number.parseInt(m[1]!, 10);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return num;
+}
+
+function formatSequentialOrderCode(seq: number): string {
+  const safe = Math.max(0, Math.floor(seq));
+  return `#${String(safe).padStart(4, "0")}`;
+}
+
+function computeNextLocalSequentialOrderCode(existingOrders: Pedido[]): string {
+  const epochMs = Date.parse(ORDER_SEQ_EPOCH_ISO);
+  let maxSeq = -1;
+  for (const o of existingOrders) {
+    const createdMs = Date.parse(o.criadoEm) || 0;
+    // Ignora códigos aleatórios antigos (4 dígitos >= 1000 criados antes do reset sequencial)
+    const parsed = parseSequentialOrderCode(o.codigo);
+    if (parsed === null) continue;
+    if (parsed >= 1000 && createdMs > 0 && createdMs < epochMs) continue;
+    if (parsed > maxSeq) maxSeq = parsed;
+  }
+  return formatSequentialOrderCode(maxSeq + 1);
+}
+
 export function createNewOrder(params: {
   id?: string;
   nome: string;
@@ -3680,7 +3743,7 @@ export function createNewOrder(params: {
   accuracyMetros?: number;
   trocoPara?: number;
 }): Pedido {
-  const codigo = `#${Math.floor(1000 + Math.random() * 9000)}`;
+  const codigo = computeNextLocalSequentialOrderCode(memoryState.orders);
   const id = params.id ?? generateUniqueOrderId();
   const customerUid = getOrCreateCustomerUid();
   const cliente: Usuario = {

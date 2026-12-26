@@ -104,7 +104,7 @@ beforeEach(() => {
 });
 
 describe("/pedidos", () => {
-  it("ordena FIFO, mostra tempo/WhatsApp, exibe detalhes exatos do produto e bloqueia envio até conferir 100% dos itens", async () => {
+  it("inicia em modo compacto estilo notificação, ordena FIFO e só abre a tela completa ao clicar", async () => {
     h.orders = [
       makeOrder({ id: "new", codigo: "#NOVO", criadoEm: new Date().toISOString() }),
       makeOrder({ id: "old", codigo: "#VELHO" }),
@@ -114,7 +114,14 @@ describe("/pedidos", () => {
     const codes = screen.getAllByText(/^#(NOVO|VELHO)$/).map((el) => el.textContent);
     expect(codes).toEqual(["#VELHO", "#NOVO"]);
     expect(screen.getByText("há 12 min")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /98888-7777/ })[0]).toHaveAttribute(
+
+    // Antes de clicar na notificação, os detalhes e checkboxes ficam fechados (compacto)
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    // Clica no card estilo notificação do #VELHO para abrir a tela completa do pedido
+    fireEvent.click(screen.getByText("#VELHO"));
+
+    expect(screen.getByRole("link", { name: /98888-7777/ })).toHaveAttribute(
       "href",
       "https://wa.me/5511988887777",
     );
@@ -122,15 +129,15 @@ describe("/pedidos", () => {
     expect(screen.getAllByText(/Litrinho retornável trincando/i).length).toBeGreaterThan(0);
 
     // Enquanto faltam itens para conferir, o botão fica bloqueado (disabled)
-    const blockedBtn = screen.getAllByRole("button", {
+    const blockedBtn = screen.getByRole("button", {
       name: /Confira os 2 itens acima para liberar/i,
-    })[0]!;
+    });
     expect(blockedBtn).toBeDisabled();
     fireEvent.click(blockedBtn);
     expect(h.release).not.toHaveBeenCalled();
 
     // Conferindo 1 de 2 -> ainda bloqueado
-    const boxes = screen.getAllByRole("checkbox").slice(0, 2);
+    const boxes = screen.getAllByRole("checkbox");
     fireEvent.click(boxes[0]!);
     expect(
       screen.getByRole("button", { name: /Confira o item acima para liberar/i }),
@@ -158,7 +165,8 @@ describe("/pedidos", () => {
     ];
     await renderRoute("pedidos");
 
-    // 1) Pedido Pagar na Entrega -> exclui após confirmação
+    // 1) Abre o card #CASH e exclui após confirmação
+    fireEvent.click(screen.getByText("#CASH"));
     fireEvent.click(screen.getByRole("button", { name: /Cancelar \/ Excluir Pedido/ }));
     expect(h.deleteOrder).not.toHaveBeenCalled();
     expect(screen.getByText(/Cancelar e excluir o pedido #CASH\?/)).toBeInTheDocument();
@@ -168,7 +176,8 @@ describe("/pedidos", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sim, cancelar/ }));
     expect(h.deleteOrder).toHaveBeenCalledWith("cash");
 
-    // 2) Pedido Pago Online (Mercado Pago) -> cancela e dispara estorno automático
+    // 2) Abre o card #PIX1 Pago Online (Mercado Pago) -> cancela e dispara estorno automático
+    fireEvent.click(screen.getByText("#PIX1"));
     fireEvent.click(screen.getByRole("button", { name: /Cancelar Pedido \(Estornar\)/ }));
     expect(h.cancel).not.toHaveBeenCalled();
     expect(
@@ -179,6 +188,38 @@ describe("/pedidos", () => {
       cancelledBy: "LOJA",
       reason: "Cancelado pela Adega a pedido do cliente",
     });
+  });
+
+  it("gera códigos de pedido sequenciais iniciando exatamente do zero (#0000, #0001, #0002)", async () => {
+    const storeActual = await vi.importActual<typeof import("@/lib/store")>("@/lib/store");
+    storeActual.resetStoreStateForTests();
+    const o0 = storeActual.createNewOrder({
+      nome: "Cliente Zero",
+      telefone: "19999999999",
+      endereco: "Rua A, 1",
+      lat: -22.85,
+      lng: -47.2,
+      metodoPgto: "PAGAR_NA_ENTREGA",
+      subtotal: 10,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 10, qty: 1, emoji: "🍺" }],
+    });
+    const o1 = storeActual.createNewOrder({
+      nome: "Cliente Um",
+      telefone: "19999999999",
+      endereco: "Rua A, 2",
+      lat: -22.85,
+      lng: -47.2,
+      metodoPgto: "PAGAR_NA_ENTREGA",
+      subtotal: 10,
+      frete: 5,
+      distanciaKm: 1.5,
+      itens: [{ productId: 1, name: "Brahma", price: 10, qty: 1, emoji: "🍺" }],
+    });
+    expect(o0.codigo).toBe("#0000");
+    expect(o1.codigo).toBe("#0001");
+    storeActual.resetStoreStateForTests();
   });
 });
 
@@ -255,6 +296,7 @@ describe("/motoboy", () => {
       },
     ];
     const pedidosView = await renderRoute("pedidos");
+    fireEvent.click(screen.getByText("#TR1"));
     expect(screen.getByText(/Cliente pediu troco para/i)).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s*75,00/).length).toBeGreaterThan(0);
     pedidosView.unmount();
