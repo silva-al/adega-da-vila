@@ -1037,6 +1037,11 @@ function Index() {
   const [cepError, setCepError] = useState<string | null>(null);
   const [cepInfoNote, setCepInfoNote] = useState<string | null>(null);
   const [cepResolved, setCepResolved] = useState(false);
+  const [cepLockedFields, setCepLockedFields] = useState<{
+    street: boolean;
+    neighborhood: boolean;
+    cityUf: boolean;
+  }>({ street: false, neighborhood: false, cityUf: false });
   const [cepLookupUnavailable, setCepLookupUnavailable] = useState(false);
   const [manualAddressFallback, setManualAddressFallback] = useState(false);
   const [addressModalError, setAddressModalError] = useState<string | null>(null);
@@ -1494,6 +1499,11 @@ function Index() {
             parsed.cityUf.trim()
           ) {
             setCepResolved(true);
+            setCepLockedFields({
+              street: true,
+              neighborhood: Boolean(typeof parsed.neighborhood === "string" && parsed.neighborhood.trim()),
+              cityUf: true,
+            });
             lastAutoCepFillRef.current = {
               cep: savedCepDigits,
               street: parsed.street.trim(),
@@ -2301,6 +2311,11 @@ function Index() {
       };
       setCep(formatted);
       setCepResolved(true);
+      setCepLockedFields({
+        street: Boolean(nextStreet),
+        neighborhood: Boolean(nextNeighborhood),
+        cityUf: Boolean(nextCityUf),
+      });
       setCepLookupUnavailable(false);
       setManualAddressFallback(false);
       setStreet(resolvedStreet);
@@ -2356,6 +2371,7 @@ function Index() {
     cepAbortRef.current?.abort();
     setCep("");
     setCepResolved(false);
+    setCepLockedFields({ street: false, neighborhood: false, cityUf: false });
     setCepError(null);
     setCepInfoNote(null);
     setCepLookupUnavailable(false);
@@ -2392,6 +2408,7 @@ function Index() {
     setAddressModalError(null);
     if (digits.length < 8 && cepResolved) {
       setCepResolved(false);
+      setCepLockedFields({ street: false, neighborhood: false, cityUf: false });
       setStreet("");
       setAddressNumber("");
       setComplement("");
@@ -5851,17 +5868,21 @@ function Index() {
 
                     {!addressFieldsUnlocked ? (
                       <p className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-                        Digite os 8 dígitos do CEP da sua rua para preencher rua, bairro e cidade
-                        automaticamente sem erro de endereço.
+                        Digite o CEP da sua rua para preencher tudo automaticamente — depois você só
+                        coloca o número da casa ou apartamento.
                       </p>
                     ) : (
                       <>
                         {cepResolved && (
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300">
-                            <span className="truncate font-semibold">
-                              ✓ CEP {cep}
-                              {cityUf ? ` • ${cityUf}` : ""}
-                            </span>
+                          <div className="flex items-start justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+                            <div className="min-w-0">
+                              <p className="truncate font-bold text-emerald-300">
+                                ✓ {street || `CEP ${cep}`}
+                              </p>
+                              <p className="truncate text-[10px] text-emerald-200/85">
+                                {[neighborhood, cityUf, `CEP ${cep}`].filter(Boolean).join(" • ")}
+                              </p>
+                            </div>
                             <button
                               type="button"
                               onClick={() => resetCepAndAddress("cart")}
@@ -5875,101 +5896,167 @@ function Index() {
                           <p className="text-[11px] font-medium text-amber-200/90">{cepInfoNote}</p>
                         )}
 
-                        <div className="grid grid-cols-3 gap-2">
-                          <input
-                            value={street}
-                            onChange={(e) => {
-                              setStreet(e.target.value);
-                              setAddressGeoFailed(null);
-                              setCheckoutError(null);
-                              syncCustomAddress(
-                                e.target.value,
-                                addressNumber,
-                                complement,
-                                neighborhood,
-                                cityUf,
-                                cep,
-                              );
-                            }}
-                            placeholder="Rua / Avenida"
-                            className="adega-input col-span-2 rounded-xl px-3 py-2 outline-none"
-                          />
-                          <input
-                            ref={numberInputRef}
-                            value={addressNumber}
-                            onChange={(e) => {
-                              setAddressNumber(e.target.value);
-                              setAddressGeoFailed(null);
-                              setCheckoutError(null);
-                              syncCustomAddress(
-                                street,
-                                e.target.value,
-                                complement,
-                                neighborhood,
-                                cityUf,
-                                cep,
-                              );
-                            }}
-                            placeholder="Número"
-                            className="adega-input rounded-xl px-3 py-2 outline-none"
-                          />
-                        </div>
+                        {cepResolved && cepLockedFields.street && cepLockedFields.cityUf ? (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                ref={numberInputRef}
+                                value={addressNumber}
+                                onChange={(e) => {
+                                  setAddressNumber(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    street,
+                                    e.target.value,
+                                    complement,
+                                    neighborhood,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Número da casa *"
+                                className="adega-input rounded-xl border-primary/40 px-3 py-2.5 font-semibold outline-none"
+                              />
+                              <input
+                                value={complement}
+                                onChange={(e) => {
+                                  setComplement(e.target.value);
+                                  syncCustomAddress(
+                                    street,
+                                    addressNumber,
+                                    e.target.value,
+                                    neighborhood,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Apto / Complemento"
+                                className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                              />
+                            </div>
+                            {!cepLockedFields.neighborhood && (
+                              <input
+                                value={neighborhood}
+                                onChange={(e) => {
+                                  setNeighborhood(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    street,
+                                    addressNumber,
+                                    complement,
+                                    e.target.value,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Bairro"
+                                className="adega-input w-full rounded-xl px-3 py-2 outline-none"
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-3 gap-2">
+                              <input
+                                value={street}
+                                onChange={(e) => {
+                                  setStreet(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    e.target.value,
+                                    addressNumber,
+                                    complement,
+                                    neighborhood,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Rua / Avenida"
+                                className="adega-input col-span-2 rounded-xl px-3 py-2 outline-none"
+                              />
+                              <input
+                                ref={numberInputRef}
+                                value={addressNumber}
+                                onChange={(e) => {
+                                  setAddressNumber(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    street,
+                                    e.target.value,
+                                    complement,
+                                    neighborhood,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Número"
+                                className="adega-input rounded-xl px-3 py-2 outline-none"
+                              />
+                            </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={neighborhood}
-                            onChange={(e) => {
-                              setNeighborhood(e.target.value);
-                              setAddressGeoFailed(null);
-                              setCheckoutError(null);
-                              syncCustomAddress(
-                                street,
-                                addressNumber,
-                                complement,
-                                e.target.value,
-                                cityUf,
-                                cep,
-                              );
-                            }}
-                            placeholder="Bairro"
-                            className="adega-input rounded-xl px-3 py-2 outline-none"
-                          />
-                          <input
-                            value={complement}
-                            onChange={(e) => {
-                              setComplement(e.target.value);
-                              syncCustomAddress(
-                                street,
-                                addressNumber,
-                                e.target.value,
-                                neighborhood,
-                                cityUf,
-                                cep,
-                              );
-                            }}
-                            placeholder="Complemento / Apto"
-                            className="adega-input rounded-xl px-3 py-2 outline-none"
-                          />
-                        </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                value={neighborhood}
+                                onChange={(e) => {
+                                  setNeighborhood(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    street,
+                                    addressNumber,
+                                    complement,
+                                    e.target.value,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Bairro"
+                                className="adega-input rounded-xl px-3 py-2 outline-none"
+                              />
+                              <input
+                                value={complement}
+                                onChange={(e) => {
+                                  setComplement(e.target.value);
+                                  syncCustomAddress(
+                                    street,
+                                    addressNumber,
+                                    e.target.value,
+                                    neighborhood,
+                                    cityUf,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Apto / Complemento"
+                                className="adega-input rounded-xl px-3 py-2 outline-none"
+                              />
+                            </div>
 
-                        <input
-                          value={cityUf}
-                          onChange={(e) => {
-                            setCityUf(e.target.value);
-                            setAddressGeoFailed(null);
-                            setCheckoutError(null);
-                            syncCustomAddress(
-                              street,
-                              addressNumber,
-                              complement,
-                              neighborhood,
-                              e.target.value,
-                              cep,
-                            );
-                          }}
-                          placeholder="Cidade / UF"
-                          className="adega-input w-full rounded-xl px-3 py-2 outline-none"
-                        />
+                            {!cepLockedFields.cityUf && (
+                              <input
+                                value={cityUf}
+                                onChange={(e) => {
+                                  setCityUf(e.target.value);
+                                  setAddressGeoFailed(null);
+                                  setCheckoutError(null);
+                                  syncCustomAddress(
+                                    street,
+                                    addressNumber,
+                                    complement,
+                                    neighborhood,
+                                    e.target.value,
+                                    cep,
+                                  );
+                                }}
+                                placeholder="Cidade / UF"
+                                className="adega-input w-full rounded-xl px-3 py-2 outline-none"
+                              />
+                            )}
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -6412,17 +6499,21 @@ function Index() {
 
               {!addressFieldsUnlocked ? (
                 <p className="rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                  Digite os 8 dígitos do CEP da sua rua para preencher rua, bairro e cidade
-                  automaticamente sem erro de endereço.
+                  Digite o CEP da sua rua para preencher tudo automaticamente — depois você só
+                  coloca o número da casa ou apartamento.
                 </p>
               ) : (
                 <>
                   {cepResolved && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-300">
-                      <span className="truncate font-semibold">
-                        ✓ CEP {cep}
-                        {cityUf ? ` • ${cityUf}` : ""}
-                      </span>
+                    <div className="flex items-start justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-emerald-300">
+                          ✓ {street || `CEP ${cep}`}
+                        </p>
+                        <p className="truncate text-[10px] text-emerald-200/85">
+                          {[neighborhood, cityUf, `CEP ${cep}`].filter(Boolean).join(" • ")}
+                        </p>
+                      </div>
                       <button
                         type="button"
                         onClick={() => resetCepAndAddress("modal")}
@@ -6436,105 +6527,173 @@ function Index() {
                     <p className="text-[11px] font-medium text-amber-200/90">{cepInfoNote}</p>
                   )}
 
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      value={street}
-                      onChange={(e) => {
-                        setStreet(e.target.value);
-                        setAddressGeoFailed(null);
-                        setCheckoutError(null);
-                        setAddressModalError(null);
-                        syncCustomAddress(
-                          e.target.value,
-                          addressNumber,
-                          complement,
-                          neighborhood,
-                          cityUf,
-                          cep,
-                        );
-                      }}
-                      placeholder="Rua / Avenida"
-                      className="adega-input col-span-2 rounded-xl px-3 py-2.5 outline-none"
-                    />
-                    <input
-                      ref={modalNumberInputRef}
-                      value={addressNumber}
-                      onChange={(e) => {
-                        setAddressNumber(e.target.value);
-                        setAddressGeoFailed(null);
-                        setCheckoutError(null);
-                        setAddressModalError(null);
-                        syncCustomAddress(
-                          street,
-                          e.target.value,
-                          complement,
-                          neighborhood,
-                          cityUf,
-                          cep,
-                        );
-                      }}
-                      placeholder="Número"
-                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                    />
-                  </div>
+                  {cepResolved && cepLockedFields.street && cepLockedFields.cityUf ? (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          ref={modalNumberInputRef}
+                          value={addressNumber}
+                          onChange={(e) => {
+                            setAddressNumber(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              street,
+                              e.target.value,
+                              complement,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Número da casa *"
+                          className="adega-input rounded-xl border-primary/40 px-3 py-2.5 font-semibold outline-none"
+                        />
+                        <input
+                          value={complement}
+                          onChange={(e) => {
+                            setComplement(e.target.value);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              e.target.value,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Apto / Complemento"
+                          className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                        />
+                      </div>
+                      {!cepLockedFields.neighborhood && (
+                        <input
+                          value={neighborhood}
+                          onChange={(e) => {
+                            setNeighborhood(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              complement,
+                              e.target.value,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Bairro"
+                          className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          value={street}
+                          onChange={(e) => {
+                            setStreet(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              e.target.value,
+                              addressNumber,
+                              complement,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Rua / Avenida"
+                          className="adega-input col-span-2 rounded-xl px-3 py-2.5 outline-none"
+                        />
+                        <input
+                          ref={modalNumberInputRef}
+                          value={addressNumber}
+                          onChange={(e) => {
+                            setAddressNumber(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              street,
+                              e.target.value,
+                              complement,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Número"
+                          className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                        />
+                      </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={neighborhood}
-                      onChange={(e) => {
-                        setNeighborhood(e.target.value);
-                        setAddressGeoFailed(null);
-                        setCheckoutError(null);
-                        setAddressModalError(null);
-                        syncCustomAddress(
-                          street,
-                          addressNumber,
-                          complement,
-                          e.target.value,
-                          cityUf,
-                          cep,
-                        );
-                      }}
-                      placeholder="Bairro"
-                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                    />
-                    <input
-                      value={complement}
-                      onChange={(e) => {
-                        setComplement(e.target.value);
-                        syncCustomAddress(
-                          street,
-                          addressNumber,
-                          e.target.value,
-                          neighborhood,
-                          cityUf,
-                          cep,
-                        );
-                      }}
-                      placeholder="Complemento"
-                      className="adega-input rounded-xl px-3 py-2.5 outline-none"
-                    />
-                  </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          value={neighborhood}
+                          onChange={(e) => {
+                            setNeighborhood(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              complement,
+                              e.target.value,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Bairro"
+                          className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                        />
+                        <input
+                          value={complement}
+                          onChange={(e) => {
+                            setComplement(e.target.value);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              e.target.value,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                            );
+                          }}
+                          placeholder="Apto / Complemento"
+                          className="adega-input rounded-xl px-3 py-2.5 outline-none"
+                        />
+                      </div>
 
-                  <input
-                    value={cityUf}
-                    onChange={(e) => {
-                      setCityUf(e.target.value);
-                      setAddressGeoFailed(null);
-                      setCheckoutError(null);
-                      setAddressModalError(null);
-                      syncCustomAddress(
-                        street,
-                        addressNumber,
-                        complement,
-                        neighborhood,
-                        e.target.value,
-                        cep,
-                      );
-                    }}
-                    placeholder="Cidade / UF"
-                    className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
-                  />
+                      {!cepLockedFields.cityUf && (
+                        <input
+                          value={cityUf}
+                          onChange={(e) => {
+                            setCityUf(e.target.value);
+                            setAddressGeoFailed(null);
+                            setCheckoutError(null);
+                            setAddressModalError(null);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              complement,
+                              neighborhood,
+                              e.target.value,
+                              cep,
+                            );
+                          }}
+                          placeholder="Cidade / UF"
+                          className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
+                        />
+                      )}
+                    </>
+                  )}
                 </>
               )}
 
