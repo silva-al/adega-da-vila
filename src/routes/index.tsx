@@ -52,6 +52,7 @@ import PixQrCode from "@/components/PixQrCode";
 import type { MercadoPagoCardSuccess } from "@/components/MercadoPagoCardForm";
 
 const LiveDeliveryMap = lazy(() => import("@/components/LiveDeliveryMap"));
+const AddressPinMap = lazy(() => import("@/components/AddressPinMap"));
 
 class MapErrorBoundary extends Component<
   { children: ReactNode },
@@ -110,6 +111,15 @@ import {
   removeBackgroundFromImageSrc,
 } from "@/lib/imageBgRemoval";
 import { geocodeAppAddress } from "@/lib/geocode";
+import {
+  buildAddressMemoryKey,
+  buildAddressMemoryKeyFromFormatted,
+  formatAddressDetailsParens,
+  getVerifiedAddressPin,
+  saveVerifiedAddressPin,
+  shouldRequirePinCheckpoint,
+  type VerifiedAddressPin,
+} from "@/lib/addressPin";
 import {
   ADEGA_ORIGIN,
   haversineMeters,
@@ -1051,7 +1061,12 @@ function Index() {
     address: string;
     lat: number;
     lng: number;
+    exact: boolean;
+    streetSpanMeters?: number;
   } | null>(null);
+  const [verifiedPin, setVerifiedPin] = useState<(VerifiedAddressPin & { key: string }) | null>(
+    null,
+  );
   const [isAfterMidnight, setIsAfterMidnight] = useState(false);
   const [isRaining, setIsRaining] = useState(false);
   const cepAbortRef = useRef<AbortController | null>(null);
@@ -1097,6 +1112,7 @@ function Index() {
   };
 
   const [complement, setComplement] = useState("");
+  const [referencePoint, setReferencePoint] = useState("");
   const [neighborhood, setNeighborhood] = useState("");
   const [cityUf, setCityUf] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -1484,6 +1500,7 @@ function Index() {
           if (typeof parsed.street === "string") setStreet(parsed.street);
           if (typeof parsed.addressNumber === "string") setAddressNumber(parsed.addressNumber);
           if (typeof parsed.complement === "string") setComplement(parsed.complement);
+          if (typeof parsed.referencePoint === "string") setReferencePoint(parsed.referencePoint);
           if (typeof parsed.neighborhood === "string") setNeighborhood(parsed.neighborhood);
           if (typeof parsed.cityUf === "string") setCityUf(parsed.cityUf);
           if (typeof parsed.customAddress === "string" && parsed.customAddress.trim()) {
@@ -1661,6 +1678,7 @@ function Index() {
           street.trim() ||
           addressNumber.trim() ||
           complement.trim() ||
+          referencePoint.trim() ||
           neighborhood.trim() ||
           cityUf.trim() ||
           customAddress.trim(),
@@ -1675,6 +1693,7 @@ function Index() {
               street,
               addressNumber,
               complement,
+              referencePoint,
               neighborhood,
               cityUf,
               customAddress,
@@ -1695,6 +1714,7 @@ function Index() {
     street,
     addressNumber,
     complement,
+    referencePoint,
     neighborhood,
     cityUf,
     customAddress,
@@ -1971,6 +1991,53 @@ function Index() {
   const [addressGeoFailed, setAddressGeoFailed] = useState<string | null>(null);
   const pixStartingRef = useRef(false);
 
+  const addressMemoryKey = useMemo(
+    () =>
+      buildAddressMemoryKey({
+        street,
+        number: addressNumber,
+        cep,
+        neighborhood,
+      }),
+    [street, addressNumber, cep, neighborhood],
+  );
+
+  // Carrega da memória o pino já validado para este endereço (manual ou entrega anterior)
+  useEffect(() => {
+    if (!addressMemoryKey) {
+      setVerifiedPin(null);
+      return;
+    }
+    const stored = getVerifiedAddressPin(addressMemoryKey);
+    if (stored) {
+      setVerifiedPin({ ...stored, key: addressMemoryKey });
+    } else {
+      setVerifiedPin((prev) => (prev && prev.key === addressMemoryKey ? prev : null));
+    }
+  }, [addressMemoryKey]);
+
+  // Memória de endereço: depois que o cliente recebe bem em um endereço, nunca mais pede checkpoint
+  useEffect(() => {
+    for (const order of myOrders) {
+      if (order.status !== "ENTREGUE") continue;
+      if (isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco)) {
+        continue;
+      }
+      const key = buildAddressMemoryKeyFromFormatted(order.cliente.endereco);
+      if (!key) continue;
+      const saved = saveVerifiedAddressPin(
+        key,
+        order.cliente.lat,
+        order.cliente.lng,
+        "delivered",
+        order.cliente.endereco,
+      );
+      if (saved && key === addressMemoryKey) {
+        setVerifiedPin({ ...saved, key });
+      }
+    }
+  }, [myOrders, addressMemoryKey]);
+
   useEffect(() => {
     if (!cartOpen && !addressModalOpen) return;
     if (!street.trim() || !addressNumber.trim()) {
@@ -1986,7 +2053,15 @@ function Index() {
       void geocodeAppAddress(targetAddress).then((geo) => {
         if (cancelled) return;
         if (geo) {
-          setGeocodedAddressCoords({ address: targetAddress, lat: geo.lat, lng: geo.lng });
+          setGeocodedAddressCoords({
+            address: targetAddress,
+            lat: geo.lat,
+            lng: geo.lng,
+            exact: geo.exact,
+            ...(geo.streetSpanMeters !== undefined
+              ? { streetSpanMeters: geo.streetSpanMeters }
+              : {}),
+          });
           setAddressGeoFailed(null);
         } else {
           setGeocodedAddressCoords(null);
@@ -2001,24 +2076,80 @@ function Index() {
     };
   }, [cartOpen, addressModalOpen, street, addressNumber, customAddress]);
 
-  const deliveryDistanceInfo = useMemo(() => {
-    const matchingGeo =
-      geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
-        ? geocodedAddressCoords
-        : null;
+  const activeVerifiedPin =
+    verifiedPin && verifiedPin.key === addressMemoryKey ? verifiedPin : null;
 
-    if (matchingGeo) {
+  const matchingGeoCoords =
+    geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
+      ? geocodedAddressCoords
+      : null;
+
+  const pinCheckpoint = useMemo(
+    () =>
+      shouldRequirePinCheckpoint({
+        street,
+        number: addressNumber,
+        complement,
+        neighborhood,
+        referencePoint,
+        geocode: matchingGeoCoords,
+        alreadyVerified: Boolean(activeVerifiedPin),
+      }),
+    [
+      street,
+      addressNumber,
+      complement,
+      neighborhood,
+      referencePoint,
+      matchingGeoCoords,
+      activeVerifiedPin,
+    ],
+  );
+
+  const effectiveAddressCoords = activeVerifiedPin
+    ? { lat: activeVerifiedPin.lat, lng: activeVerifiedPin.lng }
+    : matchingGeoCoords
+      ? { lat: matchingGeoCoords.lat, lng: matchingGeoCoords.lng }
+      : null;
+
+  const handleConfirmAddressPin = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      if (!addressMemoryKey) return;
+      const saved = saveVerifiedAddressPin(
+        addressMemoryKey,
+        coords.lat,
+        coords.lng,
+        "manual",
+        customAddress,
+      );
+      if (saved) {
+        setVerifiedPin({ ...saved, key: addressMemoryKey });
+      }
+      setCheckoutError(null);
+      setAddressModalError(null);
+      setAddressGeoFailed(null);
+    },
+    [addressMemoryKey, customAddress],
+  );
+
+  const deliveryDistanceInfo = useMemo(() => {
+    if (effectiveAddressCoords) {
       const km = Math.max(
         0.2,
         Number(
           (
-            (haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, matchingGeo.lat, matchingGeo.lng) *
+            (haversineMeters(
+              ADEGA_ORIGIN.lat,
+              ADEGA_ORIGIN.lng,
+              effectiveAddressCoords.lat,
+              effectiveAddressCoords.lng,
+            ) *
               1.25) /
             1000
           ).toFixed(1),
         ),
       );
-      return { km, lat: matchingGeo.lat, lng: matchingGeo.lng };
+      return { km, lat: effectiveAddressCoords.lat, lng: effectiveAddressCoords.lng };
     }
 
     return {
@@ -2026,7 +2157,7 @@ function Index() {
       lat: selectedZone.lat,
       lng: selectedZone.lng,
     };
-  }, [geocodedAddressCoords, customAddress, selectedZone]);
+  }, [effectiveAddressCoords, selectedZone]);
 
   const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
     isAfterMidnight,
@@ -2166,9 +2297,10 @@ function Index() {
     nextNeighborhood: string,
     nextCityUf: string,
     nextCep: string,
+    nextReference: string = referencePoint,
   ) => {
     const main = [nextStreet.trim(), nextNumber.trim()].filter(Boolean).join(", ");
-    const comp = nextComplement.trim() ? ` (${nextComplement.trim()})` : "";
+    const comp = formatAddressDetailsParens(nextComplement, nextReference);
     const area = [nextNeighborhood.trim(), nextCityUf.trim()].filter(Boolean).join(" - ");
     const cepPart = nextCep.replace(/\D/g, "").length === 8 ? `CEP ${nextCep}` : "";
     const full = [main ? `${main}${comp}` : "", area, cepPart].filter(Boolean).join(" • ");
@@ -2303,6 +2435,7 @@ function Index() {
       const resolvedCityUf = nextCityUf || (isSameCep ? cityUf : "");
       const resolvedNumber = isSameCep ? addressNumber : "";
       const resolvedComplement = isSameCep ? complement : "";
+      const resolvedReference = isSameCep ? referencePoint : "";
 
       lastAutoCepFillRef.current = {
         cep: digits,
@@ -2324,6 +2457,8 @@ function Index() {
       if (!isSameCep) {
         setAddressNumber("");
         setComplement("");
+        setReferencePoint("");
+        setVerifiedPin(null);
       }
       setGeocodedAddressCoords(null);
       setAddressGeoFailed(null);
@@ -2343,6 +2478,7 @@ function Index() {
         resolvedNeighborhood,
         resolvedCityUf,
         formatted,
+        resolvedReference,
       );
       if (resolvedStreet) {
         window.setTimeout(() => {
@@ -2379,10 +2515,12 @@ function Index() {
     setStreet("");
     setAddressNumber("");
     setComplement("");
+    setReferencePoint("");
     setNeighborhood("");
     setCityUf("");
     setCustomAddress("");
     setGeocodedAddressCoords(null);
+    setVerifiedPin(null);
     setAddressGeoFailed(null);
     setCheckoutError(null);
     setAddressModalError(null);
@@ -2412,10 +2550,12 @@ function Index() {
       setStreet("");
       setAddressNumber("");
       setComplement("");
+      setReferencePoint("");
       setNeighborhood("");
       setCityUf("");
       setCustomAddress("");
       setGeocodedAddressCoords(null);
+      setVerifiedPin(null);
       lastAutoCepFillRef.current = null;
     }
     if (digits.length === 8) {
@@ -2490,10 +2630,19 @@ function Index() {
       }
       return false;
     }
-    if (!allowGeoRetry && addressGeoFailed && addressGeoFailed === customAddress.trim()) {
+    if (!allowGeoRetry && addressGeoFailed && addressGeoFailed === customAddress.trim() && !activeVerifiedPin) {
       if (!silentFocus) {
         setCheckoutError(
           "Endereço não encontrado no mapa. Confira o nome da rua, número e CEP para garantirmos a entrega no local correto.",
+        );
+      }
+      return false;
+    }
+
+    if (pinCheckpoint.required && !activeVerifiedPin && matchingGeoCoords) {
+      if (!silentFocus) {
+        setCheckoutError(
+          "Confirme o pino no mapa na entrada correta para o motoboy chegar direto.",
         );
       }
       return false;
@@ -2508,6 +2657,9 @@ function Index() {
   }): Promise<{ lat: number; lng: number; address: string } | null> => {
     if (!validateCheckoutAddress({ ...options, allowGeoRetry: !options?.silentFocus })) return null;
     const targetAddress = customAddress.trim();
+    if (activeVerifiedPin) {
+      return { address: targetAddress, lat: activeVerifiedPin.lat, lng: activeVerifiedPin.lng };
+    }
     if (geocodedAddressCoords && geocodedAddressCoords.address === targetAddress) {
       return geocodedAddressCoords;
     }
@@ -2516,9 +2668,32 @@ function Index() {
     }
     const geo = await geocodeAppAddress(targetAddress);
     if (geo) {
-      const resolved = { address: targetAddress, lat: geo.lat, lng: geo.lng };
+      const resolved = {
+        address: targetAddress,
+        lat: geo.lat,
+        lng: geo.lng,
+        exact: geo.exact,
+        ...(geo.streetSpanMeters !== undefined ? { streetSpanMeters: geo.streetSpanMeters } : {}),
+      };
       setGeocodedAddressCoords(resolved);
       setAddressGeoFailed(null);
+      const needsPinAfterGeocode = shouldRequirePinCheckpoint({
+        street,
+        number: addressNumber,
+        complement,
+        neighborhood,
+        referencePoint,
+        geocode: resolved,
+        alreadyVerified: false,
+      });
+      if (needsPinAfterGeocode.required) {
+        if (!options?.silentFocus) {
+          setCheckoutError(
+            "Confirme o pino no mapa na entrada correta para o motoboy chegar direto.",
+          );
+        }
+        return null;
+      }
       return resolved;
     }
     setGeocodedAddressCoords(null);
@@ -2559,11 +2734,13 @@ function Index() {
       }
     }
 
-    const initialCoords =
-      pixOverride?.verifiedCoords ??
-      (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
-        ? geocodedAddressCoords
-        : null);
+    const initialCoords = activeVerifiedPin
+      ? { lat: activeVerifiedPin.lat, lng: activeVerifiedPin.lng }
+      : pixOverride?.verifiedCoords ??
+        (geocodedAddressCoords && geocodedAddressCoords.address === customAddress.trim()
+          ? geocodedAddressCoords
+          : null);
+    const hasPrecisePin = Boolean(activeVerifiedPin || matchingGeoCoords?.exact);
 
     const realDistanceKm =
       pixOverride?.distanceKmOverride ??
@@ -2642,7 +2819,7 @@ function Index() {
       endereco: customAddress.trim() || selectedZone.label,
       lat: initialCoords ? initialCoords.lat : selectedZone.lat,
       lng: initialCoords ? initialCoords.lng : selectedZone.lng,
-      localizacaoPrecisa: false,
+      localizacaoPrecisa: hasPrecisePin,
       ...(resolvedTrocoPara !== undefined ? { trocoPara: resolvedTrocoPara } : {}),
       metodoPgto: resolvedMethod,
       ...(mpPayment
@@ -2683,12 +2860,15 @@ function Index() {
     }
 
     const orderId = newOrder.id;
-    const geocodePromise = geocodeAppAddress(newOrder.cliente.endereco);
+    // Se o cliente já confirmou o pino no mapa (ou memória validada), preserva exatamente a coordenada confirmada
+    if (!activeVerifiedPin) {
+      const geocodePromise = geocodeAppAddress(newOrder.cliente.endereco);
 
-    void geocodePromise.then((geo) => {
-      if (!geo) return;
-      updateOrderClienteCoords(orderId, geo.lat, geo.lng, false);
-    });
+      void geocodePromise.then((geo) => {
+        if (!geo) return;
+        updateOrderClienteCoords(orderId, geo.lat, geo.lng, geo.exact);
+      });
+    }
 
     if (pixOverride && !pixOverride.paid) {
       return newOrder;
@@ -6057,6 +6237,47 @@ function Index() {
                             )}
                           </>
                         )}
+
+                        <input
+                          value={referencePoint}
+                          onChange={(e) => {
+                            setReferencePoint(e.target.value);
+                            syncCustomAddress(
+                              street,
+                              addressNumber,
+                              complement,
+                              neighborhood,
+                              cityUf,
+                              cep,
+                              e.target.value,
+                            );
+                          }}
+                          placeholder="Ponto de referência (ex: Portão azul, ao lado da padaria / Bloco B)"
+                          maxLength={90}
+                          className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
+                        />
+
+                        {effectiveAddressCoords && (
+                          <MapErrorBoundary>
+                            <Suspense
+                              fallback={
+                                <div className="flex h-28 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-[11px] text-muted-foreground">
+                                  Carregando mapa de localização...
+                                </div>
+                              }
+                            >
+                              <AddressPinMap
+                                lat={effectiveAddressCoords.lat}
+                                lng={effectiveAddressCoords.lng}
+                                requireConfirmation={pinCheckpoint.required}
+                                checkpointReason={pinCheckpoint.reason}
+                                isVerified={Boolean(activeVerifiedPin)}
+                                verifiedSource={activeVerifiedPin?.source ?? null}
+                                onConfirmPin={handleConfirmAddressPin}
+                              />
+                            </Suspense>
+                          </MapErrorBoundary>
+                        )}
                       </>
                     )}
                   </div>
@@ -6417,7 +6638,7 @@ function Index() {
           onClick={() => closeOverlay(() => setAddressModalOpen(false))}
         >
           <div
-            className="adega-card-premium w-full max-w-md rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
+            className="adega-card-premium max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between border-b border-white/[0.08] pb-3.5">
@@ -6694,6 +6915,47 @@ function Index() {
                       )}
                     </>
                   )}
+
+                  <input
+                    value={referencePoint}
+                    onChange={(e) => {
+                      setReferencePoint(e.target.value);
+                      syncCustomAddress(
+                        street,
+                        addressNumber,
+                        complement,
+                        neighborhood,
+                        cityUf,
+                        cep,
+                        e.target.value,
+                      );
+                    }}
+                    placeholder="Ponto de referência (ex: Portão azul, ao lado da padaria / Bloco B)"
+                    maxLength={90}
+                    className="adega-input w-full rounded-xl px-3 py-2.5 outline-none"
+                  />
+
+                  {effectiveAddressCoords && (
+                    <MapErrorBoundary>
+                      <Suspense
+                        fallback={
+                          <div className="flex h-28 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-[11px] text-muted-foreground">
+                            Carregando mapa de localização...
+                          </div>
+                        }
+                      >
+                        <AddressPinMap
+                          lat={effectiveAddressCoords.lat}
+                          lng={effectiveAddressCoords.lng}
+                          requireConfirmation={pinCheckpoint.required}
+                          checkpointReason={pinCheckpoint.reason}
+                          isVerified={Boolean(activeVerifiedPin)}
+                          verifiedSource={activeVerifiedPin?.source ?? null}
+                          onConfirmPin={handleConfirmAddressPin}
+                        />
+                      </Suspense>
+                    </MapErrorBoundary>
+                  )}
                 </>
               )}
 
@@ -6719,6 +6981,12 @@ function Index() {
                   }
                   if (!neighborhood.trim() || !cityUf.trim()) {
                     setAddressModalError("Confira o bairro e a cidade/UF.");
+                    return;
+                  }
+                  if (pinCheckpoint.required && !activeVerifiedPin && effectiveAddressCoords) {
+                    setAddressModalError(
+                      "Confirme o pino no mapa na entrada correta antes de continuar.",
+                    );
                     return;
                   }
                   setAddressModalError(null);

@@ -34,6 +34,7 @@ import {
   type Pedido,
 } from "@/lib/store";
 import { geocodeAppAddress } from "@/lib/geocode";
+import { extractAddressReference } from "@/lib/addressPin";
 import { isOrderReleasedForMotoboy } from "@/lib/payments";
 import {
   ADEGA_ORIGIN,
@@ -945,9 +946,25 @@ function MotoboyContent() {
                       <p className="text-xs font-bold leading-snug text-foreground">
                         {order.cliente.endereco}
                       </p>
-                      <p className="tabular-price mt-0.5 text-[11px] text-muted-foreground">
-                        {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
-                      </p>
+                      {(() => {
+                        const { reference } = extractAddressReference(order.cliente.endereco);
+                        if (!reference) return null;
+                        return (
+                          <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[11px] font-extrabold text-amber-200">
+                            📍 Ref: {reference}
+                          </p>
+                        );
+                      })()}
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        <span className="tabular-price">
+                          {adegaKm.toFixed(1)} km • Frete {brl(order.frete)}
+                        </span>
+                        {order.cliente.localizacaoPrecisa && (
+                          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                            ✓ Pino confirmado
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
