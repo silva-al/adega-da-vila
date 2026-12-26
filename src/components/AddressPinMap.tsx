@@ -191,9 +191,7 @@ export default function AddressPinMap({
           {requireConfirmation && !isVerified ? (
             <>
               <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span className="truncate font-bold text-amber-200">
-                Confirme o pino na entrada
-              </span>
+              <span className="truncate font-bold text-amber-200">Confirme o pino na entrada</span>
             </>
           ) : (
             <>

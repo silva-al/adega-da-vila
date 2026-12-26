@@ -93,7 +93,13 @@ describe("Fluxo inteligente de pino no mapa, memória de endereço e ponto de re
 
     // Nunca salva fallback da Adega
     expect(
-      saveVerifiedAddressPin(key1, ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, "delivered", "Rua do Ancis, 182"),
+      saveVerifiedAddressPin(
+        key1,
+        ADEGA_ORIGIN.lat,
+        ADEGA_ORIGIN.lng,
+        "delivered",
+        "Rua do Ancis, 182",
+      ),
     ).toBeNull();
 
     const saved = saveVerifiedAddressPin(key1, -22.849534, -47.199543, "delivered");
