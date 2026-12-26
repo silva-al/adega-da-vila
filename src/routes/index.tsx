@@ -6269,6 +6269,13 @@ function Index() {
                               <AddressPinMap
                                 lat={effectiveAddressCoords.lat}
                                 lng={effectiveAddressCoords.lng}
+                                referenceLat={matchingGeoCoords?.lat ?? effectiveAddressCoords.lat}
+                                referenceLng={matchingGeoCoords?.lng ?? effectiveAddressCoords.lng}
+                                addressLabel={
+                                  street.trim()
+                                    ? `${street.trim()}${addressNumber.trim() ? `, ${addressNumber.trim()}` : ""}`
+                                    : ""
+                                }
                                 requireConfirmation={pinCheckpoint.required}
                                 checkpointReason={pinCheckpoint.reason}
                                 isVerified={Boolean(activeVerifiedPin)}
@@ -6947,6 +6954,13 @@ function Index() {
                         <AddressPinMap
                           lat={effectiveAddressCoords.lat}
                           lng={effectiveAddressCoords.lng}
+                          referenceLat={matchingGeoCoords?.lat ?? effectiveAddressCoords.lat}
+                          referenceLng={matchingGeoCoords?.lng ?? effectiveAddressCoords.lng}
+                          addressLabel={
+                            street.trim()
+                              ? `${street.trim()}${addressNumber.trim() ? `, ${addressNumber.trim()}` : ""}`
+                              : ""
+                          }
                           requireConfirmation={pinCheckpoint.required}
                           checkpointReason={pinCheckpoint.reason}
                           isVerified={Boolean(activeVerifiedPin)}
