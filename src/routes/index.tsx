@@ -5212,6 +5212,15 @@ function Index() {
                 </p>
               </div>
               <div>
+                <p className="text-[11px] text-muted-foreground">Horário de Funcionamento</p>
+                <div className="mt-1 space-y-0.5 text-xs font-bold text-foreground">
+                  <p>Seg, Qua e Qui: 12:00 às 00:00</p>
+                  <p>Terça-feira: Fechado</p>
+                  <p>Sex e Sáb: 12:00 às 02:00</p>
+                  <p>Domingo: 12:00 às 20:00</p>
+                </div>
+              </div>
+              <div>
                 <p className="text-[11px] text-muted-foreground">Venda Responsável</p>
                 <p className="font-bold text-foreground">
                   Venda proibida para menores de 18 anos (+18)

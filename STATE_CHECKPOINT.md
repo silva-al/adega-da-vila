@@ -1,5 +1,18 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:15 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `fc8894a`
+
+## Horário de funcionamento no rodapé da loja — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionado bloco **Horário de Funcionamento** no card **Atendimento & Entrega**:
+  - Seg, Qua e Qui: 12:00 às 00:00
+  - Terça-feira: Fechado
+  - Sex e Sáb: 12:00 às 02:00
+  - Domingo: 12:00 às 20:00
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 16:12 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `e10c52c`
