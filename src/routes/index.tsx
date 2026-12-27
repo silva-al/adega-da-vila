@@ -33,6 +33,7 @@ import {
   Snowflake,
   Star,
   Gem,
+  Pencil,
 } from "lucide-react";
 import {
   Component,
@@ -5916,6 +5917,15 @@ function Index() {
                   ))}
                 </ul>
 
+                <button
+                  type="button"
+                  onClick={() => closeOverlay(() => setCartOpen(false))}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/45 bg-primary/10 px-4 py-2.5 text-xs font-extrabold text-primary transition hover:bg-primary/20 active:scale-[0.99]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Editar pedido</span>
+                </button>
+
                 {/* Checkout Recommendations (Mais pedidas & mesmo nicho) */}
                 {checkoutRecommendations.length > 0 && (
                   <div className="border-t border-white/[0.08] pt-3.5">
@@ -6628,6 +6638,16 @@ function Index() {
                         : `Confirmar Pedido (Pagar na Entrega: ${brl(total)})`}
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => closeOverlay(() => setCartOpen(false))}
+                    className="flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.06] py-3 text-xs font-extrabold text-foreground transition hover:border-primary/45 hover:bg-primary/10 hover:text-primary active:scale-[0.99]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    <span>Editar pedido</span>
+                  </button>
+
                   <p className="text-center text-[11px] text-muted-foreground">
                     🔞 Venda proibida para menores de 18 anos.
                   </p>
