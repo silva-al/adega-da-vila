@@ -1348,3 +1348,16 @@ pm run build concluídos com sucesso.
 - **Resumo**: Aumentados os limites de `volume` (de 16 KB para 4 MB) e payload (4.2 MB) em `CatalogUpsertSchema` (`src/server/data.ts`) para permitir salvar Combos VIP no `/admin` que armazenam fotos de sabores (`comboBalyOptions`/`comboIceOptions`/`ginFlavors`) em base64 dentro de `volume`. Adicionado teste dedicado em `src/test/server-data-api.test.ts`.
 - **Arquivos alterados**: `src/server/data.ts`, `src/test/server-data-api.test.ts`, `STATE_CHECKPOINT.md`.
 - **Validação**: Vitest (`server-data-api` 8/8 + `admin-audit` 7/7 OK), `tsc --noEmit` OK, `eslint` OK.
+---
+
+## Checkpoint — 2026-12-27 13:57 (-03:00)
+- **Último commit anterior**: `7a08ed5`
+- **Resumo das entregas (Otimização de velocidade + varredura pós-migração + PIX instantâneo)**:
+  - **Otimização pesada de imagens (`public/` + `src/assets/hero-bebidas.jpg`)**: 102 arquivos otimizados de **43,55 MB → 11,37 MB** (−32,18 MB / −74%), incluindo `logo.png` de **1,05 MB → 14,3 KB**.
+  - **PIX instantâneo e blindagem contra race condition (`src/server/mercadopago.ts`, `src/server/data.ts`, `src/routes/index.tsx`)**:
+    - Webhook `resolveNotificationUrl` priorizando o origin canônico do request (evita redirect HTTP 308 de `adegadavila19.com.br` para `www.`).
+    - `handlePaymentStatus` retorna `syncedToDb` e cliente aciona `schedulePaidOrderBackendResync` em background se o pedido ainda não estiver no Supabase.
+    - Polling adaptativo de PIX (2s nos primeiros 2 min, depois 3s, pausado quando oculto) com disparo **imediato** em `visibilitychange`, `focus`, `pageshow` e `online` ao voltar do app do banco.
+  - **Sync rápido em `src/lib/store.ts`**: polling inteligente mais rápido com aba visível após fechamento do RLS, deduplicação e retry automático em `POST /api/orders/create` (`ensureOrderPersistedOnServer`), timeout/fallback sem `keepalive` em `callServerDataApi`, fila sequencial para `/api/catalog/overrides` com mensagens amigáveis para 401/403/413/rede e suporte a `avif`/`gif`.
+  - **Apps `/pedidos`, `/motoboy`, `/admin` e checkout**: listener `ORDER_SYNC_ERROR_EVENT` e trava anti-duplo-toque em `/motoboy`, alerta offline e alvos de toque `min-h-[44px]` em `/pedidos` e `/motoboy`, compressão reforçada em `/admin` para combos VIP com múltiplas fotos em base64, e correções em `src/lib/payments.ts`.
+- **Validação**: `npx tsc --noEmit` OK (0 erros), `npx eslint src --rule "prettier/prettier: off" --quiet` OK (0 erros), `npm run build` OK, Vitest 26/27 arquivos (199/201 testes passando; 2 assertions de timing no novo `loja-recheck-pix.test.tsx`).

@@ -75,6 +75,10 @@ export const Route = createFileRoute("/admin")({
 
 const ALLOWED_IMAGE_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+const SAFE_CATALOG_PAYLOAD_BYTES = 3_800_000; // margem segura abaixo de 4.2 MB (server) e 4.5 MB (Vercel)
+const SAFE_IMAGE_CHARS = 2_400_000;
+const SAFE_VOLUME_CHARS = 3_800_000;
+const utf8Encoder = new TextEncoder();
 
 const DEFAULT_ICE_OPTIONS: FlavorOption[] = [
   { name: "Gelo de Coco", image: "/products/gelo-coco.png?v=2" },
@@ -135,8 +139,112 @@ export function parseBrlInput(raw: string): number {
   return Number(cleaned.replace(",", "."));
 }
 
-function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
-  const mime = file.type.toLowerCase();
+function inferImageMime(file: File): string {
+  const raw = file.type.toLowerCase();
+  if (raw) return raw;
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith(".png")) return "image/png";
+  if (lowerName.endsWith(".webp")) return "image/webp";
+  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return "image/jpeg";
+  return "";
+}
+
+function canvasHasTransparency(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): boolean {
+  try {
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if ((pixels[i] ?? 255) < 250) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function estimateCatalogPayloadBytes(params: {
+  productId: number;
+  name?: string | null | undefined;
+  price?: number | null | undefined;
+  image?: string | null | undefined;
+  available?: boolean | undefined;
+  cat?: string | undefined;
+  desc?: string | undefined;
+  brand?: string | undefined;
+  isCustom?: boolean | undefined;
+  comboPrice?: number | null | undefined;
+  comboLabel?: string | undefined;
+  comboIceCount?: number | undefined;
+  ginFlavors?: FlavorOption[] | undefined;
+  comboBalyFlavors?: string[] | undefined;
+  comboBalyOptions?: FlavorOption[] | undefined;
+  comboIceFlavors?: string[] | undefined;
+  comboIceOptions?: FlavorOption[] | undefined;
+}): { totalBytes: number; imageChars: number; volumeChars: number } {
+  const meta: {
+    cat?: string;
+    desc?: string;
+    brand?: string;
+    isCustom?: boolean;
+    comboPrice?: number | null;
+    comboLabel?: string;
+    comboIceCount?: number;
+    ginFlavors?: FlavorOption[];
+    comboBalyFlavors?: string[];
+    comboBalyOptions?: FlavorOption[];
+    comboIceFlavors?: string[];
+    comboIceOptions?: FlavorOption[];
+  } = {};
+  if (params.cat) meta.cat = params.cat;
+  if (params.desc) meta.desc = params.desc;
+  if (params.brand) meta.brand = params.brand;
+  if (params.isCustom) meta.isCustom = true;
+  if (params.comboPrice !== undefined) meta.comboPrice = params.comboPrice;
+  if (params.comboLabel) meta.comboLabel = params.comboLabel;
+  if (params.comboIceCount !== undefined) meta.comboIceCount = params.comboIceCount;
+  if (Array.isArray(params.ginFlavors)) meta.ginFlavors = params.ginFlavors;
+  if (Array.isArray(params.comboBalyFlavors)) meta.comboBalyFlavors = params.comboBalyFlavors;
+  if (Array.isArray(params.comboBalyOptions)) meta.comboBalyOptions = params.comboBalyOptions;
+  if (Array.isArray(params.comboIceFlavors)) meta.comboIceFlavors = params.comboIceFlavors;
+  if (Array.isArray(params.comboIceOptions)) meta.comboIceOptions = params.comboIceOptions;
+
+  const volume = Object.keys(meta).length > 0 ? JSON.stringify(meta) : null;
+  const body = JSON.stringify({
+    productId: params.productId,
+    name: params.name ?? null,
+    price: params.price ?? null,
+    image: params.image ?? null,
+    volume,
+    available: typeof params.available === "boolean" ? params.available : true,
+  });
+  return {
+    totalBytes: utf8Encoder.encode(body).byteLength,
+    imageChars: params.image?.length ?? 0,
+    volumeChars: volume?.length ?? 0,
+  };
+}
+
+function isCatalogPayloadWithinLimit(metrics: {
+  totalBytes: number;
+  imageChars: number;
+  volumeChars: number;
+}): boolean {
+  return (
+    metrics.totalBytes <= SAFE_CATALOG_PAYLOAD_BYTES &&
+    metrics.imageChars <= SAFE_IMAGE_CHARS &&
+    metrics.volumeChars <= SAFE_VOLUME_CHARS
+  );
+}
+
+function compressImageFileToDataUrl(
+  file: File,
+  maxDim = 480,
+  maxDataUrlChars = maxDim >= 450 ? 280_000 : 140_000,
+): Promise<string> {
+  const mime = inferImageMime(file);
   if (!ALLOWED_IMAGE_MIME.has(mime)) {
     return Promise.reject(new Error("Formato inválido. Envie apenas JPG, PNG ou WebP."));
   }
@@ -161,35 +269,64 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
           reject(new Error("Arquivo não é uma imagem válida"));
           return;
         }
-        const scale = Math.min(1, maxDim / Math.max(natW, natH));
-        const width = Math.max(1, Math.round(natW * scale));
-        const height = Math.max(1, Math.round(natH * scale));
         const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
         try {
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            reject(new Error("Não foi possível processar a imagem neste navegador."));
-            return;
-          }
-          // Preserva transparência de PNG/WebP para garrafas de Gin, Energético e Gelos sem fundo branco
-          const preserveAlpha = mime === "image/png" || mime === "image/webp";
-          if (preserveAlpha) {
-            ctx.clearRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            const webpUrl = canvas.toDataURL("image/webp", 0.84);
-            if (webpUrl.startsWith("data:image/webp")) {
-              resolve(webpUrl);
-            } else {
-              resolve(canvas.toDataURL("image/png"));
+          const steps: Array<{ dimScale: number; quality: number }> = [
+            { dimScale: 1, quality: 0.82 },
+            { dimScale: 0.85, quality: 0.72 },
+            { dimScale: 0.7, quality: 0.62 },
+            { dimScale: 0.55, quality: 0.52 },
+          ];
+          const mayHaveAlpha = mime === "image/png" || mime === "image/webp";
+          let bestDataUrl = "";
+          let hasAlpha: boolean | null = null;
+
+          for (const step of steps) {
+            const targetDim = Math.max(96, Math.round(maxDim * step.dimScale));
+            const scale = Math.min(1, targetDim / Math.max(natW, natH));
+            const width = Math.max(1, Math.round(natW * scale));
+            const height = Math.max(1, Math.round(natH * scale));
+            canvas.width = width;
+            canvas.height = height;
+
+            const ctx = canvas.getContext("2d", { willReadFrequently: mayHaveAlpha });
+            if (!ctx) {
+              reject(new Error("Não foi possível processar a imagem neste navegador."));
+              return;
             }
-            return;
+
+            if (mayHaveAlpha) {
+              ctx.clearRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+              if (hasAlpha === null) {
+                hasAlpha = canvasHasTransparency(ctx, width, height);
+              }
+              if (hasAlpha) {
+                const webpUrl = canvas.toDataURL("image/webp", step.quality);
+                if (webpUrl.startsWith("data:image/webp")) {
+                  bestDataUrl = webpUrl;
+                } else {
+                  bestDataUrl = canvas.toDataURL("image/png");
+                }
+              } else {
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, width, height);
+                ctx.drawImage(img, 0, 0, width, height);
+                bestDataUrl = canvas.toDataURL("image/jpeg", step.quality);
+              }
+            } else {
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+              bestDataUrl = canvas.toDataURL("image/jpeg", step.quality);
+            }
+
+            if (bestDataUrl.length <= maxDataUrlChars) {
+              break;
+            }
           }
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL("image/jpeg", 0.82));
+
+          resolve(bestDataUrl);
         } finally {
           canvas.width = 0;
           canvas.height = 0;
@@ -721,35 +858,43 @@ function AdminContent() {
     );
   }, []);
 
-  const persistCurrentComboDraft = useCallback(
+  const buildSanitizedDraftPayload = useCallback(
     (overrides?: {
       nextMainImg?: string;
       nextGin?: FlavorOption[];
       nextBaly?: FlavorOption[];
       nextIce?: FlavorOption[];
     }) => {
-      if (isCreating || !editingProduct) return;
+      if (!editingProduct) return null;
       const safeMain =
-        sanitizeImageUrl((overrides?.nextMainImg ?? editImage).trim()) || editingProduct.image;
+        sanitizeImageUrl((overrides?.nextMainImg ?? editImage).trim()) ||
+        sanitizeImageUrl(editingProduct.image) ||
+        "/logo.png";
       const parsedPrice = parseBrlInput(editPrice);
+      const fallbackPrice =
+        Number.isFinite(editingProduct.price) && editingProduct.price > 0
+          ? Number(editingProduct.price.toFixed(2))
+          : undefined;
       const safePrice =
-        Number.isFinite(parsedPrice) && parsedPrice > 0 ? Number(parsedPrice.toFixed(2)) : editingProduct.price;
+        Number.isFinite(parsedPrice) && parsedPrice > 0
+          ? Number(parsedPrice.toFixed(2))
+          : fallbackPrice;
 
-      const cleanGin = (overrides?.nextGin ?? editGinFlavors)
+      const cleanGin = (overrides?.nextGin ?? latestFlavorDraftRef.current.gin)
         .map((item) => ({
           name: item.name.trim(),
           image: sanitizeImageUrl(item.image) || safeMain,
         }))
         .filter((item) => Boolean(item.name));
 
-      const cleanBaly = (overrides?.nextBaly ?? editBalyOptions)
+      const cleanBaly = (overrides?.nextBaly ?? latestFlavorDraftRef.current.baly)
         .map((item) => ({
           name: item.name.trim(),
           image: sanitizeImageUrl(item.image) || "/products/baly-2l.png?v=3",
         }))
         .filter((item) => Boolean(item.name));
 
-      const cleanIce = (overrides?.nextIce ?? editIceOptions)
+      const cleanIce = (overrides?.nextIce ?? latestFlavorDraftRef.current.ice)
         .map((item) => ({
           name: item.name.trim(),
           image: sanitizeImageUrl(item.image) || "/products/gelo-coco.png?v=2",
@@ -760,13 +905,16 @@ function AdminContent() {
       const safeComboPrice = editHasCombo
         ? Number.isFinite(parsedCp) && parsedCp > 0
           ? Number(parsedCp.toFixed(2))
-          : (editingProduct.comboPrice ?? 60)
+          : editingProduct.comboPrice && editingProduct.comboPrice > 0
+            ? Number(editingProduct.comboPrice.toFixed(2))
+            : 60
         : null;
 
-      updateProductOverride(editingProduct.id, {
-        name: editName.trim() || editingProduct.name,
-        cat: editCat || editingProduct.cat,
-        price: safePrice,
+      const resolvedIce = cleanIce.length > 0 ? cleanIce : DEFAULT_ICE_OPTIONS;
+      const patch = {
+        name: editName.trim() || editingProduct.name || "Produto",
+        cat: editCat || editingProduct.cat || "Cervejas",
+        ...(safePrice !== undefined ? { price: safePrice } : {}),
         image: safeMain,
         available: editAvailable,
         ...(editHasCombo
@@ -776,22 +924,23 @@ function AdminContent() {
               ginFlavors: cleanGin,
               comboBalyOptions: cleanBaly,
               comboBalyFlavors: cleanBaly.map((o) => o.name),
-              comboIceOptions: cleanIce.length > 0 ? cleanIce : DEFAULT_ICE_OPTIONS,
-              comboIceFlavors: (cleanIce.length > 0 ? cleanIce : DEFAULT_ICE_OPTIONS).map(
-                (o) => o.name,
-              ),
+              comboIceOptions: resolvedIce,
+              comboIceFlavors: resolvedIce.map((o) => o.name),
             }
           : { comboPrice: null }),
+      };
+
+      const metrics = estimateCatalogPayloadBytes({
+        productId: editingProduct.id,
+        ...patch,
       });
+
+      return { patch, metrics, cleanGin, cleanBaly, cleanIce };
     },
     [
-      isCreating,
       editingProduct,
       editImage,
       editPrice,
-      editGinFlavors,
-      editBalyOptions,
-      editIceOptions,
       editComboPrice,
       editHasCombo,
       editName,
@@ -799,6 +948,25 @@ function AdminContent() {
       editAvailable,
       editComboIceCount,
     ],
+  );
+
+  const persistCurrentComboDraft = useCallback(
+    (overrides?: {
+      nextMainImg?: string;
+      nextGin?: FlavorOption[];
+      nextBaly?: FlavorOption[];
+      nextIce?: FlavorOption[];
+    }): boolean => {
+      if (isCreating || !editingProduct) return true;
+      const built = buildSanitizedDraftPayload(overrides);
+      if (!built) return false;
+      if (!isCatalogPayloadWithinLimit(built.metrics)) {
+        return false;
+      }
+      updateProductOverride(editingProduct.id, built.patch);
+      return true;
+    },
+    [isCreating, editingProduct, buildSanitizedDraftPayload],
   );
 
   const triggerUploadFor = (target: FlavorUploadTarget, label?: string) => {
@@ -818,8 +986,50 @@ function AdminContent() {
     setIsUploading(true);
     try {
       const maxDim = target.kind === "main" ? 480 : 360;
-      const dataUrl = await compressImageFileToDataUrl(file, maxDim);
+      const maxChars = target.kind === "main" ? 280_000 : 140_000;
+      let dataUrl = await compressImageFileToDataUrl(file, maxDim, maxChars);
       if (editorSessionRef.current !== sessionId) return;
+
+      const buildOverridesForDataUrl = (url: string) => {
+        if (target.kind === "main") {
+          return { nextMainImg: url };
+        }
+        if (target.kind === "gin") {
+          return {
+            nextGin: latestFlavorDraftRef.current.gin.map((item, idx) =>
+              idx === target.index ? { ...item, image: url } : item,
+            ),
+          };
+        }
+        if (target.kind === "baly") {
+          return {
+            nextBaly: latestFlavorDraftRef.current.baly.map((item, idx) =>
+              idx === target.index ? { ...item, image: url } : item,
+            ),
+          };
+        }
+        return {
+          nextIce: latestFlavorDraftRef.current.ice.map((item, idx) =>
+            idx === target.index ? { ...item, image: url } : item,
+          ),
+        };
+      };
+
+      let candidateOverrides = buildOverridesForDataUrl(dataUrl);
+      let builtCheck = buildSanitizedDraftPayload(candidateOverrides);
+      if (builtCheck && !isCatalogPayloadWithinLimit(builtCheck.metrics)) {
+        dataUrl = await compressImageFileToDataUrl(file, 240, 65_000);
+        if (editorSessionRef.current !== sessionId) return;
+        candidateOverrides = buildOverridesForDataUrl(dataUrl);
+        builtCheck = buildSanitizedDraftPayload(candidateOverrides);
+        if (builtCheck && !isCatalogPayloadWithinLimit(builtCheck.metrics)) {
+          setUploadError(
+            "O conjunto de fotos deste combo atingiu o limite máximo do servidor (3,8 MB). Remova ou reduza alguma foto antiga antes de adicionar esta.",
+          );
+          return;
+        }
+      }
+
       if (target.kind === "main") {
         setEditImage(dataUrl);
         if (targetProductId !== null && !creatingAtStart) {
@@ -830,14 +1040,12 @@ function AdminContent() {
             return next;
           });
         }
-        persistCurrentComboDraft({ nextMainImg: dataUrl });
+        persistCurrentComboDraft(candidateOverrides);
         if (!creatingAtStart) {
           notifyModal("✓ Foto da garrafa salva automaticamente na loja!");
         }
       } else if (target.kind === "gin") {
-        const nextGin = latestFlavorDraftRef.current.gin.map((item, idx) =>
-          idx === target.index ? { ...item, image: dataUrl } : item,
-        );
+        const nextGin = candidateOverrides.nextGin ?? latestFlavorDraftRef.current.gin;
         setEditGinFlavors(nextGin);
         persistCurrentComboDraft({ nextGin });
         if (!creatingAtStart) {
@@ -845,9 +1053,7 @@ function AdminContent() {
           notifyModal(`✓ Foto de "${flavorName}" salva na loja! Pode trocar a próxima.`);
         }
       } else if (target.kind === "baly") {
-        const nextBaly = latestFlavorDraftRef.current.baly.map((item, idx) =>
-          idx === target.index ? { ...item, image: dataUrl } : item,
-        );
+        const nextBaly = candidateOverrides.nextBaly ?? latestFlavorDraftRef.current.baly;
         setEditBalyOptions(nextBaly);
         persistCurrentComboDraft({ nextBaly });
         if (!creatingAtStart) {
@@ -855,9 +1061,7 @@ function AdminContent() {
           notifyModal(`✓ Foto do energético "${flavorName}" salva na loja!`);
         }
       } else if (target.kind === "ice") {
-        const nextIce = latestFlavorDraftRef.current.ice.map((item, idx) =>
-          idx === target.index ? { ...item, image: dataUrl } : item,
-        );
+        const nextIce = candidateOverrides.nextIce ?? latestFlavorDraftRef.current.ice;
         setEditIceOptions(nextIce);
         persistCurrentComboDraft({ nextIce });
         if (!creatingAtStart) {
@@ -889,17 +1093,43 @@ function AdminContent() {
       return;
     }
 
-    let count = 0;
-    for (const p of products) {
-      const usesBaly =
+    const targets = products.filter(
+      (p) =>
         Boolean(p.comboPrice != null) &&
         (Boolean(p.comboBalyOptions?.length) ||
           Boolean(p.comboBalyFlavors?.length) ||
-          p.name.toLowerCase().includes("gin"));
-      if (!usesBaly) continue;
+          p.name.toLowerCase().includes("gin")),
+    );
+    const balyNames = cleanBaly.map((o) => o.name);
+    for (const p of targets) {
+      const metrics = estimateCatalogPayloadBytes({
+        productId: p.id,
+        name: p.name,
+        price: p.price,
+        image: p.image,
+        available: p.available,
+        cat: p.cat,
+        comboPrice: p.comboPrice ?? null,
+        comboIceCount: p.comboIceCount,
+        ginFlavors: p.ginFlavors,
+        comboBalyOptions: cleanBaly,
+        comboBalyFlavors: balyNames,
+        comboIceOptions: p.comboIceOptions,
+        comboIceFlavors: p.comboIceFlavors,
+      });
+      if (!isCatalogPayloadWithinLimit(metrics)) {
+        setUploadError(
+          `As imagens de energético ultrapassam o limite de tamanho para o combo "${p.name}". Reduza ou remova alguma foto antes de replicar.`,
+        );
+        return;
+      }
+    }
+
+    let count = 0;
+    for (const p of targets) {
       updateProductOverride(p.id, {
         comboBalyOptions: cleanBaly,
-        comboBalyFlavors: cleanBaly.map((o) => o.name),
+        comboBalyFlavors: balyNames,
       });
       count++;
     }
@@ -920,14 +1150,41 @@ function AdminContent() {
       return;
     }
 
-    let count = 0;
-    for (const p of products) {
-      const isCombo = Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false);
-      if (!isCombo) continue;
-      updateProductOverride(p.id, {
-        comboIceCount: Math.max(1, Math.min(12, editComboIceCount)),
+    const targets = products.filter(
+      (p) => Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false),
+    );
+    const iceCount = Math.max(1, Math.min(12, editComboIceCount));
+    const iceNames = cleanIce.map((o) => o.name);
+    for (const p of targets) {
+      const metrics = estimateCatalogPayloadBytes({
+        productId: p.id,
+        name: p.name,
+        price: p.price,
+        image: p.image,
+        available: p.available,
+        cat: p.cat,
+        comboPrice: p.comboPrice ?? null,
+        comboIceCount: iceCount,
+        ginFlavors: p.ginFlavors,
+        comboBalyOptions: p.comboBalyOptions,
+        comboBalyFlavors: p.comboBalyFlavors,
         comboIceOptions: cleanIce,
-        comboIceFlavors: cleanIce.map((o) => o.name),
+        comboIceFlavors: iceNames,
+      });
+      if (!isCatalogPayloadWithinLimit(metrics)) {
+        setUploadError(
+          `As imagens de gelo ultrapassam o limite de tamanho para o combo "${p.name}". Reduza ou remova alguma foto antes de replicar.`,
+        );
+        return;
+      }
+    }
+
+    let count = 0;
+    for (const p of targets) {
+      updateProductOverride(p.id, {
+        comboIceCount: iceCount,
+        comboIceOptions: cleanIce,
+        comboIceFlavors: iceNames,
       });
       count++;
     }
@@ -959,7 +1216,8 @@ function AdminContent() {
       parsedComboPrice = Number(cp.toFixed(2));
     }
 
-    const rawImg = editImage.trim() || (isCreating ? "/logo.png" : editingProduct.image);
+    const rawImg =
+      editImage.trim() || (isCreating ? "/logo.png" : editingProduct.image || "/logo.png");
     const safeImage = sanitizeImageUrl(rawImg);
     if (!safeImage) {
       setUploadError(
@@ -1007,6 +1265,23 @@ function AdminContent() {
       : {
           comboPrice: null,
         };
+
+    const payloadMetrics = estimateCatalogPayloadBytes({
+      productId: editingProduct.id,
+      name: trimmedName,
+      cat: editCat || editingProduct.cat || "Cervejas",
+      price: Number(parsedPrice.toFixed(2)),
+      image: safeImage,
+      available: editAvailable,
+      ...(isCreating ? { desc: trimmedName, isCustom: true } : {}),
+      ...comboPatch,
+    });
+    if (!isCatalogPayloadWithinLimit(payloadMetrics)) {
+      setUploadError(
+        "As fotos deste produto ultrapassam o limite máximo de envio (3,8 MB). Remova ou substitua algumas imagens antes de salvar.",
+      );
+      return;
+    }
 
     if (isCreating) {
       addCustomProduct({
@@ -1071,13 +1346,35 @@ function AdminContent() {
       {syncError && (
         <div
           role="alert"
-          className="fixed inset-x-3 bottom-3 z-[100] rounded-xl bg-red-700 p-4 text-sm text-white shadow-lg"
+          aria-live="assertive"
+          className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-xl rounded-xl bg-red-700 p-4 text-sm text-white shadow-lg"
         >
           <p className="font-bold">A alteração NÃO foi salva na loja.</p>
           <p className="break-words">{syncError}</p>
-          <button type="button" onClick={() => setSyncError(null)} className="mt-2 underline">
-            Fechar
-          </button>
+          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+            {/autentica[çc][ãa]o|sess[ãa]o|permiss[ãa]o|401|403/i.test(syncError) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = syncError;
+                  setSyncError(null);
+                  window.dispatchEvent(
+                    new CustomEvent("adega:staff-auth-expired", {
+                      detail: {
+                        message: `${msg} Digite o PIN de administrador novamente para salvar.`,
+                      },
+                    }),
+                  );
+                }}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-black text-red-800 shadow transition hover:bg-amber-100"
+              >
+                Entrar novamente (PIN)
+              </button>
+            )}
+            <button type="button" onClick={() => setSyncError(null)} className="text-xs underline">
+              Fechar
+            </button>
+          </div>
         </div>
       )}
       {/* Input único oculto para upload rápido de foto principal ou de qualquer card de Gin / Energético / Gelo */}
@@ -1477,7 +1774,11 @@ function AdminContent() {
 
             {/* Aviso instantâneo de foto salva automaticamente */}
             {isUploading && (
-              <div className="mb-3 flex items-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 px-3.5 py-2.5 text-xs font-extrabold text-primary">
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-3 flex items-center gap-2 rounded-2xl border border-primary/40 bg-primary/15 px-3.5 py-2.5 text-xs font-extrabold text-primary"
+              >
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>
                   Processando foto{uploadingTargetLabel ? ` de ${uploadingTargetLabel}` : ""}...
@@ -1485,7 +1786,11 @@ function AdminContent() {
               </div>
             )}
             {modalNotice && !isUploading && (
-              <div className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-extrabold text-emerald-300">
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-3 flex items-center gap-2 rounded-2xl border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-extrabold text-emerald-300"
+              >
                 <Check className="h-4 w-4 shrink-0 text-emerald-400" />
                 <span>{modalNotice}</span>
               </div>
@@ -1539,7 +1844,7 @@ function AdminContent() {
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       placeholder="Nome da bebida (ex: Gin Eternit 900ml)"
-                      className="adega-input w-full rounded-xl px-3 py-2 font-display text-sm font-extrabold tracking-tight outline-none sm:text-lg"
+                      className="adega-input w-full rounded-xl px-3 py-2 font-display text-base font-extrabold tracking-tight text-foreground outline-none sm:text-lg"
                     />
                   </div>
 
@@ -1549,7 +1854,7 @@ function AdminContent() {
                       aria-label="Categoria do produto"
                       value={editCat}
                       onChange={(e) => setEditCat(e.target.value)}
-                      className="adega-input rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none"
+                      className="adega-input rounded-xl px-2.5 py-1.5 text-xs font-bold text-foreground outline-none"
                     >
                       {CATEGORIES.filter(
                         (c) =>
@@ -1612,7 +1917,7 @@ function AdminContent() {
                         value={editPrice}
                         onChange={(e) => setEditPrice(e.target.value)}
                         placeholder="Ex: 30,00"
-                        className="tabular-price mt-0.5 w-full bg-transparent text-sm font-black text-foreground outline-none sm:text-base"
+                        className="tabular-price mt-0.5 w-full bg-transparent text-base font-black text-foreground outline-none"
                       />
                     </div>
 
@@ -1623,7 +1928,7 @@ function AdminContent() {
                           : "border-white/10 bg-white/[0.03]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <label
                           htmlFor="admin-prod-combo-price"
                           className={`text-[10px] font-extrabold ${
@@ -1666,7 +1971,7 @@ function AdminContent() {
                         value={editComboPrice}
                         onChange={(e) => setEditComboPrice(e.target.value)}
                         placeholder={editHasCombo ? "Ex: 50,00" : "Desativado"}
-                        className="tabular-price mt-0.5 w-full bg-transparent text-sm font-black text-amber-300 outline-none disabled:opacity-40 sm:text-base"
+                        className="tabular-price mt-0.5 w-full bg-transparent text-base font-black text-amber-300 outline-none disabled:opacity-40"
                       />
                     </div>
                   </div>
@@ -1681,7 +1986,7 @@ function AdminContent() {
                     value={editImage}
                     onChange={(e) => setEditImage(e.target.value)}
                     placeholder="Cole a URL HTTPS ou caminho (/products/...) da foto principal"
-                    className="adega-input w-full rounded-xl px-3 py-2 text-xs outline-none"
+                    className="adega-input w-full rounded-xl px-3 py-2 text-base text-foreground outline-none sm:text-xs"
                   />
                 </div>
               )}
@@ -1788,6 +2093,7 @@ function AdminContent() {
 
                             <input
                               type="text"
+                              aria-label={`Nome do sabor de Gin ${idx + 1}`}
                               value={gf.name}
                               onChange={(e) => {
                                 const val = e.target.value;
@@ -1796,7 +2102,7 @@ function AdminContent() {
                                 );
                               }}
                               placeholder="Nome do sabor"
-                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-xs font-bold text-foreground outline-none"
+                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-base font-bold text-foreground outline-none sm:text-xs"
                             />
                           </div>
                         );
@@ -1941,6 +2247,7 @@ function AdminContent() {
 
                             <input
                               type="text"
+                              aria-label={`Nome do energético ${idx + 1}`}
                               value={opt.name}
                               onChange={(e) => {
                                 const val = e.target.value;
@@ -1949,7 +2256,7 @@ function AdminContent() {
                                 );
                               }}
                               placeholder="Nome do energético"
-                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-xs font-bold text-foreground outline-none"
+                              className="adega-input w-full rounded-xl px-2 py-1.5 text-center text-base font-bold text-foreground outline-none sm:text-xs"
                             />
                           </div>
                         );
@@ -1993,6 +2300,7 @@ function AdminContent() {
                         <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2 py-0.5">
                           <button
                             type="button"
+                            aria-label="Diminuir quantidade de gelos"
                             onClick={() => setEditComboIceCount((c) => Math.max(1, c - 1))}
                             className="grid h-5 w-5 place-items-center rounded-full bg-secondary text-xs font-black"
                           >
@@ -2003,6 +2311,7 @@ function AdminContent() {
                           </span>
                           <button
                             type="button"
+                            aria-label="Aumentar quantidade de gelos"
                             onClick={() => setEditComboIceCount((c) => Math.min(12, c + 1))}
                             className="adega-btn-primary grid h-5 w-5 place-items-center rounded-full text-xs font-black"
                           >
@@ -2078,6 +2387,7 @@ function AdminContent() {
                           <div className="min-w-0 flex-1 space-y-1">
                             <input
                               type="text"
+                              aria-label={`Nome do gelo ${idx + 1}`}
                               value={opt.name}
                               onChange={(e) => {
                                 const val = e.target.value;
@@ -2086,7 +2396,7 @@ function AdminContent() {
                                 );
                               }}
                               placeholder="Nome do gelo"
-                              className="adega-input w-full rounded-xl px-2.5 py-1.5 text-xs font-bold text-foreground outline-none"
+                              className="adega-input w-full rounded-xl px-2.5 py-1.5 text-base font-bold text-foreground outline-none sm:text-xs"
                             />
                             <button
                               type="button"
@@ -2144,7 +2454,7 @@ function AdminContent() {
                 </p>
               )}
 
-              <div className="sticky bottom-0 z-10 -mx-5 border-t border-white/[0.08] bg-card/95 px-5 pt-3 pb-1 backdrop-blur-xl sm:-mx-6 sm:px-6">
+              <div className="sticky bottom-0 z-10 -mx-5 border-t border-white/[0.08] bg-card/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:-mx-6 sm:px-6 sm:pb-1">
                 <button
                   type="submit"
                   disabled={isUploading}

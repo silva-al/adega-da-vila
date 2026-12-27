@@ -376,6 +376,17 @@ export async function requestAutomaticRefund(
     };
   }
 
+  if (order.pagamento?.status === "ESTORNADO") {
+    return {
+      ok: true,
+      gateway: order.pagamento.gateway ?? "MERCADO_PAGO",
+      status: "ESTORNADO",
+      ...(order.pagamento.refundId ? { refundId: order.pagamento.refundId } : {}),
+      ...(order.pagamento.refundedAt ? { refundedAt: order.pagamento.refundedAt } : {}),
+      message: order.pagamento.refundMessage || "Estorno já confirmado.",
+    };
+  }
+
   const canCheckPendingOnGateway = Boolean(
     options?.checkPendingGateway &&
       order.pagamento?.gateway === "MERCADO_PAGO" &&

@@ -12,6 +12,7 @@ import {
   Send,
   Store,
   Trash2,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -136,6 +137,7 @@ function SepararPedidosContent() {
   const [notifSupported, setNotifSupported] = useState(false);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
   const releasingIdsRef = useRef<Set<string>>(new Set());
@@ -144,13 +146,30 @@ function SepararPedidosContent() {
   const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setNotifSupported(true);
-      setNotifPerm(window.Notification.permission);
+    if (typeof window !== "undefined") {
+      if ("Notification" in window) {
+        setNotifSupported(true);
+        setNotifPerm(window.Notification.permission);
+      }
+      if (typeof navigator !== "undefined") {
+        setIsOnline(navigator.onLine);
+      }
     }
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
     const tick = window.setInterval(() => setNow(Date.now()), 30000);
     const onOrderSyncError = (ev: Event) => {
       const detail = (ev as CustomEvent<{ orderId?: string; message?: string }>).detail;
+      if (detail?.orderId) {
+        releasingIdsRef.current.delete(detail.orderId);
+        cancellingIdsRef.current.delete(detail.orderId);
+        setReleasingIds((prev) => {
+          if (!prev[detail.orderId!]) return prev;
+          const next = { ...prev };
+          delete next[detail.orderId!];
+          return next;
+        });
+      }
       const msg = detail?.message?.trim()
         ? `Falha ao sincronizar pedido: ${detail.message.trim()}`
         : "Falha ao sincronizar pedido com o servidor. Verifique sua conexão.";
@@ -158,10 +177,14 @@ function SepararPedidosContent() {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
     };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     window.addEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
 
     return () => {
       window.clearInterval(tick);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
       window.removeEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
@@ -359,7 +382,7 @@ function SepararPedidosContent() {
           <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0 sm:justify-end sm:gap-2">
             <Link
               to="/motoboy"
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20 sm:px-3.5"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-extrabold text-emerald-300 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-500/20"
             >
               <Bike className="h-3.5 w-3.5 shrink-0" />
               <span>Motoboy</span>
@@ -367,7 +390,7 @@ function SepararPedidosContent() {
             <Link
               to="/"
               aria-label="Voltar para a Loja"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08] sm:px-3.5"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span>Ver Loja</span>
@@ -396,6 +419,17 @@ function SepararPedidosContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        {!isOnline && (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 rounded-2xl border border-destructive/45 bg-destructive/15 px-3.5 py-3 text-xs font-bold text-destructive"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>
+              Sem conexão com a internet — novos pedidos e atualizações serão sincronizados quando o sinal voltar.
+            </span>
+          </div>
+        )}
         {notifSupported && notifPerm === "default" && (
           <div className="flex flex-col items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
             <span className="font-semibold text-amber-200">
@@ -404,7 +438,7 @@ function SepararPedidosContent() {
             <button
               type="button"
               onClick={() => void requestNotifs()}
-              className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
+              className="adega-btn-primary inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-[11px] font-black"
             >
               <Bell className="h-3.5 w-3.5" />
               <span>Ligar avisos</span>
@@ -544,7 +578,7 @@ function SepararPedidosContent() {
                               href={`https://wa.me/${waDigits}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/25"
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/25"
                             >
                               <MessageCircle className="h-3 w-3" />
                               <span>WhatsApp ({order.cliente?.telefone})</span>
@@ -698,7 +732,7 @@ function SepararPedidosContent() {
                           type="button"
                           disabled={!allChecked || Boolean(releasingIds[order.id])}
                           onClick={() => handleRelease(order)}
-                          className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black transition ${
+                          className={`mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black transition ${
                             allChecked
                               ? "adega-btn-emerald"
                               : "cursor-not-allowed border border-white/10 bg-white/[0.05] text-muted-foreground opacity-70"
@@ -729,14 +763,14 @@ function SepararPedidosContent() {
                             <button
                               type="button"
                               onClick={() => setConfirmCancelId(null)}
-                              className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                              className="min-h-[40px] rounded-xl border bg-background px-3.5 py-2 text-[11px] font-bold text-foreground"
                             >
                               Não
                             </button>
                             <button
                               type="button"
                               onClick={() => handleCancelOrDelete(order)}
-                              className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                              className="min-h-[40px] rounded-xl bg-destructive px-3.5 py-2 text-[11px] font-extrabold text-destructive-foreground"
                             >
                               Sim, cancelar
                             </button>
@@ -746,7 +780,7 @@ function SepararPedidosContent() {
                         <button
                           type="button"
                           onClick={() => setConfirmCancelId(order.id)}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
                         >
                           {isRefundableOnline ? (
                             <>

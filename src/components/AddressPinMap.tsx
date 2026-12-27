@@ -79,9 +79,17 @@ export default function AddressPinMap({
   const autoSnappedGpsRef = useRef(false);
   const pendingSnapCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const geoRequestSeqRef = useRef(0);
+  const flyTargetRef = useRef<{ lat: number; lng: number } | null>(null);
   const isMountedRef = useRef(true);
   const editingRef = useRef(editing);
   editingRef.current = editing;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Abre automaticamente em modo interativo quando um endereço ambíguo ainda não foi confirmado
   useEffect(() => {
@@ -159,6 +167,7 @@ export default function AddressPinMap({
             if (canAutoSnap) autoSnappedGpsRef.current = true;
             setDraftCoords({ lat: nextLoc.lat, lng: nextLoc.lng });
             if (mapRef.current) {
+              flyTargetRef.current = { lat: nextLoc.lat, lng: nextLoc.lng };
               mapRef.current.flyTo([nextLoc.lat, nextLoc.lng], 19, { duration: 0.6 });
             } else {
               pendingSnapCoordsRef.current = { lat: nextLoc.lat, lng: nextLoc.lng };
@@ -187,7 +196,7 @@ export default function AddressPinMap({
           if (!isMountedRef.current || reqSeq !== geoRequestSeqRef.current) return;
           setLocatingUser(false);
           if (centerOnFound) {
-            if (err.code === err.PERMISSION_DENIED) {
+            if (err.code === (err.PERMISSION_DENIED ?? 1)) {
               setLocationError(
                 "Permissão de GPS negada. Ative a localização para ver onde você está.",
               );
@@ -323,8 +332,14 @@ export default function AddressPinMap({
           }
         };
 
+        map.on("dragstart", () => {
+          flyTargetRef.current = null;
+        });
         map.on("move", updateCenterDraft);
-        map.on("moveend", updateCenterDraft);
+        map.on("moveend", () => {
+          flyTargetRef.current = null;
+          updateCenterDraft();
+        });
 
         mapRef.current = map;
         passiveMarkerRef.current = marker;
@@ -468,10 +483,9 @@ export default function AddressPinMap({
   }, [userLocation, editing]);
 
   useEffect(() => {
-    isMountedRef.current = true;
     return () => {
-      isMountedRef.current = false;
       stopWatchingUser();
+      flyTargetRef.current = null;
       try {
         mapRef.current?.off();
         mapRef.current?.remove();
@@ -500,6 +514,14 @@ export default function AddressPinMap({
   }, [userLocation, draftCoords.lat, draftCoords.lng]);
 
   const handleConfirm = () => {
+    const flyTarget = flyTargetRef.current;
+    flyTargetRef.current = null;
+    if (flyTarget) {
+      mapRef.current?.stop();
+      onConfirmPin(flyTarget);
+      setEditing(false);
+      return;
+    }
     const center = mapRef.current?.getCenter();
     const finalCoords =
       center && Number.isFinite(center.lat) && Number.isFinite(center.lng)
@@ -510,6 +532,7 @@ export default function AddressPinMap({
   };
 
   const handleResetToAnchor = () => {
+    flyTargetRef.current = { lat: anchorLat, lng: anchorLng };
     mapRef.current?.flyTo([anchorLat, anchorLng], 19, { duration: 0.45 });
     setDraftCoords({ lat: anchorLat, lng: anchorLng });
   };

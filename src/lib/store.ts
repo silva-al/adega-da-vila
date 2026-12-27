@@ -2842,7 +2842,7 @@ export function sanitizeImageUrl(raw: string): string | null {
   ) {
     return trimmed;
   }
-  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+  if (/^data:image\/(jpeg|jpg|png|webp|avif|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
   try {
@@ -3286,15 +3286,31 @@ export const ORDER_SYNC_ERROR_EVENT = "adega:order-sync-error";
 const IS_VITEST_RUNTIME =
   import.meta.env["MODE"] === "test" || Boolean(import.meta.env["VITEST"]);
 
+let forceServerDataApiForTests: boolean | null = null;
+
+export function setUseServerDataApiForTests(enabled: boolean | null) {
+  forceServerDataApiForTests = enabled;
+}
+
 function shouldUseServerDataApi(): boolean {
-  return typeof window !== "undefined" && !IS_VITEST_RUNTIME && isSupabaseConfigured;
+  if (typeof window === "undefined" || !isSupabaseConfigured) return false;
+  if (forceServerDataApiForTests !== null) return forceServerDataApiForTests;
+  return !IS_VITEST_RUNTIME;
 }
 
 const serverApiUtf8Encoder = new TextEncoder();
 
+function isTransientServerFailure(status: number): boolean {
+  return status === 0 || status === 429 || status >= 500;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callServerDataApi<T extends Record<string, unknown>>(
   path: string,
-  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {},
+  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown; timeoutMs?: number } = {},
 ): Promise<{ ok: true; data: T } | { ok: false; status: number; code?: string; message: string }> {
   const method = options.method ?? "GET";
   const serialized = options.body !== undefined ? JSON.stringify(options.body) : undefined;
@@ -3302,22 +3318,42 @@ async function callServerDataApi<T extends Record<string, unknown>>(
   if (serialized !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  const init: RequestInit = {
+  const baseInit: RequestInit = {
     method,
     credentials: "include",
     headers,
     ...(serialized !== undefined ? { body: serialized } : {}),
   };
-  if (
+  const useKeepalive =
     method !== "GET" &&
     serialized !== undefined &&
-    serverApiUtf8Encoder.encode(serialized).byteLength < 32_000
-  ) {
-    init.keepalive = true;
-  }
+    serverApiUtf8Encoder.encode(serialized).byteLength < 32_000;
+
+  const timeoutMs = options.timeoutMs ?? (path.startsWith("/api/catalog/") ? 30_000 : 15_000);
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer =
+    controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
   try {
-    const res = await fetch(path, init);
+    const reqInit: RequestInit = {
+      ...baseInit,
+      ...(controller ? { signal: controller.signal } : {}),
+    };
+    let res: Response;
+    if (useKeepalive) {
+      try {
+        res = await fetch(path, { ...reqInit, keepalive: true });
+      } catch (err: unknown) {
+        if (err instanceof TypeError && !controller?.signal.aborted) {
+          res = await fetch(path, reqInit);
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      res = await fetch(path, reqInit);
+    }
+
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok || json["ok"] === false) {
       const code = typeof json["code"] === "string" ? json["code"] : undefined;
@@ -3331,11 +3367,21 @@ async function callServerDataApi<T extends Record<string, unknown>>(
     }
     return { ok: true, data: json as T };
   } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return {
+        ok: false,
+        status: 0,
+        code: "TIMEOUT",
+        message: "Tempo esgotado ao conectar com o servidor. Verifique sua internet e tente novamente.",
+      };
+    }
     return {
       ok: false,
       status: 0,
       message: err instanceof Error ? err.message : String(err),
     };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 
@@ -3479,6 +3525,29 @@ function resendPendingOperations(remote: Pedido[]) {
 }
 
 let lastReconcileAt = 0;
+let ordersReconcileInFlight = false;
+let lastOrdersPollTickAt = 0;
+let lastOverridesPollTickAt = 0;
+
+const FAST_ORDERS_POLL_MS = 3_000;
+const IDLE_OR_HIDDEN_POLL_MS = 15_000;
+
+function hasActiveCustomerOrder(): boolean {
+  if (Object.keys(pendingInserts).length > 0) return true;
+  return memoryState.orders.some(
+    (o) =>
+      (o.status !== "ENTREGUE" && o.status !== "CANCELADO") ||
+      o.pagamento?.status === "ESTORNO_SOLICITADO",
+  );
+}
+
+function clearConfirmedPendingInserts(remoteOrders: Pedido[]) {
+  for (const r of remoteOrders) {
+    if (pendingInserts[r.id]) {
+      clearPendingInsert(r.id);
+    }
+  }
+}
 
 function extractRouteQueueStops(rows: Array<{ id?: string; status?: OrderStatus; cliente?: { lat?: number; lng?: number } }>): RouteQueueStop[] {
   const stops: RouteQueueStop[] = [];
@@ -3499,8 +3568,9 @@ function extractRouteQueueStops(rows: Array<{ id?: string; status?: OrderStatus;
 function fetchAndReconcileSupabaseOrders(force = false) {
   if (typeof window === "undefined" || !supabase || activeStoreScope === "catalog") return;
   const now = Date.now();
-  if (!force && now - lastReconcileAt < 1000) return;
+  if (!force && (ordersReconcileInFlight || now - lastReconcileAt < 1000)) return;
   lastReconcileAt = now;
+  ordersReconcileInFlight = true;
 
   if (shouldUseServerDataApi()) {
     if (activeStoreScope === "customer") {
@@ -3512,58 +3582,64 @@ function fetchAndReconcileSupabaseOrders(force = false) {
       void callServerDataApi<{
         orders?: SupabaseOrderRow[];
         routeQueueStops?: RouteQueueStop[];
-      }>(`/api/orders/list?${params.toString()}`).then((res) => {
-        if (!res.ok || !Array.isArray(res.data.orders)) return;
-        const mapped = res.data.orders
-          .filter((r) => !isLegacySystemDriverRow(r))
-          .map(rowToOrder)
-          .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
-        const remoteIds = new Set(mapped.map((o) => o.id));
-        const nowMs = Date.now();
-        const missingPendingInserts: Pedido[] = [];
-        const queueStops = Array.isArray(res.data.routeQueueStops)
-          ? res.data.routeQueueStops
-          : memoryState.routeQueueStops;
+      }>(`/api/orders/list?${params.toString()}`)
+        .then((res) => {
+          if (!res.ok || !Array.isArray(res.data.orders)) return;
+          const mapped = res.data.orders
+            .filter((r) => !isLegacySystemDriverRow(r))
+            .map(rowToOrder)
+            .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
+          clearConfirmedPendingInserts(mapped);
+          const remoteIds = new Set(mapped.map((o) => o.id));
+          const nowMs = Date.now();
+          const missingPendingInserts: Pedido[] = [];
+          const queueStops = Array.isArray(res.data.routeQueueStops)
+            ? res.data.routeQueueStops
+            : memoryState.routeQueueStops;
 
-        setState((prev) => {
-          const localById = new Map(prev.orders.map((o) => [o.id, o]));
-          for (const o of prev.orders) {
-            const insertAt = pendingInserts[o.id];
-            if (
-              !remoteIds.has(o.id) &&
-              !isOrderDeleted(o.id) &&
-              !DEMO_ORDER_IDS.has(o.id) &&
-              isOrderOwnedByCurrentCustomer(o, myIds) &&
-              typeof insertAt === "number" &&
-              nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
-            ) {
-              missingPendingInserts.push(o);
+          setState((prev) => {
+            const localById = new Map(prev.orders.map((o) => [o.id, o]));
+            for (const o of prev.orders) {
+              const insertAt = pendingInserts[o.id];
+              if (
+                !remoteIds.has(o.id) &&
+                !isOrderDeleted(o.id) &&
+                !DEMO_ORDER_IDS.has(o.id) &&
+                isOrderOwnedByCurrentCustomer(o, myIds) &&
+                typeof insertAt === "number" &&
+                nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
+              ) {
+                missingPendingInserts.push(o);
+              }
             }
-          }
-          const mergedRemote: Pedido[] = [];
-          for (const r of mapped) {
-            const merged = mergeIncomingOrder(localById.get(r.id), r);
-            if (merged) mergedRemote.push(merged);
-          }
-          return {
-            ...prev,
-            orders: [...missingPendingInserts, ...mergedRemote],
-            routeQueueStops: queueStops,
-          };
-        });
+            const mergedRemote: Pedido[] = [];
+            for (const r of mapped) {
+              const merged = mergeIncomingOrder(localById.get(r.id), r);
+              if (merged) mergedRemote.push(merged);
+            }
+            return {
+              ...prev,
+              orders: [...missingPendingInserts, ...mergedRemote],
+              routeQueueStops: queueStops,
+            };
+          });
 
-        resendPendingOperations(mapped);
-        for (const localOrder of missingPendingInserts) {
-          syncInsertOrderToSupabase(localOrder);
-        }
-      });
+          resendPendingOperations(mapped);
+          for (const localOrder of missingPendingInserts) {
+            void syncInsertOrderToSupabase(localOrder);
+          }
+        })
+        .finally(() => {
+          ordersReconcileInFlight = false;
+        });
       return;
     }
 
-    void callServerDataApi<{ orders?: SupabaseOrderRow[] }>("/api/orders/list?scope=staff").then(
-      (res) => {
+    void callServerDataApi<{ orders?: SupabaseOrderRow[] }>("/api/orders/list?scope=staff")
+      .then((res) => {
         if (!res.ok || !Array.isArray(res.data.orders)) return;
         const mapped = res.data.orders.filter((r) => !isLegacySystemDriverRow(r)).map(rowToOrder);
+        clearConfirmedPendingInserts(mapped);
         const remoteIds = new Set(mapped.map((o) => o.id));
         const nowMs = Date.now();
         const missingPendingInserts: Pedido[] = [];
@@ -3599,10 +3675,12 @@ function fetchAndReconcileSupabaseOrders(force = false) {
 
         resendPendingOperations(mapped);
         for (const localOrder of missingPendingInserts) {
-          syncInsertOrderToSupabase(localOrder);
+          void syncInsertOrderToSupabase(localOrder);
         }
-      },
-    );
+      })
+      .finally(() => {
+        ordersReconcileInFlight = false;
+      });
     return;
   }
 
@@ -3634,58 +3712,64 @@ function fetchAndReconcileSupabaseOrders(force = false) {
       .in("status", ["EM_ROTA", "PROXIMO_500M"])
       .limit(30);
 
-    void Promise.all([ownQuery, queueQuery]).then(([ownRes, queueRes]) => {
-      if (ownRes.error || !ownRes.data) return;
-      const mapped = (ownRes.data as SupabaseOrderRow[])
-        .filter((r) => !isLegacySystemDriverRow(r))
-        .map(rowToOrder)
-        .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
-      const remoteIds = new Set(mapped.map((o) => o.id));
-      const nowMs = Date.now();
-      const missingPendingInserts: Pedido[] = [];
-      const queueStops =
-        !queueRes.error && Array.isArray(queueRes.data)
-          ? extractRouteQueueStops(
-            queueRes.data as Array<{
-              id?: string;
-              status?: OrderStatus;
-              cliente?: { lat?: number; lng?: number };
-            }>,
-          )
-          : memoryState.routeQueueStops;
+    void Promise.all([ownQuery, queueQuery])
+      .then(([ownRes, queueRes]) => {
+        if (ownRes.error || !ownRes.data) return;
+        const mapped = (ownRes.data as SupabaseOrderRow[])
+          .filter((r) => !isLegacySystemDriverRow(r))
+          .map(rowToOrder)
+          .filter((o) => isOrderOwnedByCurrentCustomer(o, myIds));
+        clearConfirmedPendingInserts(mapped);
+        const remoteIds = new Set(mapped.map((o) => o.id));
+        const nowMs = Date.now();
+        const missingPendingInserts: Pedido[] = [];
+        const queueStops =
+          !queueRes.error && Array.isArray(queueRes.data)
+            ? extractRouteQueueStops(
+              queueRes.data as Array<{
+                id?: string;
+                status?: OrderStatus;
+                cliente?: { lat?: number; lng?: number };
+              }>,
+            )
+            : memoryState.routeQueueStops;
 
-      setState((prev) => {
-        const localById = new Map(prev.orders.map((o) => [o.id, o]));
-        for (const o of prev.orders) {
-          const insertAt = pendingInserts[o.id];
-          if (
-            !remoteIds.has(o.id) &&
-            !isOrderDeleted(o.id) &&
-            !DEMO_ORDER_IDS.has(o.id) &&
-            isOrderOwnedByCurrentCustomer(o, myIds) &&
-            typeof insertAt === "number" &&
-            nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
-          ) {
-            missingPendingInserts.push(o);
+        setState((prev) => {
+          const localById = new Map(prev.orders.map((o) => [o.id, o]));
+          for (const o of prev.orders) {
+            const insertAt = pendingInserts[o.id];
+            if (
+              !remoteIds.has(o.id) &&
+              !isOrderDeleted(o.id) &&
+              !DEMO_ORDER_IDS.has(o.id) &&
+              isOrderOwnedByCurrentCustomer(o, myIds) &&
+              typeof insertAt === "number" &&
+              nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
+            ) {
+              missingPendingInserts.push(o);
+            }
           }
-        }
-        const mergedRemote: Pedido[] = [];
-        for (const r of mapped) {
-          const merged = mergeIncomingOrder(localById.get(r.id), r);
-          if (merged) mergedRemote.push(merged);
-        }
-        return {
-          ...prev,
-          orders: [...missingPendingInserts, ...mergedRemote],
-          routeQueueStops: queueStops,
-        };
-      });
+          const mergedRemote: Pedido[] = [];
+          for (const r of mapped) {
+            const merged = mergeIncomingOrder(localById.get(r.id), r);
+            if (merged) mergedRemote.push(merged);
+          }
+          return {
+            ...prev,
+            orders: [...missingPendingInserts, ...mergedRemote],
+            routeQueueStops: queueStops,
+          };
+        });
 
-      resendPendingOperations(mapped);
-      for (const localOrder of missingPendingInserts) {
-        syncInsertOrderToSupabase(localOrder);
-      }
-    }).catch(() => undefined);
+        resendPendingOperations(mapped);
+        for (const localOrder of missingPendingInserts) {
+          void syncInsertOrderToSupabase(localOrder);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        ordersReconcileInFlight = false;
+      });
     return;
   }
 
@@ -3696,6 +3780,7 @@ function fetchAndReconcileSupabaseOrders(force = false) {
     .limit(100)
     .then(
       ({ data, error }) => {
+        ordersReconcileInFlight = false;
         if (error || !data) return;
         const rawRows = data as SupabaseOrderRow[];
         if (supabase) {
@@ -3708,6 +3793,7 @@ function fetchAndReconcileSupabaseOrders(force = false) {
           }
         }
         const mapped = rawRows.filter((r) => !isLegacySystemDriverRow(r)).map(rowToOrder);
+        clearConfirmedPendingInserts(mapped);
         const remoteIds = new Set(mapped.map((o) => o.id));
         const nowMs = Date.now();
         const missingPendingInserts: Pedido[] = [];
@@ -3744,10 +3830,12 @@ function fetchAndReconcileSupabaseOrders(force = false) {
         resendPendingOperations(mapped);
 
         for (const localOrder of missingPendingInserts) {
-          syncInsertOrderToSupabase(localOrder);
+          void syncInsertOrderToSupabase(localOrder);
         }
       },
-      () => undefined,
+      () => {
+        ordersReconcileInFlight = false;
+      },
     );
 }
 
@@ -3822,16 +3910,25 @@ function initSupabaseRealtime() {
     // ignore storage errors
   }
 
+  const initNow = Date.now();
+  lastOrdersPollTickAt = initNow;
+  lastOverridesPollTickAt = initNow;
   fetchAndReconcileSupabaseOrders();
   fetchProductOverridesFromSupabase();
 
   realtimeVisibilityHandler = () => {
     if (document.visibilityState === "visible") {
+      const now = Date.now();
+      lastOrdersPollTickAt = now;
+      lastOverridesPollTickAt = now;
       fetchAndReconcileSupabaseOrders();
       fetchProductOverridesFromSupabase();
     }
   };
   realtimeOnlineHandler = () => {
+    const now = Date.now();
+    lastOrdersPollTickAt = now;
+    lastOverridesPollTickAt = now;
     fetchAndReconcileSupabaseOrders(true);
     fetchProductOverridesFromSupabase();
   };
@@ -3839,13 +3936,33 @@ function initSupabaseRealtime() {
   window.addEventListener("focus", realtimeVisibilityHandler);
   window.addEventListener("online", realtimeOnlineHandler);
 
-  // Fallback periódico caso o WebSocket Realtime entre em standby no celular/aba em segundo plano
+  // Com RLS fechado em public.orders, o browser sincroniza via /api/orders/list:
+  // 3s quando visível em /pedidos, /motoboy ou cliente com pedido ativo; 15s quando ocioso/oculto.
   realtimePollInterval = setInterval(() => {
-    if (document.visibilityState === "visible") {
-      fetchAndReconcileSupabaseOrders();
+    const now = Date.now();
+    const isVisible = document.visibilityState === "visible";
+    const needsFastOrders =
+      activeStoreScope === "staff" ||
+      (activeStoreScope === "customer" && hasActiveCustomerOrder());
+
+    if (activeStoreScope !== "catalog") {
+      if (isVisible && needsFastOrders) {
+        lastOrdersPollTickAt = now;
+        fetchAndReconcileSupabaseOrders();
+      } else if (
+        ((isVisible && activeStoreScope === "customer") || (!isVisible && needsFastOrders)) &&
+        now - lastOrdersPollTickAt >= IDLE_OR_HIDDEN_POLL_MS
+      ) {
+        lastOrdersPollTickAt = now;
+        fetchAndReconcileSupabaseOrders();
+      }
+    }
+
+    if (isVisible && now - lastOverridesPollTickAt >= IDLE_OR_HIDDEN_POLL_MS) {
+      lastOverridesPollTickAt = now;
       fetchProductOverridesFromSupabase();
     }
-  }, 8_000);
+  }, FAST_ORDERS_POLL_MS);
 
   const channel = supabase
     .channel("adega-orders-realtime")
@@ -3968,33 +4085,82 @@ function initSupabaseRealtime() {
   realtimeChannel = subscribed ?? channel;
 }
 
-function syncInsertOrderToSupabase(order: Pedido) {
-  if (!supabase || isOrderDeleted(order.id)) return;
+const insertsInFlight = new Map<string, Promise<boolean>>();
+const ORDER_INSERT_RETRY_DELAYS_MS = [400, 1_200];
+
+function syncInsertOrderToSupabase(order: Pedido): Promise<boolean> {
+  if (!supabase || isOrderDeleted(order.id)) return Promise.resolve(false);
   if (shouldUseServerDataApi()) {
-    enqueueOrderWrite(order.id, async () => {
+    const existingFlight = insertsInFlight.get(order.id);
+    if (existingFlight) return existingFlight;
+    if (!pendingInserts[order.id]) return Promise.resolve(true);
+
+    let succeeded = false;
+    const flight = enqueueOrderWrite(order.id, async () => {
       if (isOrderDeleted(order.id)) return;
-      const res = await callServerDataApi<{ codigo?: string }>("/api/orders/create", {
-        method: "POST",
-        body: orderToRow(order),
-      });
-      if (!res.ok) {
-        console.error("Erro ao salvar pedido no servidor:", res.message);
+      if (!pendingInserts[order.id]) {
+        succeeded = true;
         return;
       }
-      if (typeof res.data.codigo === "string" && res.data.codigo && res.data.codigo !== order.codigo) {
-        const nextCodigo = res.data.codigo;
-        setState((prev) => ({
-          ...prev,
-          orders: prev.orders.map((o) => (o.id === order.id ? { ...o, codigo: nextCodigo } : o)),
-        }));
+
+      const maxAttempts = ORDER_INSERT_RETRY_DELAYS_MS.length + 1;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        if (isOrderDeleted(order.id)) return;
+        if (!pendingInserts[order.id]) {
+          succeeded = true;
+          return;
+        }
+        const latestSnapshot = memoryState.orders.find((o) => o.id === order.id) ?? order;
+        const res = await callServerDataApi<{ codigo?: string }>("/api/orders/create", {
+          method: "POST",
+          body: orderToRow(latestSnapshot),
+        });
+        if (res.ok) {
+          if (
+            typeof res.data.codigo === "string" &&
+            res.data.codigo &&
+            res.data.codigo !== latestSnapshot.codigo
+          ) {
+            const nextCodigo = res.data.codigo;
+            setState((prev) => ({
+              ...prev,
+              orders: prev.orders.map((o) => (o.id === order.id ? { ...o, codigo: nextCodigo } : o)),
+            }));
+          }
+          clearPendingInsert(order.id);
+          succeeded = true;
+          return;
+        }
+
+        console.error("Erro ao salvar pedido no servidor:", res.message);
+        if (!isTransientServerFailure(res.status)) {
+          reportOrderSyncError(order.id, res.message);
+          return;
+        }
+        const delayMs = ORDER_INSERT_RETRY_DELAYS_MS[attempt];
+        if (delayMs !== undefined) {
+          await sleepMs(delayMs);
+        }
       }
-      clearPendingInsert(order.id);
-    });
-    return;
+    })
+      .then(() => succeeded)
+      .finally(() => {
+        if (insertsInFlight.get(order.id) === flight) {
+          insertsInFlight.delete(order.id);
+        }
+      });
+
+    insertsInFlight.set(order.id, flight);
+    return flight;
   }
   const client = supabase;
-  enqueueOrderWrite(order.id, async () => {
+  let succeeded = false;
+  return enqueueOrderWrite(order.id, async () => {
     if (isOrderDeleted(order.id)) return;
+    if (!pendingInserts[order.id]) {
+      succeeded = true;
+      return;
+    }
 
     // Numeração sequencial sincronizada com o banco a partir de #0000:
     // busca os códigos existentes para nunca colidir entre clientes diferentes.
@@ -4036,7 +4202,27 @@ function syncInsertOrderToSupabase(order: Pedido) {
       return;
     }
     clearPendingInsert(order.id);
-  });
+    succeeded = true;
+  }).then(() => succeeded);
+}
+
+/**
+ * Garante que um pedido recém-criado localmente já foi persistido em `/api/orders/create`
+ * antes de fluxos dependentes do banco (ex.: confirmação de pagamento PIX ou cancelamento).
+ */
+export async function ensureOrderPersistedOnServer(orderId: string): Promise<boolean> {
+  if (!orderId || isOrderDeleted(orderId)) return false;
+  if (!supabase || !shouldUseServerDataApi()) return true;
+  const existingFlight = insertsInFlight.get(orderId);
+  if (existingFlight) {
+    return existingFlight;
+  }
+  if (!pendingInserts[orderId]) {
+    return true;
+  }
+  const localOrder = memoryState.orders.find((o) => o.id === orderId);
+  if (!localOrder) return false;
+  return syncInsertOrderToSupabase(localOrder);
 }
 
 function syncUpdateOrderInSupabase(
@@ -4493,6 +4679,9 @@ export function updateOrderClienteCoords(
   if (!updatedOrder || !client || isOrderDeleted(orderId)) return;
   const orderToSave = updatedOrder;
   if (shouldUseServerDataApi()) {
+    if (pendingInserts[orderId]) {
+      void syncInsertOrderToSupabase(orderToSave);
+    }
     enqueueOrderWrite(orderId, async () => {
       if (isOrderDeleted(orderId)) return;
       const res = await callServerDataApi("/api/orders/update", {
@@ -4565,9 +4754,31 @@ export function updateOrderPaymentStatus(
   if (!didModify || !updatedOrder || !client || isOrderDeleted(orderId)) return updatedOrder;
   const orderToSave = updatedOrder;
   if (shouldUseServerDataApi()) {
-    // Confirmação "PAGO" já é gravada autoritativamente pelo servidor (/api/mercadopago/*)
+    // Confirmação "PAGO" é gravada autoritativamente pelo servidor (/api/mercadopago/*).
+    // Porém, se o pedido ainda estava em pendingInserts (não existia no Supabase quando o PIX
+    // confirmou), persistimos o pedido imediatamente e acionamos /api/mercadopago/payment-status
+    // para o servidor promover o registro recém-criado para PAGO no banco.
     if (patch.status === "PAGO") {
+      if (pendingInserts[orderId] || insertsInFlight.has(orderId)) {
+        void ensureOrderPersistedOnServer(orderId).then(async (persisted) => {
+          if (!persisted || isOrderDeleted(orderId)) return;
+          const latest = memoryState.orders.find((o) => o.id === orderId) ?? orderToSave;
+          const paymentId = latest.pagamento?.externalPaymentId?.trim();
+          if (paymentId) {
+            await callServerDataApi(
+              `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
+                paymentId,
+              )}&orderId=${encodeURIComponent(orderId)}`,
+              { method: "GET" },
+            );
+          }
+          fetchAndReconcileSupabaseOrders(true);
+        });
+      }
       return updatedOrder;
+    }
+    if (pendingInserts[orderId]) {
+      void syncInsertOrderToSupabase(orderToSave);
     }
     enqueueOrderWrite(orderId, async () => {
       if (isOrderDeleted(orderId)) return;
@@ -5173,7 +5384,7 @@ export const PRODUCT_SYNC_OK_EVENT = "adega:product-sync-ok";
 
 let lastReportedFetchSyncError: string | null = null;
 
-function formatProductSyncError(message: string, code?: string): string {
+function formatProductSyncError(message: string, code?: string, status?: number): string {
   const lower = message.toLowerCase();
   if (
     code === "PGRST205" ||
@@ -5182,11 +5393,27 @@ function formatProductSyncError(message: string, code?: string): string {
   ) {
     return "Tabela 'public.product_overrides' não existe no Supabase. Execute o SQL de supabase/schema.sql no SQL Editor do Supabase para que as alterações do /admin apareçam no site.";
   }
+  if (status === 401) {
+    return "Sessão administrativa expirada ou não autenticada. Faça login novamente no /admin para salvar as alterações.";
+  }
+  if (status === 403) {
+    if (lower.includes("rls") || lower.includes("supabase_service_role_key")) {
+      return message;
+    }
+    return "Permissão negada ao salvar produto. Faça login novamente como administrador no /admin e tente outra vez.";
+  }
+  if (status === 413) {
+    return "A imagem ou os dados do produto excederam o tamanho máximo permitido. Escolha uma imagem menor e tente novamente.";
+  }
+  if (status === 0) {
+    if (code === "TIMEOUT") return message;
+    return "Sem conexão com o servidor ao salvar o produto. Verifique sua internet e tente novamente.";
+  }
   return message;
 }
 
-function reportProductSyncError(message: string, code?: string) {
-  const friendly = formatProductSyncError(message, code);
+function reportProductSyncError(message: string, code?: string, status?: number) {
+  const friendly = formatProductSyncError(message, code, status);
   console.error("Erro ao sincronizar produto no Supabase:", friendly);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(PRODUCT_SYNC_ERROR_EVENT, { detail: friendly }));
@@ -5200,32 +5427,62 @@ function reportProductSyncOk() {
   }
 }
 
+const productOverrideWriteQueues = new Map<number, Promise<void>>();
+
+function enqueueProductOverrideWrite(productId: number, task: () => Promise<void>) {
+  const prev = productOverrideWriteQueues.get(productId);
+  const run = prev
+    ? prev
+        .catch(() => undefined)
+        .then(task)
+    : task();
+  const tracked = run
+    .catch((err: unknown) => {
+      console.error("Erro na fila de sincronização de produto:", err);
+    })
+    .finally(() => {
+      if (productOverrideWriteQueues.get(productId) === tracked) {
+        productOverrideWriteQueues.delete(productId);
+      }
+    });
+  productOverrideWriteQueues.set(productId, tracked);
+}
+
 function syncProductOverrideToSupabase(productId: number, override: ProductOverride | null) {
   if (!isSupabaseConfigured || !supabase) {
     reportProductSyncError("Supabase não configurado neste ambiente.");
     return;
   }
   if (shouldUseServerDataApi()) {
-    const req = override
-      ? callServerDataApi("/api/catalog/overrides", {
-          method: "POST",
-          body: {
-            productId,
-            name: override.name ?? null,
-            price: override.price ?? null,
-            image: override.image ?? null,
-            volume: serializeOverrideMeta(override),
-            available: typeof override.available === "boolean" ? override.available : true,
-          },
-        })
-      : callServerDataApi("/api/catalog/overrides", {
-          method: "DELETE",
-          body: { productId },
-        });
-    void req.then((res) => {
+    enqueueProductOverrideWrite(productId, async () => {
+      const execute = () =>
+        override
+          ? callServerDataApi("/api/catalog/overrides", {
+              method: "POST",
+              timeoutMs: 30_000,
+              body: {
+                productId,
+                name: override.name ?? null,
+                price: override.price ?? null,
+                image: override.image ?? null,
+                volume: serializeOverrideMeta(override),
+                available: typeof override.available === "boolean" ? override.available : true,
+              },
+            })
+          : callServerDataApi("/api/catalog/overrides", {
+              method: "DELETE",
+              timeoutMs: 15_000,
+              body: { productId },
+            });
+
+      let res = await execute();
+      if (!res.ok && isTransientServerFailure(res.status)) {
+        await sleepMs(500);
+        res = await execute();
+      }
       if (!res.ok) {
         delete pendingOverrideWrites[productId];
-        reportProductSyncError(res.message, res.code);
+        reportProductSyncError(res.message, res.code, res.status);
         return;
       }
       reportProductSyncOk();
@@ -5591,10 +5848,11 @@ export function resetAllProductOverrides() {
     if (shouldUseServerDataApi()) {
       void callServerDataApi("/api/catalog/overrides", {
         method: "DELETE",
+        timeoutMs: 15_000,
         body: { resetAll: true },
       }).then((res) => {
         resetAllOverridesInFlight = Math.max(0, resetAllOverridesInFlight - 1);
-        if (!res.ok) reportProductSyncError(res.message, res.code);
+        if (!res.ok) reportProductSyncError(res.message, res.code, res.status);
         else reportProductSyncOk();
       });
       return;
@@ -5675,6 +5933,12 @@ export function resetStoreStateForTests() {
   }
   lastExternalSyncAt = 0;
   orderWriteQueues.clear();
+  insertsInFlight.clear();
+  productOverrideWriteQueues.clear();
+  forceServerDataApiForTests = null;
+  ordersReconcileInFlight = false;
+  lastOrdersPollTickAt = 0;
+  lastOverridesPollTickAt = 0;
   pendingMutations = {};
   pendingDeletes = {};
   pendingInserts = {};

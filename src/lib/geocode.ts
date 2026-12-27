@@ -602,14 +602,24 @@ async function fetchCepFallbackGeocode(
     return null;
   };
 
-  // 1) AwesomeAPI CEP: possui coordenadas precisas por CEP (inclusive travessas/vias ausentes no OSM)
-  const awesomeData = await fetchJsonWithTimeout<{
-    address?: string;
-    district?: string;
-    city?: string;
-    lat?: string;
-    lng?: string;
-  }>(`https://cep.awesomeapi.com.br/json/${digits}`);
+  // 1 & 2) AwesomeAPI + BrasilAPI em paralelo (ambos possuem coordenadas por CEP)
+  const [awesomeData, brasilData] = await Promise.all([
+    fetchJsonWithTimeout<{
+      address?: string;
+      district?: string;
+      city?: string;
+      lat?: string;
+      lng?: string;
+    }>(`https://cep.awesomeapi.com.br/json/${digits}`, 3_500),
+    fetchJsonWithTimeout<{
+      street?: string;
+      neighborhood?: string;
+      city?: string;
+      location?: {
+        coordinates?: { latitude?: string | number; longitude?: string | number };
+      };
+    }>(`https://brasilapi.com.br/api/cep/v2/${digits}`, 3_500),
+  ]);
   if (awesomeData) {
     const hit = tryRecordCepMatch(
       awesomeData.address,
@@ -620,16 +630,6 @@ async function fetchCepFallbackGeocode(
     );
     if (hit) return hit;
   }
-
-  // 2) BrasilAPI CEP v2: fallback oficial com coordenadas por CEP
-  const brasilData = await fetchJsonWithTimeout<{
-    street?: string;
-    neighborhood?: string;
-    city?: string;
-    location?: {
-      coordinates?: { latitude?: string | number; longitude?: string | number };
-    };
-  }>(`https://brasilapi.com.br/api/cep/v2/${digits}`);
   if (brasilData) {
     const hit = tryRecordCepMatch(
       brasilData.street,

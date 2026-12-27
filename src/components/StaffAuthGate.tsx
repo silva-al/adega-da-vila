@@ -93,6 +93,19 @@ export default function StaffAuthGate({
   const loggedOutRef = useRef(false);
 
   useEffect(() => {
+    const onExpired = (ev: Event) => {
+      const msg = (ev as CustomEvent<{ message?: string }>).detail?.message;
+      loggedOutRef.current = true;
+      setError(msg || "Sua sessão expirou. Digite o PIN novamente para continuar.");
+      setStatus("locked");
+    };
+    window.addEventListener("adega:staff-auth-expired", onExpired);
+    return () => {
+      window.removeEventListener("adega:staff-auth-expired", onExpired);
+    };
+  }, []);
+
+  useEffect(() => {
     if (initialAuth && sessionRetryCount === 0 && !loggedOutRef.current) {
       setAuthConfigured(initialAuth.authConfigured);
       setStatus(initialAuth.authenticated ? "open" : "locked");
@@ -162,6 +175,7 @@ export default function StaffAuthGate({
     }
     if (authConfigured) {
       loggedOutRef.current = true;
+      setError(null);
       setStatus("locked");
     }
   };

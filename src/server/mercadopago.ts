@@ -26,8 +26,8 @@ const RATE_LIMITS: Record<string, number> = {
   "create-order": 25,
   "create-pix": 25,
   refund: 10,
-  "payment-status": 60,
-  webhook: 120,
+  "payment-status": 120,
+  webhook: 240,
 };
 
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -106,10 +106,11 @@ async function computeMinimumCartTotal(
   const sb = getSupabaseServerConfig(env);
   if (sb) {
     try {
+      const uniqueIds = [...new Set(items.map((it) => it.productId))];
       const res = await fetchWithTimeout(
-        `${sb.url}/rest/v1/product_overrides?select=product_id,price,volume`,
+        `${sb.url}/rest/v1/product_overrides?product_id=in.(${uniqueIds.join(",")})&select=product_id,price,volume`,
         { headers: buildSupabaseRestHeaders(sb.key) },
-        6_000,
+        5_000,
       );
       if (res.ok) {
         const rows = (await res.json().catch(() => [])) as Array<{
@@ -286,18 +287,46 @@ async function readSafeJsonBody(
   }
 }
 
-function resolveNotificationUrl(request: Request, env: EnvLike): string | undefined {
-  const configured = readServerEnv(env, "PUBLIC_APP_URL").replace(/\/+$/, "");
-  if (configured.startsWith("https://")) {
-    return `${configured}/api/mercadopago/webhook`;
-  }
+const CANONICAL_PRODUCTION_ORIGIN = "https://www.adegadavila19.com.br";
+
+function canonicalizeWebhookOrigin(rawUrl: string, forwardedProto?: string | null): string {
+  if (!rawUrl) return "";
   try {
-    const origin = new URL(request.url).origin;
-    if (origin.startsWith("https://") && !origin.includes("localhost") && !origin.includes("127.0.0.1")) {
-      return `${origin}/api/mercadopago/webhook`;
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") {
+      return "";
     }
+    const isHttps =
+      parsed.protocol === "https:" ||
+      (parsed.protocol === "http:" &&
+        (forwardedProto ?? "").split(",")[0]?.trim().toLowerCase() === "https" &&
+        (host === "adegadavila19.com.br" || host === "www.adegadavila19.com.br"));
+    if (!isHttps) return "";
+    // Em produção na Vercel, o apex adegadavila19.com.br redireciona com HTTP 308 para www.adegadavila19.com.br.
+    // Sempre emite a URL canônica com www para evitar redirect 308 no POST de webhook do Mercado Pago.
+    if (host === "adegadavila19.com.br" || host === "www.adegadavila19.com.br") {
+      return CANONICAL_PRODUCTION_ORIGIN;
+    }
+    return `https://${parsed.host}`;
   } catch {
-    // ignore
+    return "";
+  }
+}
+
+export function resolveNotificationUrl(request: Request, env: EnvLike): string | undefined {
+  // Prioriza o origin canônico do request real para não sofrer HTTP 308 caso PUBLIC_APP_URL esteja sem "www".
+  const requestOrigin = canonicalizeWebhookOrigin(
+    request.url,
+    request.headers.get("x-forwarded-proto"),
+  );
+  if (requestOrigin) {
+    return `${requestOrigin}/api/mercadopago/webhook`;
+  }
+  const configured = readServerEnv(env, "PUBLIC_APP_URL").replace(/\/+$/, "");
+  const configuredOrigin = canonicalizeWebhookOrigin(configured);
+  if (configuredOrigin) {
+    return `${configuredOrigin}/api/mercadopago/webhook`;
   }
   return undefined;
 }
@@ -1110,7 +1139,7 @@ async function syncOrderPaymentToSupabase(
     {
       headers: buildSupabaseRestHeaders(sb.key),
     },
-    10_000,
+    8_000,
   );
   if (!existingRes.ok) return { ok: false, reason: "select_failed" };
 
@@ -1263,7 +1292,7 @@ async function syncOrderPaymentToSupabase(
         updated_at: new Date().toISOString(),
       }),
     },
-    10_000,
+    8_000,
   );
 
   return {
@@ -1391,33 +1420,46 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
       {
         headers: { Authorization: `Bearer ${accessToken}` },
       },
-      10_000,
+      8_000,
     );
-    if (mpRes.ok) {
-      const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
-      const extRef = (mpData.external_reference ?? "").trim();
-      const status = mpData.status ?? mpData.transactions?.payments?.[0]?.status ?? "";
-      const txAmount =
-        typeof mpData.transaction_amount === "number"
-          ? mpData.transaction_amount
-          : mpData.transactions?.payments?.[0]?.amount;
-      if (extRef && status) {
-        const syncRes = await syncOrderPaymentToSupabase(
-          env,
-          extRef,
-          String(mpData.id ?? resourceId),
-          status,
-          txAmount,
-        );
-        // Falha transitória: responde 503 para o Mercado Pago reenviar o webhook (não perder pagamento)
-        if (
-          !syncRes.ok &&
-          syncRes.reason !== "amount_mismatch" &&
-          syncRes.reason !== "payment_id_mismatch" &&
-          syncRes.reason !== "not_configured"
-        ) {
-          return jsonResponse({ received: false, retry: true }, 503);
-        }
+    if (!mpRes.ok) {
+      if (mpRes.status >= 500 || mpRes.status === 429) {
+        return jsonResponse({ received: false, retry: true }, 503);
+      }
+      return jsonResponse({ received: true });
+    }
+    const mpData = (await mpRes.json().catch(() => ({}))) as MercadoPagoOrderResponse;
+    const extRef = (mpData.external_reference ?? "").trim();
+    const status = (mpData.status ?? mpData.transactions?.payments?.[0]?.status ?? "").trim();
+    const normalizedStatus = status.toLowerCase();
+    // Ignora eventos intermediários (payment.created ainda pending/in_process) para evitar DB hits e 503 falsos
+    if (
+      normalizedStatus === "pending" ||
+      normalizedStatus === "in_process" ||
+      normalizedStatus === "authorized"
+    ) {
+      return jsonResponse({ received: true, status: normalizedStatus });
+    }
+    const txAmount =
+      typeof mpData.transaction_amount === "number"
+        ? mpData.transaction_amount
+        : mpData.transactions?.payments?.[0]?.amount;
+    if (extRef && status) {
+      const syncRes = await syncOrderPaymentToSupabase(
+        env,
+        extRef,
+        String(mpData.id ?? resourceId),
+        status,
+        txAmount,
+      );
+      // Falha transitória: responde 503 para o Mercado Pago reenviar o webhook (não perder pagamento)
+      if (
+        !syncRes.ok &&
+        syncRes.reason !== "amount_mismatch" &&
+        syncRes.reason !== "payment_id_mismatch" &&
+        syncRes.reason !== "not_configured"
+      ) {
+        return jsonResponse({ received: false, retry: true }, 503);
       }
     }
   } catch (err) {
@@ -1630,7 +1672,7 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     {
       headers: { Authorization: `Bearer ${accessToken}` },
     },
-    10_000,
+    8_000,
   );
 
   if (!mpRes.ok) {
@@ -1675,25 +1717,36 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
 
   let amountMismatch = false;
   let autoRefundedOrCancelled = false;
+  let syncedToDb: boolean | undefined;
+  let syncReason: string | undefined;
   if (externalRef && (paid || rawStatus === "refunded" || rawStatus === "charged_back")) {
-    const syncRes = await syncOrderPaymentToSupabase(
-      env,
-      externalRef,
-      String(mpData.id ?? paymentId),
-      rawStatus,
-      txAmount,
-    );
-    if (syncRes.reason === "amount_mismatch") {
-      amountMismatch = true;
-    }
-    if (syncRes.autoRefunded || syncRes.paymentStatus === "ESTORNADO") {
-      autoRefundedOrCancelled = true;
+    try {
+      const syncRes = await syncOrderPaymentToSupabase(
+        env,
+        externalRef,
+        String(mpData.id ?? paymentId),
+        rawStatus,
+        txAmount,
+      );
+      syncedToDb = syncRes.ok;
+      if (!syncRes.ok && syncRes.reason) {
+        syncReason = syncRes.reason;
+      }
+      if (syncRes.reason === "amount_mismatch") {
+        amountMismatch = true;
+      }
+      if (syncRes.autoRefunded || syncRes.paymentStatus === "ESTORNADO") {
+        autoRefundedOrCancelled = true;
+      }
+    } catch {
+      syncedToDb = false;
+      syncReason = "db_network_error";
     }
   }
 
   if (amountMismatch) {
     return jsonResponse(
-      { ok: false, paid: false, error: "Valor pago diverge do valor do pedido." },
+      { ok: false, paid: false, syncedToDb: false, error: "Valor pago diverge do valor do pedido." },
       409,
     );
   }
@@ -1707,6 +1760,8 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
       status: "refunded",
       statusDetail,
       mpPaymentId: String(mpData.id ?? paymentId),
+      ...(syncedToDb !== undefined ? { syncedToDb } : {}),
+      ...(syncReason ? { syncReason } : {}),
     });
   }
 
@@ -1717,6 +1772,8 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
     status: rawStatus,
     statusDetail,
     mpPaymentId: String(mpData.id ?? paymentId),
+    ...(syncedToDb !== undefined ? { syncedToDb } : {}),
+    ...(syncReason ? { syncReason } : {}),
   });
 }
 

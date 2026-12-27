@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CUSTOMER_REFUND_COOKIE_NAME,
+  getTrustedClientIp,
   hasCustomerRefundCookie,
   isAnyStaffAuthConfigured,
   isRoleAuthConfigured,
@@ -19,6 +20,42 @@ type EnvLike = Record<string, unknown> | undefined;
 
 const MAX_ORDER_BODY_BYTES = 64 * 1024;
 const MAX_CATALOG_BODY_BYTES = 4_200_000;
+const ORDER_CREATE_RATE_LIMIT_WINDOW_MS = 60_000;
+const ORDER_CREATE_RATE_LIMIT_MAX = 30;
+const orderCreateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkOrderCreateRateLimit(request: Request, env?: EnvLike): boolean {
+  const key = `${getTrustedClientIp(request, env)}:orders-create`;
+  const now = Date.now();
+  const entry = orderCreateBuckets.get(key);
+  if (!entry || now >= entry.resetAt) {
+    if (orderCreateBuckets.size > 1000) {
+      for (const [k, v] of orderCreateBuckets) {
+        if (now >= v.resetAt) orderCreateBuckets.delete(k);
+      }
+    }
+    orderCreateBuckets.set(key, { count: 1, resetAt: now + ORDER_CREATE_RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= ORDER_CREATE_RATE_LIMIT_MAX;
+}
+
+export function resetDataRateLimitForTests() {
+  orderCreateBuckets.clear();
+}
+
+function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 10_000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...init, signal: controller.signal }).finally(() =>
+    clearTimeout(timer),
+  );
+}
 
 const ORDER_STATUS_VALUES = [
   "PENDENTE",
@@ -114,13 +151,46 @@ async function readJsonBodyWithLimit(
 function isSafeImageInput(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
-  if (/^data:image\/(png|jpeg|jpg|webp|avif|gif);base64,/i.test(trimmed)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|avif|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return true;
+  }
   if (trimmed.startsWith("/")) {
     return !trimmed.startsWith("//") && !trimmed.includes("..");
   }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function isSafeVolumeMeta(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || !trimmed.startsWith("{")) return true;
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    if (parsed["comboPrice"] !== undefined && parsed["comboPrice"] !== null) {
+      const cp = parsed["comboPrice"];
+      if (typeof cp !== "number" || !Number.isFinite(cp) || cp <= 0 || cp > 100_000) {
+        return false;
+      }
+    }
+    const optionKeys = ["ginFlavors", "comboBalyOptions", "comboIceOptions"] as const;
+    for (const key of optionKeys) {
+      const list = parsed[key];
+      if (list === undefined) continue;
+      if (!Array.isArray(list)) return false;
+      for (const item of list) {
+        if (!item || typeof item !== "object") return false;
+        const img = (item as Record<string, unknown>)["image"];
+        if (typeof img === "string" && img.trim() && !isSafeImageInput(img)) {
+          return false;
+        }
+      }
+    }
+    return true;
   } catch {
     return false;
   }
@@ -199,7 +269,12 @@ const CatalogUpsertSchema = z.object({
     .refine(isSafeImageInput, "URL ou data URL de imagem inválida.")
     .nullable()
     .optional(),
-  volume: z.string().max(4_000_000).nullable().optional(),
+  volume: z
+    .string()
+    .max(4_000_000)
+    .refine(isSafeVolumeMeta, "Metadados de volume/sabores inválidos.")
+    .nullable()
+    .optional(),
   available: z.boolean().optional(),
 });
 
@@ -323,14 +398,16 @@ function extractSafeRouteStops(
 async function fetchOrderRowById(
   sb: { url: string; key: string },
   orderId: string,
-): Promise<{ id: string; status: string; cliente?: Record<string, unknown> } | null> {
-  const res = await fetch(
-    `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,cliente&limit=1`,
+): Promise<{ id: string; codigo?: string; status: string; cliente?: Record<string, unknown> } | null> {
+  const res = await fetchWithTimeout(
+    `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,codigo,status,cliente&limit=1`,
     { headers: supabaseHeaders(sb.key) },
+    8_000,
   );
   if (!res.ok) return null;
   const rows = (await res.json()) as Array<{
     id?: unknown;
+    codigo?: unknown;
     status?: unknown;
     cliente?: Record<string, unknown>;
   }>;
@@ -338,9 +415,62 @@ async function fetchOrderRowById(
   if (!row || typeof row.id !== "string" || typeof row.status !== "string") return null;
   return {
     id: row.id,
+    ...(typeof row.codigo === "string" ? { codigo: row.codigo } : {}),
     status: row.status,
     ...(row.cliente && typeof row.cliente === "object" ? { cliente: row.cliente } : {}),
   };
+}
+
+async function verifyApprovedMpPaymentForOrder(
+  env: EnvLike,
+  orderId: string,
+  externalPaymentId: string,
+  expectedTotal: number,
+): Promise<boolean> {
+  const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
+  const cleanId = externalPaymentId.trim();
+  if (!accessToken || !/^[a-zA-Z0-9_-]{2,64}$/.test(cleanId)) return false;
+  const isOrderApi = cleanId.toUpperCase().startsWith("ORD");
+  const lookupUrl = isOrderApi
+    ? `https://api.mercadopago.com/v1/orders/${encodeURIComponent(cleanId)}`
+    : `https://api.mercadopago.com/v1/payments/${encodeURIComponent(cleanId)}`;
+  try {
+    const res = await fetchWithTimeout(
+      lookupUrl,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+      5_000,
+    );
+    if (!res.ok) return false;
+    const mpData = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      external_reference?: string;
+      transaction_amount?: number;
+      transactions?: { payments?: Array<{ status?: string; amount?: number }> };
+    };
+    const extRef = (mpData.external_reference ?? "").trim();
+    if (!extRef || extRef !== orderId) return false;
+    const status = (
+      mpData.status ??
+      mpData.transactions?.payments?.[0]?.status ??
+      ""
+    ).toLowerCase();
+    if (status !== "approved" && status !== "processed") return false;
+    const txAmount =
+      typeof mpData.transaction_amount === "number"
+        ? mpData.transaction_amount
+        : mpData.transactions?.payments?.[0]?.amount;
+    if (
+      typeof txAmount === "number" &&
+      Number.isFinite(txAmount) &&
+      expectedTotal > 0 &&
+      txAmount + 0.02 < expectedTotal
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function hasVerifiedRefundOwnership(
@@ -420,21 +550,27 @@ async function handleCatalogApi(request: Request, env: EnvLike, path: string): P
     }
 
     const d = validated.data;
+    const trimmedName = typeof d.name === "string" ? d.name.trim() : null;
+    const trimmedImage = typeof d.image === "string" ? d.image.trim() : null;
     const row = {
       product_id: d.productId,
-      name: d.name ?? null,
+      name: trimmedName || null,
       price: typeof d.price === "number" ? roundMoneyCents(d.price) : null,
-      image: d.image ?? null,
+      image: trimmedImage || null,
       volume: d.volume ?? null,
       available: typeof d.available === "boolean" ? d.available : true,
       updated_at: new Date().toISOString(),
     };
 
-    const res = await fetch(`${sb.url}/rest/v1/product_overrides?on_conflict=product_id`, {
-      method: "POST",
-      headers: supabaseHeaders(sb.key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
-      body: JSON.stringify(row),
-    });
+    const res = await fetchWithTimeout(
+      `${sb.url}/rest/v1/product_overrides?on_conflict=product_id`,
+      {
+        method: "POST",
+        headers: supabaseHeaders(sb.key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
+        body: JSON.stringify(row),
+      },
+      12_000,
+    );
 
     if (!res.ok) {
       const err = formatSupabaseError(res.status, await res.text(), sb.usingServiceRole);
@@ -458,7 +594,7 @@ async function handleCatalogApi(request: Request, env: EnvLike, path: string): P
         ? "product_id=gte.0"
         : `product_id=eq.${validated.data.productId}`;
 
-    const res = await fetch(`${sb.url}/rest/v1/product_overrides?${query}`, {
+    const res = await fetchWithTimeout(`${sb.url}/rest/v1/product_overrides?${query}`, {
       method: "DELETE",
       headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
     });
@@ -488,7 +624,7 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       const auth = await authorizeStaff(request, env, "any");
       if (!auth.ok) return auth.response;
 
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `${sb.url}/rest/v1/orders?select=*&order=created_at.desc&limit=100`,
         { headers: supabaseHeaders(sb.key) },
       );
@@ -529,10 +665,11 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
         : `cliente->>id=eq.${encodedUid}`;
 
     const [ownRes, queueRes] = await Promise.all([
-      fetch(`${sb.url}/rest/v1/orders?select=*&${ownFilter}&order=created_at.desc&limit=40`, {
-        headers: supabaseHeaders(sb.key),
-      }),
-      fetch(
+      fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?select=*&${ownFilter}&order=created_at.desc&limit=40`,
+        { headers: supabaseHeaders(sb.key) },
+      ),
+      fetchWithTimeout(
         `${sb.url}/rest/v1/orders?select=id,status,cliente&status=in.(EM_ROTA,PROXIMO_500M)&limit=30`,
         { headers: supabaseHeaders(sb.key) },
       ),
@@ -564,6 +701,12 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
     if (!validateSameOrigin(request, env)) {
       return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
     }
+    if (!checkOrderCreateRateLimit(request, env)) {
+      return jsonResponse(
+        { ok: false, error: "Muitas tentativas de criar pedido. Aguarde 1 minuto." },
+        429,
+      );
+    }
     const parsedBody = await readJsonBodyWithLimit(request, MAX_ORDER_BODY_BYTES);
     if (!parsedBody.ok) return parsedBody.response;
 
@@ -587,28 +730,78 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       ? { "set-cookie": setCookieHeader }
       : {};
 
-    // Calcula código sequencial sem colisão diretamente no servidor
+    // Calcula código sequencial sem colisão e detecta pedido já existente para NUNCA regredir PAGO/CANCELADO/EM_ROTA
     let codigo = typeof d.codigo === "string" && d.codigo.trim() ? d.codigo.trim() : "#0000";
+    let existingInRecent = false;
     try {
-      const codesRes = await fetch(
-        `${sb.url}/rest/v1/orders?select=id,codigo&order=created_at.desc&limit=500`,
+      const codesRes = await fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?select=id,codigo,status&order=created_at.desc&limit=500`,
         { headers: supabaseHeaders(sb.key) },
+        8_000,
       );
       if (codesRes.ok) {
-        const rows = (await codesRes.json()) as Array<{ id?: unknown; codigo?: unknown }>;
+        const rows = (await codesRes.json()) as Array<{
+          id?: unknown;
+          codigo?: unknown;
+          status?: unknown;
+        }>;
         let maxSeq = -1;
         for (const r of rows) {
-          if (!r || r.id === d.id) continue;
+          if (!r) continue;
+          if (r.id === d.id) {
+            existingInRecent = true;
+            if (typeof r.codigo === "string" && r.codigo.trim()) {
+              codigo = r.codigo.trim();
+            }
+            continue;
+          }
           const parsed = parseSequentialOrderCode(r.codigo);
           if (parsed !== null && parsed > maxSeq) maxSeq = parsed;
         }
-        codigo = formatSequentialOrderCode(maxSeq + 1);
+        if (!existingInRecent) {
+          codigo = formatSequentialOrderCode(maxSeq + 1);
+        }
       }
     } catch {
       // mantém código enviado em caso de indisponibilidade transitória na leitura prévia
     }
 
-    // Blindagem anti-fraude: pedido online via Mercado Pago SEMPRE nasce PENDENTE no servidor
+    // Se o pedido já existe no banco, valida titularidade e retorna de forma idempotente sem sobrescrever/regredir
+    if (existingInRecent) {
+      const existing = await fetchOrderRowById(sb, d.id);
+      if (existing) {
+        const staffSession = await verifyStaffSession(request, env);
+        const ownerId =
+          typeof existing.cliente?.["id"] === "string" ? existing.cliente["id"] : null;
+        const ownsByRefund = await hasVerifiedRefundOwnership(
+          request,
+          env,
+          d.id,
+          existing.cliente,
+        );
+        if (!staffSession && ownerId && ownerId !== uid && !ownsByRefund) {
+          return jsonResponse(
+            { ok: false, error: "Pedido já existe." },
+            409,
+            extraHeaders,
+          );
+        }
+        return jsonResponse(
+          { ok: true, id: d.id, codigo: existing.codigo || codigo, alreadyExists: true },
+          200,
+          extraHeaders,
+        );
+      }
+    }
+
+    const subtotal = roundMoneyCents(d.subtotal);
+    const frete = roundMoneyCents(d.frete);
+    const total = roundMoneyCents(subtotal + frete);
+    const nowIso = new Date().toISOString();
+
+    // Blindagem anti-fraude: pedido online NUNCA pode se autodeclarar PAGO (nem via gateway=MANUAL).
+    // Se já veio com status PAGO + externalPaymentId (ex: cartão aprovado ou retry após Pix pago),
+    // só aceita PAGO após confirmação autoritativa na API do Mercado Pago no servidor.
     const rawCliente: Record<string, unknown> = { ...d.cliente, id: uid };
     const rawPag =
       rawCliente["pagamento"] && typeof rawCliente["pagamento"] === "object"
@@ -619,19 +812,38 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       d.metodo_pgto === "PIX" ||
       d.metodo_pgto === "CARTAO_CREDITO" ||
       d.metodo_pgto === "CARTAO_DEBITO";
+    const mpConfigured = Boolean(readServerEnv(env, "MP_ACCESS_TOKEN"));
 
-    if (isOnlineMethod && rawPag?.["gateway"] !== "MANUAL") {
+    if (isOnlineMethod) {
+      const extPayId =
+        typeof rawPag?.["externalPaymentId"] === "string"
+          ? rawPag["externalPaymentId"].trim()
+          : "";
+      const clientClaimedPaid = rawPag?.["status"] === "PAGO";
+      let serverVerifiedPaid = false;
+      if (mpConfigured && clientClaimedPaid && extPayId) {
+        serverVerifiedPaid = await verifyApprovedMpPaymentForOrder(env, d.id, extPayId, total);
+      }
+      const enforcedGateway = mpConfigured
+        ? "MERCADO_PAGO"
+        : rawPag?.["gateway"] === "MANUAL"
+          ? "MANUAL"
+          : "MERCADO_PAGO";
       rawCliente["pagamento"] = {
         ...rawPag,
-        gateway: "MERCADO_PAGO",
-        status: "PENDENTE",
+        gateway: enforcedGateway,
+        status: serverVerifiedPaid ? "PAGO" : "PENDENTE",
+        ...(serverVerifiedPaid
+          ? {
+              paidAt:
+                typeof rawPag?.["paidAt"] === "string" && rawPag["paidAt"].trim()
+                  ? rawPag["paidAt"]
+                  : nowIso,
+              refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
+            }
+          : {}),
       };
     }
-
-    const subtotal = roundMoneyCents(d.subtotal);
-    const frete = roundMoneyCents(d.frete);
-    const total = roundMoneyCents(subtotal + frete);
-    const nowIso = new Date().toISOString();
 
     const row = {
       id: d.id,
@@ -653,9 +865,10 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       updated_at: nowIso,
     };
 
-    const res = await fetch(`${sb.url}/rest/v1/orders?on_conflict=id`, {
+    // Usa ignore-duplicates (ON CONFLICT DO NOTHING) para que retries concorrentes nunca sobrescrevam PAGO/CANCELADO
+    const res = await fetchWithTimeout(`${sb.url}/rest/v1/orders?on_conflict=id`, {
       method: "POST",
-      headers: supabaseHeaders(sb.key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
+      headers: supabaseHeaders(sb.key, { Prefer: "resolution=ignore-duplicates,return=minimal" }),
       body: JSON.stringify(row),
     });
 
@@ -724,11 +937,14 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
         delete nextCliente["accuracyMetros"];
       }
 
-      const res = await fetch(`${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`, {
-        method: "PATCH",
-        headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
-        body: JSON.stringify({ cliente: nextCliente, updated_at: nowIso }),
-      });
+      const res = await fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`,
+        {
+          method: "PATCH",
+          headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
+          body: JSON.stringify({ cliente: nextCliente, updated_at: nowIso }),
+        },
+      );
       if (!res.ok) {
         const err = formatSupabaseError(res.status, await res.text(), sb.usingServiceRole);
         return jsonResponse({ ok: false, ...err }, res.status >= 500 ? 502 : res.status);
@@ -740,12 +956,23 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       if (!d.paymentMeta) {
         return jsonResponse({ ok: false, error: "Metadados de pagamento obrigatórios." }, 400);
       }
-      // Cliente NUNCA pode promover pagamento para PAGO via navegador
-      if (!isStaff && d.paymentMeta.status === "PAGO") {
-        return jsonResponse(
-          { ok: false, error: "Confirmação de pagamento deve ocorrer exclusivamente pelo servidor." },
-          403,
-        );
+      // Cliente NUNCA pode promover pagamento para PAGO/ESTORNADO nem rebaixar gateway para MANUAL
+      if (!isStaff) {
+        if (d.paymentMeta.status === "PAGO" || d.paymentMeta.status === "ESTORNADO") {
+          return jsonResponse(
+            {
+              ok: false,
+              error: "Confirmação de pagamento ou estorno deve ocorrer exclusivamente pelo servidor.",
+            },
+            403,
+          );
+        }
+        if (d.paymentMeta.gateway === "MANUAL") {
+          return jsonResponse(
+            { ok: false, error: "Alteração de gateway não permitida pelo navegador." },
+            403,
+          );
+        }
       }
 
       const existing = await fetchOrderRowById(sb, d.orderId);
@@ -767,16 +994,46 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
         existing.cliente?.["pagamento"] && typeof existing.cliente["pagamento"] === "object"
           ? (existing.cliente["pagamento"] as Record<string, unknown>)
           : {};
+      if (!isStaff) {
+        const prevStatus = String(prevPag["status"] ?? "");
+        const nextStatus = d.paymentMeta.status;
+        if (
+          prevStatus === "ESTORNADO" ||
+          (prevStatus === "PAGO" &&
+            nextStatus &&
+            nextStatus !== "ESTORNO_SOLICITADO" &&
+            nextStatus !== "FALHA_ESTORNO")
+        ) {
+          return jsonResponse(
+            { ok: false, error: "Transição de estado de pagamento não permitida." },
+            403,
+          );
+        }
+        const prevExtId = String(prevPag["externalPaymentId"] ?? "").trim();
+        if (
+          prevExtId &&
+          d.paymentMeta.externalPaymentId &&
+          d.paymentMeta.externalPaymentId.trim() !== prevExtId
+        ) {
+          return jsonResponse(
+            { ok: false, error: "Identificador de pagamento não pode ser substituído." },
+            403,
+          );
+        }
+      }
       const nextCliente = {
         ...(existing.cliente ?? {}),
         pagamento: { ...prevPag, ...d.paymentMeta },
       };
 
-      const res = await fetch(`${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`, {
-        method: "PATCH",
-        headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
-        body: JSON.stringify({ cliente: nextCliente, updated_at: nowIso }),
-      });
+      const res = await fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`,
+        {
+          method: "PATCH",
+          headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
+          body: JSON.stringify({ cliente: nextCliente, updated_at: nowIso }),
+        },
+      );
       if (!res.ok) {
         const err = formatSupabaseError(res.status, await res.text(), sb.usingServiceRole);
         return jsonResponse({ ok: false, ...err }, res.status >= 500 ? 502 : res.status);
@@ -817,11 +1074,14 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
         return jsonResponse({ ok: false, error: "Não autorizado a cancelar este pedido." }, 403);
       }
 
-      const res = await fetch(`${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`, {
-        method: "PATCH",
-        headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
-        body: JSON.stringify({ status: "CANCELADO", updated_at: nowIso }),
-      });
+      const res = await fetchWithTimeout(
+        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}`,
+        {
+          method: "PATCH",
+          headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
+          body: JSON.stringify({ status: "CANCELADO", updated_at: nowIso }),
+        },
+      );
       if (!res.ok) {
         const err = formatSupabaseError(res.status, await res.text(), sb.usingServiceRole);
         return jsonResponse({ ok: false, ...err }, res.status >= 500 ? 502 : res.status);
@@ -834,7 +1094,7 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       if (!d.patch?.entregador) {
         return jsonResponse({ ok: false, error: "Dados do entregador obrigatórios." }, 400);
       }
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}&status=in.(EM_ROTA,PROXIMO_500M)`,
         {
           method: "PATCH",
@@ -853,7 +1113,7 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
       if (!d.patch?.entregador) {
         return jsonResponse({ ok: false, error: "Dados do entregador obrigatórios." }, 400);
       }
-      const res = await fetch(
+      const res = await fetchWithTimeout(
         `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}&status=in.(EM_ROTA,PROXIMO_500M)`,
         {
           method: "PATCH",
@@ -885,7 +1145,7 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
     if (d.patch?.entregador !== undefined) patchPayload["entregador"] = d.patch.entregador;
     if (d.patch?.cliente !== undefined) patchPayload["cliente"] = d.patch.cliente;
 
-    const patchRes = await fetch(
+    const patchRes = await fetchWithTimeout(
       `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(d.orderId)}&select=id`,
       {
         method: "PATCH",
@@ -901,8 +1161,27 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
 
     const updatedRows = (await patchRes.json()) as Array<{ id?: string }>;
     if ((!Array.isArray(updatedRows) || updatedRows.length === 0) && d.fallbackFullOrder) {
-      const upsertRow = { ...d.fallbackFullOrder, id: d.orderId, updated_at: nowIso };
-      const upsertRes = await fetch(`${sb.url}/rest/v1/orders?on_conflict=id`, {
+      const allowedColumns = [
+        "codigo",
+        "status",
+        "metodo_pgto",
+        "subtotal",
+        "frete",
+        "total",
+        "distancia_metros",
+        "notificado_geofence",
+        "criado_em",
+        "cliente",
+        "itens",
+        "entregador",
+      ] as const;
+      const upsertRow: Record<string, unknown> = { id: d.orderId, updated_at: nowIso };
+      for (const col of allowedColumns) {
+        if (d.fallbackFullOrder[col] !== undefined) {
+          upsertRow[col] = d.fallbackFullOrder[col];
+        }
+      }
+      const upsertRes = await fetchWithTimeout(`${sb.url}/rest/v1/orders?on_conflict=id`, {
         method: "POST",
         headers: supabaseHeaders(sb.key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
         body: JSON.stringify(upsertRow),
@@ -940,7 +1219,7 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
         ? "status=eq.CANCELADO"
         : `id=eq.${encodeURIComponent(validated.data.orderId)}`;
 
-    const res = await fetch(`${sb.url}/rest/v1/orders?${query}`, {
+    const res = await fetchWithTimeout(`${sb.url}/rest/v1/orders?${query}`, {
       method: "DELETE",
       headers: supabaseHeaders(sb.key, { Prefer: "return=minimal" }),
     });
@@ -956,13 +1235,27 @@ async function handleOrdersApi(request: Request, env: EnvLike, path: string): Pr
 }
 
 export async function handleDataApi(request: Request, env: EnvLike): Promise<Response> {
-  const url = new URL(request.url);
-  const path = url.pathname;
-  if (path.startsWith("/api/catalog/")) {
-    return handleCatalogApi(request, env, path);
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path.startsWith("/api/catalog/")) {
+      return await handleCatalogApi(request, env, path);
+    }
+    if (path === "/api/orders" || path.startsWith("/api/orders/")) {
+      return await handleOrdersApi(request, env, path);
+    }
+    return jsonResponse({ ok: false, error: "Endpoint não encontrado." }, 404);
+  } catch (error) {
+    const isTimeout = error instanceof Error && error.name === "AbortError";
+    console.error("[Data API]", error);
+    return jsonResponse(
+      {
+        ok: false,
+        error: isTimeout
+          ? "Tempo esgotado ao comunicar com o banco de dados. Tente novamente."
+          : "Erro interno ao processar a solicitação.",
+      },
+      isTimeout ? 504 : 502,
+    );
   }
-  if (path === "/api/orders" || path.startsWith("/api/orders/")) {
-    return handleOrdersApi(request, env, path);
-  }
-  return jsonResponse({ ok: false, error: "Endpoint não encontrado." }, 404);
 }

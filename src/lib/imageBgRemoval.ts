@@ -623,7 +623,7 @@ const IMAGE_LOAD_TIMEOUT_MS = 15_000;
  */
 export function removeBackgroundFromImageSrc(
   src: string,
-  options?: { maxDim?: number; force?: boolean; lossless?: boolean },
+  options?: { maxDim?: number; force?: boolean; lossless?: boolean; quality?: number },
 ): Promise<{ dataUrl: string; changed: boolean }> {
   if (typeof window === "undefined" || typeof document === "undefined" || !src) {
     return Promise.resolve({ dataUrl: src, changed: false });
@@ -690,7 +690,11 @@ export function removeBackgroundFromImageSrc(
           return;
         }
 
-        const encoded = encodeCleanedBufferToDataUrl(cleaned, options?.lossless !== false, 0.95);
+        const encoded = encodeCleanedBufferToDataUrl(
+          cleaned,
+          options?.lossless !== false,
+          options?.quality ?? 0.95,
+        );
         if (!encoded) {
           finish({ dataUrl: src, changed: false });
           return;
@@ -772,10 +776,16 @@ export async function cleanSavedComboOverridesBackgrounds<
       }
       rememberCheckedComboImage(src);
       const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, {
-        maxDim: 640,
+        maxDim: 360,
+        quality: 0.82,
         lossless: false,
       });
-      if (changed && dataUrl && dataUrl !== src) {
+      if (
+        changed &&
+        dataUrl &&
+        dataUrl !== src &&
+        dataUrl.length <= Math.max(src.length * 1.5, 220_000)
+      ) {
         rememberCheckedComboImage(dataUrl);
         nextList.push({ ...item, image: dataUrl });
         listChanged = true;

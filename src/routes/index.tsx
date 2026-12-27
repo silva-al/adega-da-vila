@@ -947,6 +947,129 @@ function ComboCustomizerSection({
   );
 }
 
+function startAdaptivePaymentPolling(options: {
+  runCheck: (signal: AbortSignal) => Promise<void>;
+  fastIntervalMs?: number;
+  normalIntervalMs?: number;
+  fastWindowMs?: number;
+  staleInFlightMs?: number;
+  onForegroundWake?: () => void;
+}): () => void {
+  const {
+    runCheck,
+    fastIntervalMs = 2000,
+    normalIntervalMs = 3000,
+    fastWindowMs = 120_000,
+    staleInFlightMs = 4000,
+    onForegroundWake,
+  } = options;
+
+  let cancelled = false;
+  let inFlight = false;
+  let inFlightStartedAt = 0;
+  let seq = 0;
+  let timerId: number | null = null;
+  let attemptController: AbortController | null = null;
+  const startedAt = Date.now();
+  const outerController = new AbortController();
+
+  const isHidden = () => typeof document !== "undefined" && document.hidden;
+
+  const clearScheduled = () => {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const scheduleNext = () => {
+    clearScheduled();
+    if (cancelled || outerController.signal.aborted || isHidden()) return;
+    const elapsed = Date.now() - startedAt;
+    const delay = elapsed < fastWindowMs ? fastIntervalMs : normalIntervalMs;
+    timerId = window.setTimeout(() => {
+      timerId = null;
+      void executeCheck(false);
+    }, delay);
+  };
+
+  const executeCheck = async (forceWake: boolean) => {
+    if (cancelled || outerController.signal.aborted) return;
+    if (!forceWake && isHidden()) return;
+
+    if (inFlight) {
+      if (forceWake && attemptController && Date.now() - inFlightStartedAt >= staleInFlightMs) {
+        attemptController.abort();
+      } else {
+        return;
+      }
+    }
+
+    clearScheduled();
+    const token = ++seq;
+    inFlight = true;
+    inFlightStartedAt = Date.now();
+    const localController = new AbortController();
+    attemptController = localController;
+
+    const onOuterAbort = () => localController.abort();
+    outerController.signal.addEventListener("abort", onOuterAbort, { once: true });
+
+    try {
+      await runCheck(localController.signal);
+    } finally {
+      outerController.signal.removeEventListener("abort", onOuterAbort);
+      if (token === seq) {
+        inFlight = false;
+        attemptController = null;
+        if (!cancelled && !outerController.signal.aborted) {
+          scheduleNext();
+        }
+      }
+    }
+  };
+
+  const handleVisibilityChange = () => {
+    if (cancelled || outerController.signal.aborted) return;
+    if (typeof document !== "undefined" && document.visibilityState === "visible") {
+      onForegroundWake?.();
+      void executeCheck(true);
+    } else {
+      clearScheduled();
+    }
+  };
+
+  const handleWakeEvent = () => {
+    if (cancelled || outerController.signal.aborted || isHidden()) return;
+    onForegroundWake?.();
+    void executeCheck(true);
+  };
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
+  window.addEventListener("focus", handleWakeEvent);
+  window.addEventListener("pageshow", handleWakeEvent);
+  window.addEventListener("online", handleWakeEvent);
+
+  if (!isHidden()) {
+    void executeCheck(false);
+  }
+
+  return () => {
+    cancelled = true;
+    clearScheduled();
+    outerController.abort();
+    attemptController?.abort();
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
+    window.removeEventListener("focus", handleWakeEvent);
+    window.removeEventListener("pageshow", handleWakeEvent);
+    window.removeEventListener("online", handleWakeEvent);
+  };
+}
+
 function Index() {
   const { orders, routeQueueStops, products: rawCatalogProducts } = useStore("customer");
   const catalogProducts = useMemo(
@@ -975,6 +1098,16 @@ function Index() {
   const [cat, setCat] = useState("Todas");
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const activeSelectedProduct = useMemo(
+    () =>
+      selectedProduct
+        ? (catalogProducts.find((p) => p.id === selectedProduct.id) ?? selectedProduct)
+        : null,
+    [selectedProduct, catalogProducts],
+  );
+  const activeSelectedProductRef = useRef(activeSelectedProduct);
+  activeSelectedProductRef.current = activeSelectedProduct;
+  const selectedProductId = selectedProduct?.id ?? null;
   const [modalDraftQty, setModalDraftQty] = useState<number>(1);
   const [homeRotation, setHomeRotation] = useState(0);
   const [search, setSearch] = useState("");
@@ -1087,8 +1220,15 @@ function Index() {
   const hasRestoredComboTabRef = useRef(false);
 
   useEffect(() => {
+    const resyncMap = paidResyncControllersRef.current;
     return () => {
       cepAbortRef.current?.abort();
+      pixManualAbortRef.current?.abort();
+      for (const entry of resyncMap.values()) {
+        if (entry.timer !== null) window.clearTimeout(entry.timer);
+        entry.abort.abort();
+      }
+      resyncMap.clear();
       const toastTimer = toastTimerRef.current;
       const pixCopyTimer = pixCopyTimerRef.current;
       if (toastTimer !== null) window.clearTimeout(toastTimer);
@@ -1135,6 +1275,12 @@ function Index() {
   paymentMethodRef.current = paymentMethod;
   const [pixCopied, setPixCopied] = useState(false);
   const [pixGenerating, setPixGenerating] = useState(false);
+  const [pixManualChecking, setPixManualChecking] = useState(false);
+  const [pixManualFeedback, setPixManualFeedback] = useState<string | null>(null);
+  const pixManualAbortRef = useRef<AbortController | null>(null);
+  const paidResyncControllersRef = useRef<
+    Map<string, { abort: AbortController; timer: number | null }>
+  >(new Map());
   const [pixError, setPixError] = useState<string | null>(null);
   const [pixImageErrorForId, setPixImageErrorForId] = useState<string | null>(null);
   const [pendingPixPayment, setPendingPixPayment] = useState<{
@@ -1672,20 +1818,21 @@ function Index() {
   }, [cart, comboCart]);
 
   useEffect(() => {
-    if (!selectedProduct) return;
-    const defaultMode = selectedProduct.comboPrice != null ? "combo" : "bottle";
+    const prod = activeSelectedProductRef.current;
+    if (selectedProductId === null || !prod) return;
+    const defaultMode = prod.comboPrice != null ? "combo" : "bottle";
     setPurchaseMode(defaultMode);
-    setModalDraftQty(Math.max(1, cartRef.current[selectedProduct.id] ?? 1));
-    const iceOpts = resolveProductIceOptions(selectedProduct);
+    setModalDraftQty(Math.max(1, cartRef.current[prod.id] ?? 1));
+    const iceOpts = resolveProductIceOptions(prod);
     const initialIce: Record<string, number> = {};
     iceOpts.forEach((opt) => {
       initialIce[opt.name] = 0;
     });
     setIceFlavors(initialIce);
-    const balyOpts = resolveProductBalyOptions(selectedProduct);
+    const balyOpts = resolveProductBalyOptions(prod);
     setBalyFlavor(balyOpts[0]?.name ?? "");
-    setGinFlavor(selectedProduct.ginFlavors?.[0]?.name ?? "");
-  }, [selectedProduct]);
+    setGinFlavor(prod.ginFlavors?.[0]?.name ?? "");
+  }, [selectedProductId]);
 
   useEffect(() => {
     if (!didHydrateNavRef.current) return;
@@ -3133,6 +3280,9 @@ function Index() {
       }
 
       if (data.paid) {
+        // /api/orders/create sempre inicializa pedidos online como PENDENTE no servidor (anti-fraude);
+        // garante re-sincronização em background com /api/mercadopago/payment-status para promover para PAGO no Supabase.
+        schedulePaidOrderBackendResync(createdOrder.id, data.mpPaymentId);
         return;
       }
 
@@ -3141,6 +3291,7 @@ function Index() {
           ? data.expiresAt.trim()
           : undefined;
       setPixNowMs(Date.now());
+      setPixManualFeedback(null);
       setPendingPixPayment({
         orderId: createdOrder.id,
         orderCode: createdOrder.codigo,
@@ -3156,6 +3307,68 @@ function Index() {
       pixStartingRef.current = false;
       setPixGenerating(false);
     }
+  }
+
+  function schedulePaidOrderBackendResync(orderId: string, mpPaymentId: string) {
+    if (!orderId || !mpPaymentId) return;
+    const map = paidResyncControllersRef.current;
+    if (map.has(orderId)) return;
+
+    const retryDelaysMs = [1500, 3000, 5000, 8000, 12000, 15000];
+    const abort = new AbortController();
+    const entry: { abort: AbortController; timer: number | null } = { abort, timer: null };
+    map.set(orderId, entry);
+
+    const cleanup = () => {
+      if (entry.timer !== null) {
+        window.clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+      map.delete(orderId);
+    };
+
+    const attempt = (idx: number) => {
+      if (abort.signal.aborted || idx >= retryDelaysMs.length) {
+        cleanup();
+        return;
+      }
+      entry.timer = window.setTimeout(async () => {
+        entry.timer = null;
+        if (abort.signal.aborted) {
+          cleanup();
+          return;
+        }
+        try {
+          const res = await fetch(
+            `/api/mercadopago/payment-status?paymentId=${encodeURIComponent(
+              mpPaymentId,
+            )}&orderId=${encodeURIComponent(orderId)}`,
+            { credentials: "same-origin", signal: abort.signal },
+          );
+          if (abort.signal.aborted) {
+            cleanup();
+            return;
+          }
+          const json = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            paid?: boolean;
+            syncedToDb?: boolean;
+          };
+          if (res.ok && json.ok && json.syncedToDb !== false) {
+            cleanup();
+            return;
+          }
+        } catch {
+          if (abort.signal.aborted) {
+            cleanup();
+            return;
+          }
+        }
+        attempt(idx + 1);
+      }, retryDelaysMs[idx]);
+    };
+
+    attempt(0);
   }
 
   async function verifyOrderPaymentById(
@@ -3177,6 +3390,7 @@ function Index() {
         paid?: boolean;
         failed?: boolean;
         refunded?: boolean;
+        syncedToDb?: boolean;
         status?: string;
       };
       if (signal?.aborted) return "pending";
@@ -3193,6 +3407,11 @@ function Index() {
         if (paidOrder.status === "CANCELADO" || paidOrder.pagamento?.status !== "PAGO") {
           return "failed";
         }
+        // Se o pagamento já foi confirmado no MP mas o pedido ainda não estava no Supabase,
+        // confirma visualmente na hora para o cliente e continua re-sincronizando em background!
+        if (data.syncedToDb === false) {
+          schedulePaidOrderBackendResync(orderId, mpPaymentId);
+        }
         setPinnedOrderId(orderId);
         const currentPendingPix = pendingPixPaymentRef.current;
         if (currentPendingPix?.orderId === orderId) {
@@ -3200,6 +3419,7 @@ function Index() {
           setComboCart([]);
           setPendingPixPayment(null);
           setPixError(null);
+          setPixManualFeedback(null);
           setCartOpen(false);
           setConfirmedOrder(paidOrder);
           notifyPaymentConfirmed(
@@ -3238,7 +3458,58 @@ function Index() {
     if (signal?.aborted || pendingPixPaymentRef.current?.orderId !== target.orderId) return;
     if (result === "failed") {
       setPendingPixPayment(null);
+      setPixManualFeedback(null);
       setPixError("Este Pix expirou ou foi recusado. Gere um novo abaixo.");
+    }
+  }
+
+  async function handleManualCheckPixPayment(overrideTarget?: {
+    orderId: string;
+    mpPaymentId: string;
+  }) {
+    const target = overrideTarget ?? pendingPixPaymentRef.current;
+    if (!target || pixManualChecking) return;
+
+    pixManualAbortRef.current?.abort();
+    const controller = new AbortController();
+    pixManualAbortRef.current = controller;
+    setPixManualChecking(true);
+    setPixManualFeedback(null);
+    setPixError(null);
+
+    const safetyTimer = window.setTimeout(() => controller.abort(), 12_000);
+    try {
+      const result = await verifyOrderPaymentById(
+        target.orderId,
+        target.mpPaymentId,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        if (pixManualAbortRef.current === controller) {
+          setPixManualFeedback("Tempo esgotado na consulta. Tente novamente em instantes.");
+        }
+        return;
+      }
+      if (result === "failed") {
+        if (!overrideTarget && pendingPixPaymentRef.current?.orderId === target.orderId) {
+          setPendingPixPayment(null);
+          setPixError("Este Pix expirou ou foi recusado. Gere um novo abaixo.");
+        } else {
+          setPixManualFeedback("Pagamento recusado ou expirado pelo Mercado Pago.");
+        }
+      } else if (result === "pending") {
+        setPixManualFeedback(
+          "Pagamento ainda não identificado pelo banco — continuamos verificando automaticamente.",
+        );
+      } else if (result === "error") {
+        setPixManualFeedback("Não foi possível consultar agora. Tente novamente em instantes.");
+      }
+    } finally {
+      window.clearTimeout(safetyTimer);
+      if (pixManualAbortRef.current === controller) {
+        pixManualAbortRef.current = null;
+        setPixManualChecking(false);
+      }
     }
   }
 
@@ -3328,45 +3599,56 @@ function Index() {
       : null;
 
   useEffect(() => {
+    pixManualAbortRef.current?.abort();
+    pixManualAbortRef.current = null;
+    setPixManualChecking(false);
+    setPixManualFeedback(null);
+  }, [pendingPixOrderId]);
+
+  useEffect(() => {
     if (!pendingPixExpiresAt) return;
     const expMs = Date.parse(pendingPixExpiresAt);
     if (!Number.isFinite(expMs)) return;
-    const now = Date.now();
-    setPixNowMs(now);
-    if (now >= expMs) return;
-    const timer = window.setInterval(() => {
+    const syncClock = () => {
       const currentNow = Date.now();
       setPixNowMs(currentNow);
       if (currentNow >= expMs) {
         window.clearInterval(timer);
       }
-    }, 1000);
-    return () => window.clearInterval(timer);
+    };
+    const now = Date.now();
+    setPixNowMs(now);
+    if (now >= expMs) return;
+    const timer = window.setInterval(syncClock, 1000);
+    const onWake = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        syncClock();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onWake);
+    }
+    window.addEventListener("focus", onWake);
+    return () => {
+      window.clearInterval(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onWake);
+      }
+      window.removeEventListener("focus", onWake);
+    };
   }, [pendingPixExpiresAt]);
 
   useEffect(() => {
     if (!pendingPixOrderId || !pendingPixMpPaymentId || isPendingPixExpired) return;
-    let cancelled = false;
-    let inFlight = false;
-    const controller = new AbortController();
-    const poll = async () => {
-      if (cancelled || inFlight || controller.signal.aborted) return;
-      inFlight = true;
-      try {
-        await verifyPendingPixRef.current(controller.signal);
-      } finally {
-        inFlight = false;
-      }
-    };
-    void poll();
-    const timer = window.setInterval(() => {
-      void poll();
-    }, 3000);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
+    return startAdaptivePaymentPolling({
+      fastIntervalMs: 2000,
+      normalIntervalMs: 3000,
+      fastWindowMs: 120_000,
+      onForegroundWake: () => setPixNowMs(Date.now()),
+      runCheck: async (signal) => {
+        await verifyPendingPixRef.current(signal);
+      },
+    });
   }, [pendingPixOrderId, pendingPixMpPaymentId, isPendingPixExpired]);
 
   // Polling universal para qualquer pedido deste cliente que ainda esteja aguardando pagamento online
@@ -3387,21 +3669,19 @@ function Index() {
       .filter((t) => t.orderId && t.mpPaymentId && t.orderId !== pendingPixOrderId);
     if (targets.length === 0) return;
 
-    let cancelled = false;
-    let inFlight = false;
-    const controller = new AbortController();
-    const checkAll = async () => {
-      if (cancelled || inFlight || controller.signal.aborted) return;
-      inFlight = true;
-      try {
+    return startAdaptivePaymentPolling({
+      fastIntervalMs: 2000,
+      normalIntervalMs: 3000,
+      fastWindowMs: 120_000,
+      runCheck: async (signal) => {
         for (const target of targets) {
-          if (cancelled || controller.signal.aborted) return;
+          if (signal.aborted) return;
           const result = await verifyOrderPaymentRef.current(
             target.orderId,
             target.mpPaymentId,
-            controller.signal,
+            signal,
           );
-          if (cancelled || controller.signal.aborted) return;
+          if (signal.aborted) return;
           if (result === "failed") {
             cancelOrderDelivery(target.orderId, {
               reason: "Pagamento recusado ou expirado no Mercado Pago",
@@ -3409,20 +3689,8 @@ function Index() {
             });
           }
         }
-      } finally {
-        inFlight = false;
-      }
-    };
-
-    void checkAll();
-    const timer = window.setInterval(() => {
-      void checkAll();
-    }, 4000);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
+      },
+    });
   }, [awaitingOnlineOrdersKey, pendingPixOrderId]);
 
   useEffect(() => {
@@ -3459,19 +3727,17 @@ function Index() {
 
   useEffect(() => {
     if (!confirmedOrderPollId || !confirmedOrderPollPaymentId) return;
-    let cancelled = false;
-    let inFlight = false;
-    const controller = new AbortController();
-    const timer = window.setInterval(async () => {
-      if (cancelled || inFlight || controller.signal.aborted) return;
-      inFlight = true;
-      try {
+    return startAdaptivePaymentPolling({
+      fastIntervalMs: 2000,
+      normalIntervalMs: 3000,
+      fastWindowMs: 120_000,
+      runCheck: async (signal) => {
         const result = await verifyOrderPaymentRef.current(
           confirmedOrderPollId,
           confirmedOrderPollPaymentId,
-          controller.signal,
+          signal,
         );
-        if (cancelled || controller.signal.aborted) return;
+        if (signal.aborted) return;
         if (result === "failed") {
           cancelOrderDelivery(confirmedOrderPollId, {
             reason: "Pagamento recusado pelo Mercado Pago",
@@ -3482,16 +3748,8 @@ function Index() {
             "Pagamento não aprovado pela operadora. Pedido cancelado automaticamente.",
           );
         }
-      } finally {
-        inFlight = false;
-      }
-    }, 4000);
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
+      },
+    });
   }, [confirmedOrderPollId, confirmedOrderPollPaymentId, showSuccessToast]);
 
   const latestOrder = myOrders[0];
@@ -4606,7 +4864,7 @@ function Index() {
       </main>
 
       {/* Product Detail Quick-View Modal with Horizontal Related Carousel */}
-      {selectedProduct && (
+      {activeSelectedProduct && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => closeOverlay(() => setSelectedProduct(null))}
@@ -4627,7 +4885,7 @@ function Index() {
                   <span>Voltar</span>
                 </button>
                 <span className="rounded-full border border-primary/35 bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
-                  {selectedProduct.cat}
+                  {activeSelectedProduct.cat}
                 </span>
               </div>
               <button
@@ -4644,60 +4902,60 @@ function Index() {
               <div
                 className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-b from-white to-[#f6f3ec] shadow-[0_0_24px_-8px_rgba(245,185,45,0.4)] sm:w-44"
               >
-                {selectedProduct.comboPrice != null ? (
+                {activeSelectedProduct.comboPrice != null ? (
                   <img
-                    src={selectedProduct.image}
-                    alt={selectedProduct.name}
+                    src={activeSelectedProduct.image}
+                    alt={activeSelectedProduct.name}
                     className="h-full w-full object-contain p-1.5 drop-shadow-[0_6px_12px_rgba(0,0,0,0.14)] sm:p-2"
                   />
                 ) : (
                   <CleanProductImage
-                    src={selectedProduct.image}
-                    alt={selectedProduct.name}
+                    src={activeSelectedProduct.image}
+                    alt={activeSelectedProduct.name}
                     maxDim={1000}
                     loading="eager"
                     className="h-full w-full object-contain p-1.5 drop-shadow-[0_6px_12px_rgba(0,0,0,0.14)] sm:p-2"
                   />
                 )}
-                {selectedProduct.discountPct && (
+                {activeSelectedProduct.discountPct && (
                   <span className="tabular-price absolute top-1.5 left-1.5 rounded-md bg-[#E74C3C] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow sm:top-2 sm:left-2 sm:px-2 sm:text-xs">
-                    -{selectedProduct.discountPct}%
+                    -{activeSelectedProduct.discountPct}%
                   </span>
                 )}
               </div>
 
               <div className="min-w-0 flex-1">
                 <h3 className="font-display text-base font-extrabold leading-tight tracking-tight sm:text-xl">
-                  {selectedProduct.name}
+                  {activeSelectedProduct.name}
                 </h3>
                 <p className="mt-1 break-words text-[11px] leading-snug text-muted-foreground sm:text-sm">
-                  {selectedProduct.desc} · {selectedProduct.temp}
+                  {activeSelectedProduct.desc} · {activeSelectedProduct.temp}
                 </p>
 
                 <div className="mt-2 flex flex-wrap items-baseline gap-2 sm:mt-3">
                   <span className="tabular-price font-display text-xl font-extrabold text-primary sm:text-2xl">
                     {brl(
-                      selectedProduct.comboPrice != null && purchaseMode === "combo"
-                        ? selectedProduct.comboPrice
-                        : selectedProduct.price *
+                      activeSelectedProduct.comboPrice != null && purchaseMode === "combo"
+                        ? activeSelectedProduct.comboPrice
+                        : activeSelectedProduct.price *
                             Math.max(
                               1,
-                              (cart[selectedProduct.id] ?? 0) > 0
-                                ? cart[selectedProduct.id]!
+                              (cart[activeSelectedProduct.id] ?? 0) > 0
+                                ? cart[activeSelectedProduct.id]!
                                 : modalDraftQty,
                             ),
                     )}
                   </span>
-                  {selectedProduct.originalPrice &&
-                    selectedProduct.originalPrice > selectedProduct.price &&
+                  {activeSelectedProduct.originalPrice &&
+                    activeSelectedProduct.originalPrice > activeSelectedProduct.price &&
                     purchaseMode === "bottle" && (
                     <span className="tabular-price text-xs text-muted-foreground line-through sm:text-sm">
                       {brl(
-                        selectedProduct.originalPrice *
+                        activeSelectedProduct.originalPrice *
                           Math.max(
                             1,
-                            (cart[selectedProduct.id] ?? 0) > 0
-                              ? cart[selectedProduct.id]!
+                            (cart[activeSelectedProduct.id] ?? 0) > 0
+                              ? cart[activeSelectedProduct.id]!
                               : modalDraftQty,
                           ),
                       )}
@@ -4705,7 +4963,7 @@ function Index() {
                   )}
                 </div>
 
-                {selectedProduct.comboPrice != null && selectedProduct.cat !== "Copão de 10" && (
+                {activeSelectedProduct.comboPrice != null && activeSelectedProduct.cat !== "Copão de 10" && (
                   <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
@@ -4719,7 +4977,7 @@ function Index() {
                         }`}
                     >
                       <span className="block">Só a Garrafa</span>
-                      <span className="tabular-price text-xs font-extrabold">{brl(selectedProduct.price)}</span>
+                      <span className="tabular-price text-xs font-extrabold">{brl(activeSelectedProduct.price)}</span>
                     </button>
                     <button
                       type="button"
@@ -4729,24 +4987,24 @@ function Index() {
                         : "border-white/10 bg-white/[0.03] text-muted-foreground hover:text-foreground"
                         }`}
                     >
-                      <span className="block">{selectedProduct.comboLabel ?? "Combo"}</span>
+                      <span className="block">{activeSelectedProduct.comboLabel ?? "Combo"}</span>
                       <span className="tabular-price text-xs font-extrabold">
-                        {brl(selectedProduct.comboPrice)}
+                        {brl(activeSelectedProduct.comboPrice)}
                       </span>
                     </button>
                   </div>
                 )}
 
-                {selectedProduct.comboPrice != null && (purchaseMode === "combo" || selectedProduct.cat === "Copão de 10") ? (
+                {activeSelectedProduct.comboPrice != null && (purchaseMode === "combo" || activeSelectedProduct.cat === "Copão de 10") ? (
                   <p className="mt-2.5 text-[11px] font-semibold text-primary">
-                    {selectedProduct.cat === "Copão de 10"
+                    {activeSelectedProduct.cat === "Copão de 10"
                       ? "Personalize os sabores do seu Copão de 10 abaixo ↓"
                       : "Personalize os sabores do seu combo abaixo ↓"}
                   </p>
                 ) : (
                   <div className="mt-2.5 sm:mt-3.5">
                     {(() => {
-                      const inCartQty = cart[selectedProduct.id] ?? 0;
+                      const inCartQty = cart[activeSelectedProduct.id] ?? 0;
                       const displayQty = inCartQty > 0 ? inCartQty : Math.max(1, modalDraftQty);
                       return (
                         <div className="flex flex-col items-start gap-2">
@@ -4756,10 +5014,10 @@ function Index() {
                                 type="button"
                                 onClick={() => {
                                   if (inCartQty > 1) {
-                                    change(selectedProduct.id, -1);
+                                    change(activeSelectedProduct.id, -1);
                                     setModalDraftQty(inCartQty - 1);
                                   } else if (inCartQty === 1) {
-                                    setQty(selectedProduct.id, 0);
+                                    setQty(activeSelectedProduct.id, 0);
                                     setModalDraftQty(1);
                                   } else if (modalDraftQty > 1) {
                                     setModalDraftQty(modalDraftQty - 1);
@@ -4779,7 +5037,7 @@ function Index() {
                                 onClick={() => {
                                   const next = displayQty + 1;
                                   setModalDraftQty(next);
-                                  setQty(selectedProduct.id, next);
+                                  setQty(activeSelectedProduct.id, next);
                                 }}
                                 aria-label="Aumentar quantidade"
                                 className="adega-btn-primary grid h-8 w-8 place-items-center rounded-lg font-black"
@@ -4789,7 +5047,7 @@ function Index() {
                             </div>
                           </div>
 
-                          {selectedProduct.cat !== "Packs" && selectedProduct.cat !== "Combos" && (() => {
+                          {activeSelectedProduct.cat !== "Packs" && activeSelectedProduct.cat !== "Combos" && (() => {
                             const isPack6 = displayQty === 6 && inCartQty === 6;
                             const isPack12 = displayQty === 12 && inCartQty === 12;
                             return (
@@ -4802,7 +5060,7 @@ function Index() {
                                     type="button"
                                     onClick={() => {
                                       setModalDraftQty(6);
-                                      setQty(selectedProduct.id, 6);
+                                      setQty(activeSelectedProduct.id, 6);
                                     }}
                                     className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
                                       isPack6
@@ -4815,14 +5073,14 @@ function Index() {
                                       {isPack6 && <Check className="h-3 w-3" />}
                                     </span>
                                     <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                      {brl(selectedProduct.price * 6)}
+                                      {brl(activeSelectedProduct.price * 6)}
                                     </span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setModalDraftQty(12);
-                                      setQty(selectedProduct.id, 12);
+                                      setQty(activeSelectedProduct.id, 12);
                                     }}
                                     className={`flex flex-col items-start rounded-xl border px-2.5 py-1.5 text-left transition active:scale-95 ${
                                       isPack12
@@ -4835,7 +5093,7 @@ function Index() {
                                       {isPack12 && <Check className="h-3 w-3" />}
                                     </span>
                                     <span className="tabular-price text-[11px] font-extrabold text-foreground">
-                                      {brl(selectedProduct.price * 12)}
+                                      {brl(activeSelectedProduct.price * 12)}
                                     </span>
                                   </button>
                                 </div>
@@ -4846,8 +5104,8 @@ function Index() {
                           <button
                             type="button"
                             onClick={() => {
-                              if ((cart[selectedProduct.id] ?? 0) === 0) {
-                                setQty(selectedProduct.id, Math.max(1, modalDraftQty));
+                              if ((cart[activeSelectedProduct.id] ?? 0) === 0) {
+                                setQty(activeSelectedProduct.id, Math.max(1, modalDraftQty));
                               }
                               setSelectedProduct(null);
                               setCartOpen(true);
@@ -4867,11 +5125,9 @@ function Index() {
               </div>
             </div>
 
-            {selectedProduct.comboPrice != null && purchaseMode === "combo" ? (
+            {activeSelectedProduct.comboPrice != null && purchaseMode === "combo" ? (
               <ComboCustomizerSection
-                product={
-                  catalogProducts.find((p) => p.id === selectedProduct.id) ?? selectedProduct
-                }
+                product={activeSelectedProduct}
                 iceFlavors={iceFlavors}
                 setIceFlavors={setIceFlavors}
                 balyFlavor={balyFlavor}
@@ -4879,7 +5135,7 @@ function Index() {
                 ginFlavor={ginFlavor}
                 setGinFlavor={setGinFlavor}
                 onConfirmCombo={(details) => {
-                  addComboToCart(selectedProduct, details);
+                  addComboToCart(activeSelectedProduct, details);
                   closeOverlay(() => setSelectedProduct(null));
                 }}
               />
@@ -4889,7 +5145,7 @@ function Index() {
             <div className="mt-4 border-t border-white/[0.08] pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
                 title="Outras bebidas e packs para você"
-                products={getRelatedProductsForModal(selectedProduct, catalogProducts, 10)}
+                products={getRelatedProductsForModal(activeSelectedProduct, catalogProducts, 10)}
                 cart={cart}
                 onChange={change}
                 onSelect={setSelectedProduct}
@@ -6704,6 +6960,34 @@ function Index() {
                                   </div>
                                 )}
 
+                                <button
+                                  type="button"
+                                  disabled={pixManualChecking}
+                                  onClick={() => void handleManualCheckPixPayment()}
+                                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 py-2.5 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-wait disabled:opacity-70"
+                                >
+                                  {pixManualChecking ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      <span>Verificando pagamento...</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      <span>Já paguei • Verificar agora</span>
+                                    </>
+                                  )}
+                                </button>
+
+                                {pixManualFeedback && (
+                                  <p
+                                    role="status"
+                                    className="text-center text-[11px] font-semibold text-amber-200"
+                                  >
+                                    {pixManualFeedback}
+                                  </p>
+                                )}
+
                                 <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
                                   <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
                                   Aguardando pagamento no banco (confirmação 100% automática)...
@@ -7395,9 +7679,41 @@ function Index() {
                 Código: <strong className="font-mono text-sm text-primary">{confirmedOrder.codigo}</strong>
               </p>
               {isAwaitingOnlinePayment(confirmedOrder) && (
-                <p className="text-[11px] font-semibold text-amber-200">
-                  O pedido só será liberado para o motoboy assim que o Mercado Pago confirmar o pagamento.
-                </p>
+                <div className="space-y-2 pt-1">
+                  <p className="text-[11px] font-semibold text-amber-200">
+                    O pedido só será liberado para o motoboy assim que o Mercado Pago confirmar o pagamento.
+                  </p>
+                  {confirmedOrder.pagamento?.externalPaymentId && (
+                    <button
+                      type="button"
+                      disabled={pixManualChecking}
+                      onClick={() =>
+                        void handleManualCheckPixPayment({
+                          orderId: confirmedOrder.id,
+                          mpPaymentId: confirmedOrder.pagamento!.externalPaymentId!,
+                        })
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 text-[11px] font-extrabold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-wait disabled:opacity-70"
+                    >
+                      {pixManualChecking ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Verificando pagamento...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Já paguei • Verificar agora</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  {pixManualFeedback && (
+                    <p role="status" className="text-[11px] font-semibold text-amber-200">
+                      {pixManualFeedback}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

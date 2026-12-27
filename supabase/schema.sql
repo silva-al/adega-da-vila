@@ -39,6 +39,14 @@ begin
 exception when duplicate_object then null;
 end $$;
 
+do $$
+begin
+  alter table public.orders
+    add constraint orders_metodo_pgto_check
+    check (metodo_pgto in ('PIX', 'CARTAO_CREDITO', 'CARTAO_DEBITO', 'PAGAR_NA_ENTREGA', 'WHATSAPP'));
+exception when duplicate_object then null;
+end $$;
+
 -- Índices de alta performance para painéis, cliente e webhook Mercado Pago
 create index if not exists idx_orders_status_created_at
   on public.orders (status, created_at desc);
@@ -52,13 +60,21 @@ create index if not exists idx_orders_cliente_pagamento_gin
 create index if not exists idx_orders_cliente_id_expr
   on public.orders ((cliente->>'id'));
 
+create index if not exists idx_orders_cliente_id_created_at
+  on public.orders ((cliente->>'id'), created_at desc);
+
+create index if not exists idx_orders_active_route_partial
+  on public.orders (created_at desc)
+  where status in ('EM_ROTA', 'PROXIMO_500M');
+
 create index if not exists idx_orders_external_payment_id_expr
   on public.orders ((cliente->'pagamento'->>'externalPaymentId'));
 
--- Trigger automático de updated_at
+-- Trigger automático de updated_at (search_path fixado para segurança)
 create or replace function public.set_updated_at_timestamp()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -99,6 +115,14 @@ begin
   alter table public.product_overrides
     add constraint product_overrides_price_positive_check
     check (price is null or price > 0);
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter table public.product_overrides
+    add constraint product_overrides_id_non_negative_check
+    check (product_id >= 0);
 exception when duplicate_object then null;
 end $$;
 

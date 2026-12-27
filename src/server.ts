@@ -124,6 +124,23 @@ export default {
       return applySecurityHeaders(normalized);
     } catch (error) {
       console.error(error);
+      let isApiRequest = false;
+      try {
+        isApiRequest = new URL(request.url).pathname.startsWith("/api/");
+      } catch {
+        // ignore invalid URL
+      }
+      if (isApiRequest) {
+        return applySecurityHeaders(
+          new Response(JSON.stringify({ ok: false, error: "Erro interno no servidor." }), {
+            status: 500,
+            headers: {
+              "content-type": "application/json; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          }),
+        );
+      }
       return applySecurityHeaders(
         new Response(renderErrorPage(), {
           status: 500,

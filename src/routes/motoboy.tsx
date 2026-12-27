@@ -25,6 +25,7 @@ import {
   clearCancelledOrders,
   clearDriverLiveSnapshot,
   deleteOrder,
+  ORDER_SYNC_ERROR_EVENT,
   resetGeofenceCacheForOrder,
   retryOrderRefund,
   setDriverLiveSnapshot,
@@ -118,7 +119,7 @@ function getInitialMotoboyTab(): MotoboyTab {
 function MotoboyContent() {
   const { orders, driver } = useStore();
   const [tab, setTab] = useState<MotoboyTab>("novos");
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmClearCancelled, setConfirmClearCancelled] = useState(false);
@@ -147,12 +148,15 @@ function MotoboyContent() {
   const completedGeocodeRef = useRef<Set<string>>(new Set());
   const inFlightGeocodeRef = useRef<Set<string>>(new Set());
   const failedGeocodeAtRef = useRef<Map<string, number>>(new Map());
+  const deliveringIdsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
   const toastTimerRef = useRef<number | null>(null);
   const autoNotifiedRef = useRef<Set<string>>(new Set());
   const knownNovosIdsRef = useRef<Set<string>>(new Set());
   const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
+    isMountedRef.current = true;
     const initial = getInitialMotoboyTab();
     setTab(initial);
     if (typeof window !== "undefined") {
@@ -174,11 +178,26 @@ function MotoboyContent() {
       }
     };
     const handleOffline = () => setIsOnline(false);
+    const onOrderSyncError = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ orderId?: string; message?: string }>).detail;
+      if (detail?.orderId) {
+        deliveringIdsRef.current.delete(detail.orderId);
+      }
+      const msg = detail?.message?.trim()
+        ? `Falha ao sincronizar entrega: ${detail.message.trim()}`
+        : "Falha ao sincronizar entrega com o servidor. Verifique sua conexão.";
+      setToast({ msg, tone: "error" });
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
+    };
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
     return () => {
+      isMountedRef.current = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -188,6 +207,12 @@ function MotoboyContent() {
     try {
       const p = await window.Notification.requestPermission();
       setNotifPerm(p);
+      if (p === "granted") {
+        playOrderAlertSound();
+        notify("Avisos sonoros e notificações ativados!");
+      } else if (p === "denied") {
+        notify("Notificações bloqueadas no navegador.", "error");
+      }
     } catch {
       // ignore
     }
@@ -213,8 +238,8 @@ function MotoboyContent() {
     }
   };
 
-  const notify = (msg: string) => {
-    setToast(msg);
+  const notify = (msg: string, tone: "success" | "error" = "success") => {
+    setToast({ msg, tone });
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
@@ -237,11 +262,10 @@ function MotoboyContent() {
     });
     if (pendingToGeocode.length === 0) return;
 
-    let cancelled = false;
-    (async () => {
+    void (async () => {
       for (let idx = 0; idx < pendingToGeocode.length; idx++) {
         const order = pendingToGeocode[idx];
-        if (cancelled || !order) break;
+        if (!isMountedRef.current || !order) break;
         const addr = order.cliente.endereco.trim();
         const cacheKey = `${order.id}::${addr}`;
         if (completedGeocodeRef.current.has(cacheKey) || inFlightGeocodeRef.current.has(cacheKey)) {
@@ -251,10 +275,10 @@ function MotoboyContent() {
         try {
           if (idx > 0) {
             await new Promise((r) => window.setTimeout(r, 200));
-            if (cancelled) break;
+            if (!isMountedRef.current) break;
           }
           const geo = await geocodeAppAddress(addr);
-          if (cancelled) break;
+          if (!isMountedRef.current) break;
           if (geo) {
             completedGeocodeRef.current.add(cacheKey);
             failedGeocodeAtRef.current.delete(cacheKey);
@@ -279,7 +303,7 @@ function MotoboyContent() {
             failedGeocodeAtRef.current.set(cacheKey, Date.now());
           }
         } catch {
-          if (!cancelled) {
+          if (isMountedRef.current) {
             failedGeocodeAtRef.current.set(cacheKey, Date.now());
           }
         } finally {
@@ -287,10 +311,6 @@ function MotoboyContent() {
         }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [orders, isOnline, geocodeRetryTick]);
 
   const originForSort = useMemo(
@@ -381,6 +401,13 @@ function MotoboyContent() {
     [emRota, geocodedCoords, driverOriginParam],
   );
   const hasActiveRoute = emRota.length > 0;
+
+  useEffect(() => {
+    const activeIds = new Set(emRota.map((o) => o.id));
+    for (const id of deliveringIdsRef.current) {
+      if (!activeIds.has(id)) deliveringIdsRef.current.delete(id);
+    }
+  }, [emRota]);
 
   // Mantém a tela acesa durante a rota (evita o celular dormir e pausar o GPS ao vivo)
   useEffect(() => {
@@ -607,7 +634,7 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "novos"}
             onClick={() => handleTabChange("novos")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "novos"
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "novos"
               ? "adega-btn-primary border-transparent"
               : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
               }`}
@@ -626,7 +653,7 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "em_rota"}
             onClick={() => handleTabChange("em_rota")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "em_rota"
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "em_rota"
               ? "adega-btn-primary border-transparent"
               : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
               }`}
@@ -645,7 +672,7 @@ function MotoboyContent() {
             role="tab"
             aria-selected={tab === "entregues"}
             onClick={() => handleTabChange("entregues")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "entregues"
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${tab === "entregues"
               ? "adega-btn-primary border-transparent"
               : "border-white/10 bg-white/[0.04] text-muted-foreground hover:border-white/20 hover:text-foreground"
               }`}
@@ -663,9 +690,19 @@ function MotoboyContent() {
 
       {toast && (
         <div role="status" aria-live="polite" className="mx-auto mt-3.5 max-w-2xl px-4">
-          <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{toast}</span>
+          <div
+            className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-bold shadow-lg backdrop-blur-md ${
+              toast.tone === "error"
+                ? "border-destructive/45 bg-destructive/15 text-destructive"
+                : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+            }`}
+          >
+            {toast.tone === "error" ? (
+              <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            )}
+            <span>{toast.msg}</span>
           </div>
         </div>
       )}
@@ -849,7 +886,7 @@ function MotoboyContent() {
               href={fullRouteMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="adega-btn-emerald mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black"
+              className="adega-btn-emerald mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-black"
             >
               <Navigation className="h-4 w-4" />
               <span>Entregar todas as rotas</span>
@@ -1125,9 +1162,10 @@ function MotoboyContent() {
                             accepted
                               ? `Pedido ${order.codigo} aceito! Aceite mais corridas ou abra sua rota.`
                               : `Não foi possível aceitar ${order.codigo} (pedido já alterado ou pagamento pendente).`,
+                            accepted ? "success" : "error",
                           );
                         }}
-                        className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
+                        className="adega-btn-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <PackageCheck className="h-4 w-4" />
                         <span>Aceitar Corrida</span>
@@ -1143,12 +1181,13 @@ function MotoboyContent() {
                             ev.preventDefault();
                             notify(
                               `Não foi possível aceitar ${order.codigo} (pedido já alterado ou pagamento pendente).`,
+                              "error",
                             );
                             return;
                           }
                           handleTabChange("em_rota");
                         }}
-                        className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
+                        className="adega-btn-emerald flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <Navigation className="h-4 w-4" />
                         <span>Aceitar e Abrir Maps</span>
@@ -1162,7 +1201,7 @@ function MotoboyContent() {
                         href={mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-sky-400 via-sky-500 to-sky-600 py-3.5 text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_26px_-10px_rgba(14,165,233,0.65)] transition hover:brightness-110 active:scale-[0.985]"
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-sky-400 via-sky-500 to-sky-600 py-3.5 text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_10px_26px_-10px_rgba(14,165,233,0.65)] transition hover:brightness-110 active:scale-[0.985]"
                       >
                         <Navigation className="h-4 w-4" />
                         <span>Abrir no Maps</span>
@@ -1234,6 +1273,8 @@ function MotoboyContent() {
                             setConfirmDeliverId(order.id);
                             return;
                           }
+                          if (deliveringIdsRef.current.has(order.id)) return;
+                          deliveringIdsRef.current.add(order.id);
                           setConfirmDeliverId(null);
                           const remaining = emRota.filter((o) => o.id !== order.id);
                           updateOrderDistance(order.id, 0);
@@ -1372,6 +1413,7 @@ function MotoboyContent() {
                                 type="button"
                                 onClick={() => {
                                   setConfirmReopenId(null);
+                                  deliveringIdsRef.current.delete(order.id);
                                   autoNotifiedRef.current.delete(order.id);
                                   resetGeofenceCacheForOrder(order.id);
                                   handleTabChange("em_rota");
