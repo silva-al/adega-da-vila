@@ -92,7 +92,7 @@ type MotoboyTab = "novos" | "em_rota" | "entregues";
 
 const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
 const ADEGA_PRESENCE_RADIUS_METERS = 120;
-const MAX_DRIVER_GPS_ACCURACY_METERS = 100;
+const MAX_DRIVER_GPS_ACCURACY_METERS = 250;
 const ALERT_WARMUP_MS = 6000;
 const GEOCODE_RETRY_COOLDOWN_MS = 60_000;
 const GPS_UI_THROTTLE_MS = 5_000;

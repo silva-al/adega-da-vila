@@ -357,7 +357,7 @@ describe("Motoboy mobile GPS, offline resilience & delivery/payment confirmation
         coords: {
           latitude: -22.87269,
           longitude: -47.21411,
-          accuracy: 250,
+          accuracy: 300,
           altitude: null,
           altitudeAccuracy: null,
           heading: null,
@@ -369,7 +369,7 @@ describe("Motoboy mobile GPS, offline resilience & delivery/payment confirmation
       });
     });
 
-    expect(screen.getByText(/Sinal GPS fraco \(±250m\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Sinal GPS fraco \(±300m\)/)).toBeInTheDocument();
 
     // 3) Permission denied shows specific message and clears snapshot
     act(() => {

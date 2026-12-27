@@ -4950,7 +4950,10 @@ export function updateActiveDeliveriesDriverLocation(
             patch: { entregador: updatedDriver },
           },
         });
-        if (!res.ok) console.error("Erro ao atualizar GPS do motoboy:", res.message);
+        if (!res.ok) {
+          lastDriverSyncAt = 0;
+          console.error("Erro ao atualizar GPS do motoboy:", res.message);
+        }
         return;
       }
       const { error } = await client
@@ -4958,7 +4961,10 @@ export function updateActiveDeliveriesDriverLocation(
         .update({ entregador: updatedDriver, updated_at: nowIso })
         .eq("id", orderId)
         .in("status", ["EM_ROTA", "PROXIMO_500M"]);
-      if (error) console.error("Erro ao atualizar GPS do motoboy:", error.message);
+      if (error) {
+        lastDriverSyncAt = 0;
+        console.error("Erro ao atualizar GPS do motoboy:", error.message);
+      }
     });
   }
 }

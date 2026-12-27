@@ -1,5 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 14:47 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `627fe61`
+
+## Correção do GPS ao vivo do motoboy na tela do cliente — CONCLUÍDA
+- **`src/routes/motoboy.tsx`**: elevado `MAX_DRIVER_GPS_ACCURACY_METERS` de `100` para `250` metros, alinhando com o limite aceito pela loja (`index.tsx`: `<= 250m`). Leituras de GPS entre 101m e 250m deixam de ser descartadas silenciosamente.
+- **`src/lib/store.ts`**: em `updateActiveDeliveriesDriverLocation`, falhas em `/api/orders/update` ou no Supabase agora zeram `lastDriverSyncAt = 0` para retry imediato na próxima leitura.
+- **`src/test/motoboy-audit.test.tsx`**: atualizado o caso de `low_accuracy` de `250m` para `300m` para refletir o novo limite.
+- **Próximos passos**: monitorar em produção após o deploy na Vercel; confirmar se `/api/orders/update` retorna HTTP 200 no aparelho do motoboy.
+
+---
 **Última atualização:** 2026-12-27 00:03 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `58b83f1`
