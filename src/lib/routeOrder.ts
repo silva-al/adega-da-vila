@@ -109,19 +109,20 @@ function formatCoordParam(lat: number, lng: number): string {
 
 /**
  * Escolhe o destino mais confiável para o Google Maps:
- * - Usa coordenadas exatas (lat,lng) quando há GPS preciso do cliente validado,
- *   número exato geocodificado (exact=true), ou rua residencial validada (<= 700m),
- *   evitando que ruas recém-renomeadas (ex: "Rua do Ancis", ainda "Rua Cinco" no Google Maps)
- *   caiam no centroide vazio do bairro.
- * - Usa endereço textual em avenidas/rodovias longas (> 700m) sem número exato geocodificado,
- *   ou quando não há coordenadas válidas fora da Adega.
+ * - Usa coordenadas exatas (lat,lng) quando há pino confirmado/GPS preciso do cliente
+ *   (`localizacaoPrecisa === true`), número exato geocodificado (`exact === true`), ou
+ *   rua residencial muito curta (<= 120m, onde o centro da rua fica a poucos metros da casa,
+ *   protegendo ruas recém-renomeadas como "Rua do Ancis").
+ * - Em qualquer rua > 120m sem número exato geocodificado nem pino confirmado pelo cliente,
+ *   envia o endereço textual completo com número para o Google Maps localizar a casa exata
+ *   em vez de jogar o motoboy no meio da rua (120m–350m longe do cliente).
  */
 export function getMapsDestination(order: Pedido, geocodedCoords: CoordsMap = {}): string {
   const rawAddr = order.cliente.endereco?.trim() ?? "";
   const geo = geocodedCoords[order.id];
   const isMajorRoad = MAJOR_ROAD_PREFIX_RE.test(rawAddr);
 
-  // 1) GPS preciso da casa do cliente (validado contra a rua quando geocodificada)
+  // 1) GPS preciso / pino confirmado pelo cliente (validado contra a rua quando geocodificada)
   if (
     order.cliente.localizacaoPrecisa &&
     !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, rawAddr)
@@ -133,34 +134,24 @@ export function getMapsDestination(order: Pedido, geocodedCoords: CoordsMap = {}
     }
   }
 
-  // 2) Coordenada geocodificada no OSM/Photon (prioridade para casa exata ou rua residencial)
+  // 2) Coordenada geocodificada no OSM/Photon (somente casa exata ou rua muito curta <= 120m)
   if (geo && !isAdegaFallbackCoords(geo.lat, geo.lng, rawAddr)) {
     if (geo.exact) {
       return formatCoordParam(geo.lat, geo.lng);
     }
     if (geo.streetSpanMeters !== undefined) {
-      if (geo.streetSpanMeters <= 700) {
+      if (geo.streetSpanMeters <= 120) {
         return formatCoordParam(geo.lat, geo.lng);
       }
-      // Avenida/rua muito longa (> 700m) sem número exato -> texto para o Maps localizar o nº
+      // Rua > 120m sem número exato -> endereço textual completo para o Google Maps localizar o nº exato
       return getMapsTextDestination(order);
     }
     if (!isMajorRoad) {
-      return formatCoordParam(geo.lat, geo.lng);
+      return getMapsTextDestination(order);
     }
   }
 
-  // 3) Coordenada já salva no pedido (quando não é o fallback da Adega e não é avenida longa)
-  if (
-    Number.isFinite(order.cliente.lat) &&
-    Number.isFinite(order.cliente.lng) &&
-    !isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, rawAddr) &&
-    !isMajorRoad
-  ) {
-    return formatCoordParam(order.cliente.lat, order.cliente.lng);
-  }
-
-  // 4) Fallback textual limpo (nunca envia coordenada da Adega como destino)
+  // 3) Sem pino confirmado e sem geocodificação exata -> endereço textual limpo (com número da casa)
   return getMapsTextDestination(order);
 }
 

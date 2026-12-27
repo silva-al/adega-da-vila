@@ -1,5 +1,17 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-26 23:40 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `f858fa0`
+
+## Correção de deslocamento de ~120m no destino do Google Maps e checkpoint de pino — CONCLUÍDA
+- **`src/lib/addressPin.ts`**: reduzido `SHORT_STREET_AUTO_PASS_METERS` de `300` para `80` metros. Ruas de 120m–300m sem número exato no OSM (onde o ponto médio da rua cai a 120m+ da casa) agora abrem automaticamente o mapa para o cliente confirmar o pino (ou tocar em **Onde estou**) na primeira compra, ficando salvo na memória de endereço.
+- **`src/lib/routeOrder.ts`**: em `getMapsDestination`, quando não há pino confirmado (`localizacaoPrecisa === false`) nem número exato geocodificado (`geo.exact === false`), só usa coordenada do ponto médio da rua em ruas muito curtas (`<= 120m`). Em ruas maiores (`> 120m`), envia o endereço textual completo com número para o Google Maps localizar a casa exata em vez de mandar o motoboy para o meio da rua.
+- **`src/test/address-pin.test.ts` & `src/test/maps-routing.test.ts`**: testes atualizados cobrindo rua de 240m–260m (ex.: *Rua José Vagner Ramalho dos Santos*) tanto sem pino confirmado (texto completo com número) quanto com pino confirmado (coordenada exata).
+- Validação: `npx tsc --noEmit` (0 erros) e `npx vitest run src/test/address-pin.test.ts src/test/maps-routing.test.ts` (18/18 testes passando).
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-26 23:34 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `ac13b3c`

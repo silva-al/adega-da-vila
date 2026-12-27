@@ -88,13 +88,13 @@ describe("Google Maps routing accuracy (renamed streets & multi-stop)", () => {
     );
   });
 
-  it("uses geocoded coordinates when order in DB still has Adega fallback coords (e.g. #5252 Rua do Bicudo do Norte)", () => {
-    const orderBicudo = makeOrder({
+  it("uses text address with house number on streets >120m when exact=false and pin was not confirmed (prevents 120m midpoint offset), but uses exact coords when pin IS confirmed", () => {
+    const orderStreet = makeOrder({
       id: "ord-5252",
       codigo: "#5252",
       cliente: {
         endereco:
-          "Rua do Bicudo do Norte, 222 (CASA) • Jardim Boa Esperança - Hortolândia/SP • CEP 13183-355",
+          "Rua José Vagner Ramalho dos Santos, 45 (CASA) • Parque São Miguel - Hortolândia/SP • CEP 13184-662",
         lat: ADEGA_ORIGIN.lat,
         lng: ADEGA_ORIGIN.lng,
         localizacaoPrecisa: false,
@@ -105,11 +105,28 @@ describe("Google Maps routing accuracy (renamed streets & multi-stop)", () => {
         lat: -22.850379,
         lng: -47.2002315,
         exact: false,
-        streetSpanMeters: 355,
+        streetSpanMeters: 260,
       },
     };
 
-    expect(getMapsDestination(orderBicudo, geocoded)).toBe("-22.850379,-47.200232");
+    // Sem pino confirmado e sem número exato no OSM -> envia texto completo com número para o Google Maps acertar a casa
+    expect(getMapsDestination(orderStreet, geocoded)).toBe(
+      "Rua José Vagner Ramalho dos Santos, 45 - Parque São Miguel, Hortolândia - SP, 13184-662",
+    );
+
+    // Com pino confirmado pelo cliente -> envia a coordenada exata da casa
+    const orderConfirmed = makeOrder({
+      id: "ord-5252",
+      codigo: "#5252",
+      cliente: {
+        endereco:
+          "Rua José Vagner Ramalho dos Santos, 45 (CASA) • Parque São Miguel - Hortolândia/SP • CEP 13184-662",
+        lat: -22.851111,
+        lng: -47.201222,
+        localizacaoPrecisa: true,
+      },
+    });
+    expect(getMapsDestination(orderConfirmed, geocoded)).toBe("-22.851111,-47.201222");
   });
 
   it("never sends Adega fallback coordinates as customer destination when geocode is unavailable", () => {
@@ -162,6 +179,7 @@ describe("Google Maps routing accuracy (renamed streets & multi-stop)", () => {
           "Rua do Bicudo do Norte, 222 (CASA) • Jardim Boa Esperança - Hortolândia/SP • CEP 13183-355",
         lat: -22.850379,
         lng: -47.2002315,
+        localizacaoPrecisa: true,
       },
     });
     const orderAncis = makeOrder({
