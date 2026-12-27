@@ -163,6 +163,17 @@ export const CATEGORIES: CategoryTile[] = [
       "/products/stella-330.png?v=8",
     ],
   },
+  {
+    id: "Retornáveis",
+    label: "Retornáveis",
+    images: [
+      "/products/brahma-300.png?v=8",
+      "/products/skol-300.png?v=8",
+      "/products/antarctica-300.png?v=8",
+      "/products/original-600.png?v=8",
+    ],
+    badge: "♻️",
+  },
   { id: "Combos", label: "Combos • Brindar com Amigos", images: ["/products/red-label-1l.png?v=8", "/products/absolut-1l.png?v=8", "/products/beefeater-750.png?v=8"], badge: "COMBO" },
   {
     id: "Copão de 10",
@@ -216,18 +227,28 @@ export const HOME_SECTIONS: { id: ProductSection; title: string; catId: string }
   { id: "recomendados", title: "Recomendados para Você", catId: "Cervejas" },
   { id: "ofertas", title: "Ofertas & Black Friday", catId: "Ofertas" },
   { id: "cervejas", title: "Cervejas para Você", catId: "Cervejas" },
-  { id: "retornaveis", title: "Retornáveis no Precinho", catId: "Cervejas" },
+  { id: "retornaveis", title: "Retornáveis no Precinho", catId: "Retornáveis" },
   { id: "zero", title: "Zero e Fit para Você", catId: "Zero e Fit" },
   { id: "packs", title: "Pack Econômico", catId: "Packs" },
   { id: "combos", title: "Brindar com os Amigos • Garrafas & Combos", catId: "Combos" },
   { id: "destilados", title: "Destilados Selecionados", catId: "Destilados" },
   { id: "vinhos", title: "Festival de Vinhos", catId: "Vinhos" },
   { id: "drinks", title: "Drinks Prontos pro seu Rolê", catId: "Drinks Prontos" },
-  { id: "energeticos", title: "Energético para Você", catId: "Refri e Energ" },
+  { id: "energeticos", title: "Energético para Você", catId: "Energéticos" },
   { id: "refris", title: "Refris e Sucos para Você", catId: "Refri e Energ" },
   { id: "snacks", title: "Snacks e Chocolates", catId: "Chocolates" },
   { id: "conveniencia", title: "Águas, Gelo e Churrasco", catId: "Águas e Gelo" },
 ];
+
+export function isReturnableProduct(p: Pick<Product, "name" | "desc" | "cat" | "returnable" | "section" | "sections">): boolean {
+  return (
+    Boolean(p.returnable) ||
+    p.cat === "Retornáveis" ||
+    p.section === "retornaveis" ||
+    (p.sections?.includes("retornaveis") ?? false) ||
+    /retorn[aá]vel|apenas o l[ií]quido/i.test(`${p.name} ${p.desc ?? ""}`)
+  );
+}
 
 export interface FlavorOption {
   name: string;
@@ -2773,12 +2794,23 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       (typeof ov.image === "string" ? sanitizeImageUrl(ov.image) : null) || "/logo.png";
     const hasCombo =
       typeof ov.comboPrice === "number" && Number.isFinite(ov.comboPrice) && ov.comboPrice > 0;
+    const resolvedCat = typeof ov.cat === "string" && ov.cat.trim() ? ov.cat.trim() : "Cervejas";
+    const resolvedDesc = typeof ov.desc === "string" && ov.desc.trim() ? ov.desc.trim() : name;
+    const isRet =
+      resolvedCat === "Retornáveis" ||
+      /retorn[aá]vel|apenas o l[ií]quido/i.test(`${name} ${resolvedDesc}`);
+    const customSections: ProductSection[] = hasCombo
+      ? ["combos", "recomendados"]
+      : isRet
+        ? ["retornaveis"]
+        : ["recomendados"];
     customProducts.push({
       id,
       name,
-      cat: typeof ov.cat === "string" && ov.cat.trim() ? ov.cat.trim() : "Cervejas",
+      cat: resolvedCat,
       ...(typeof ov.brand === "string" && ov.brand.trim() ? { brand: ov.brand.trim() } : {}),
-      sections: hasCombo ? ["combos", "recomendados"] : ["recomendados"],
+      sections: customSections,
+      ...(isRet ? { returnable: true } : {}),
       price,
       ...(hasCombo ? { comboPrice: ov.comboPrice! } : {}),
       ...(typeof ov.comboLabel === "string" && ov.comboLabel.trim()
@@ -2794,7 +2826,7 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
       ...(Array.isArray(ov.comboIceOptions) ? { comboIceOptions: ov.comboIceOptions } : {}),
       image: safeImg,
       emoji: "🛒",
-      desc: typeof ov.desc === "string" && ov.desc.trim() ? ov.desc.trim() : name,
+      desc: resolvedDesc,
       temp: "Gelada",
       available: typeof ov.available === "boolean" ? ov.available : true,
     });
@@ -4716,12 +4748,22 @@ export function addCustomProduct(input: {
     isCustom: true,
   });
 
+  const isRet =
+    trimmedCat === "Retornáveis" ||
+    /retorn[aá]vel|apenas o l[ií]quido/i.test(`${trimmedName} ${trimmedDesc}`);
+  const createdSections: ProductSection[] = hasCombo
+    ? ["combos", "recomendados"]
+    : isRet
+      ? ["retornaveis"]
+      : ["recomendados"];
+
   return {
     id: nextId,
     name: trimmedName,
     cat: trimmedCat,
     ...(trimmedBrand ? { brand: trimmedBrand } : {}),
-    sections: hasCombo ? ["combos", "recomendados"] : ["recomendados"],
+    sections: createdSections,
+    ...(isRet ? { returnable: true } : {}),
     price,
     ...(hasCombo ? { comboPrice: Number(input.comboPrice!.toFixed(2)) } : {}),
     ...(typeof input.comboIceCount === "number" ? { comboIceCount: input.comboIceCount } : {}),

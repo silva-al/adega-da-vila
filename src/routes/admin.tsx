@@ -36,6 +36,7 @@ import {
   PRODUCTS,
   addCustomProduct,
   brl,
+  isReturnableProduct,
   resetProductOverride,
   sanitizeImageUrl,
   updateProductOverride,
@@ -589,7 +590,9 @@ function AdminContent() {
     return products.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
-        (cat === "Conveniência"
+        (cat === "Retornáveis"
+          ? isReturnableProduct(p)
+          : cat === "Conveniência"
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false)
@@ -658,6 +661,7 @@ function AdminContent() {
           : "Destilados",
       price: 0,
       ...(cat === "Combos" ? { comboPrice: 60 } : {}),
+      ...(cat === "Retornáveis" ? { returnable: true } : {}),
       comboIceCount: 3,
       image: "/logo.png",
       emoji: "🛒",

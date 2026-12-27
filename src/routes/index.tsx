@@ -97,6 +97,7 @@ import {
   getOrCreateCustomerUid,
   isAfterMidnightNow,
   isOrderOwnedByCurrentCustomer,
+  isReturnableProduct,
   rememberMyOrderId,
   removeMyOrderId,
   retryOrderRefund,
@@ -436,7 +437,7 @@ const ProductCard = memo(function ProductCard({
         </div>
 
         {/* Returnable bottle badge ("Apenas o Líquido") */}
-        {p.returnable && (
+        {isReturnableProduct(p) && (
           <span
             title="Garrafa retornável (Apenas o líquido)"
             className="pointer-events-none absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-600/95 px-1.5 py-0.5 text-[8px] font-extrabold text-white shadow-sm ring-1 ring-white/15"
@@ -1006,7 +1007,7 @@ function Index() {
     [rawCatalogProducts],
   );
 
-  const scrollToCatalog = () => {
+  const scrollToCatalog = useCallback(() => {
     if (typeof window === "undefined") return;
     requestAnimationFrame(() => {
       window.setTimeout(() => {
@@ -1017,7 +1018,7 @@ function Index() {
         window.scrollTo({ top: targetY, behavior: "smooth" });
       }, 60);
     });
-  };
+  }, []);
   const [customerUid, setCustomerUid] = useState<string>("");
   const [confirmTrackingCancel, setConfirmTrackingCancel] = useState(false);
   const [cancelledTrackingOrderId, setCancelledTrackingOrderId] = useState<string | null>(null);
@@ -1819,8 +1820,14 @@ function Index() {
     map["ofertas"] = catalogProducts.filter((p) => ofertaPriorityIds.has(p.id));
     for (const p of map["ofertas"]) usedIds.add(p.id);
 
+    // Reserve all returnable items for Retornáveis no Precinho so Recomendados never steals them
+    map["retornaveis"] = catalogProducts.filter(
+      (p) => !usedIds.has(p.id) && isReturnableProduct(p),
+    );
+    for (const p of map["retornaveis"]) usedIds.add(p.id);
+
     for (const s of HOME_SECTIONS) {
-      if (s.id === "ofertas") continue;
+      if (s.id === "ofertas" || s.id === "retornaveis") continue;
       const itemsForSec: Product[] = [];
       for (const p of catalogProducts) {
         if (usedIds.has(p.id)) continue;
@@ -1861,7 +1868,9 @@ function Index() {
     const filtered = catalogProducts.filter((p) => {
       const matchesCat =
         cat === "Todas" ||
-        (cat === "Conveniência"
+        (cat === "Retornáveis"
+          ? isReturnableProduct(p)
+          : cat === "Conveniência"
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
@@ -2199,11 +2208,15 @@ function Index() {
     setMyOrderIds(removeMyOrderId(current.orderId));
   }, []);
 
-  const handleViewAllSection = useCallback((targetCatId: string) => {
-    setSelectedBrand(null);
-    setCat(targetCatId);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+  const handleViewAllSection = useCallback(
+    (targetCatId: string) => {
+      setSearch("");
+      setSelectedBrand(null);
+      setCat(targetCatId);
+      scrollToCatalog();
+    },
+    [scrollToCatalog],
+  );
 
   const change = useCallback(
     (id: number, d: number) => {
@@ -3702,7 +3715,7 @@ function Index() {
 
       <main className="mx-auto max-w-6xl px-4 pt-2.5 sm:px-5 sm:pt-4">
         {/* Card compacto de incentivo para instalar o App no celular (tamanho fino igual à Imagem 2, apenas o texto branco) */}
-        {!isAppInstalled && !installBannerDismissed && (
+        {!hasActiveFilter && !isAppInstalled && !installBannerDismissed && (
           <div
             ref={topInstallBannerRef}
             className="mb-3.5 flex items-center justify-between gap-2.5 rounded-2xl border border-primary/50 bg-gradient-to-r from-primary/20 via-[#1d160b] to-[#141008] px-3 py-2 shadow-lg"
@@ -3744,7 +3757,7 @@ function Index() {
         )}
 
         {/* Visual Category Grid (2 horizontal rows with label INSIDE bottom, faithful to Image 1) */}
-        {!search.trim() && (
+        {!hasActiveFilter && (
           <>
             <section className="mb-4">
               <div className="grid grid-flow-col grid-rows-2 auto-cols-[142px] gap-2.5 overflow-x-auto pb-1 scrollbar-none sm:auto-cols-[170px] sm:gap-3">
@@ -3896,18 +3909,14 @@ function Index() {
                   onClick={() => {
                     setSearch("");
                     setSelectedBrand(null);
-                    const next = cat === "Combos" ? "Todas" : "Combos";
-                    setCat(next);
-                    if (next !== "Todas") scrollToCatalog();
+                    setCat("Combos");
+                    scrollToCatalog();
                   }}
                   aria-label="Abrir Combos - Brindar com Amigos"
                   className="group flex shrink-0 flex-col items-center gap-1 transition active:scale-95"
                 >
                   <div
-                    className={`relative flex h-20 w-36 flex-col items-center justify-center overflow-hidden rounded-2xl px-3 py-1.5 text-center transition duration-200 sm:h-24 sm:w-44 ${cat === "Combos"
-                      ? "adega-gold-glow-card ring-2 ring-amber-400/70"
-                      : "adega-gold-glow-card group-hover:-translate-y-0.5 group-hover:border-amber-300"
-                      }`}
+                    className="adega-gold-glow-card relative flex h-20 w-36 flex-col items-center justify-center overflow-hidden rounded-2xl px-3 py-1.5 text-center transition duration-200 group-hover:-translate-y-0.5 group-hover:border-amber-300 sm:h-24 sm:w-44"
                   >
                     <div className="pointer-events-none absolute -top-4 h-12 w-24 rounded-full bg-amber-400/30 blur-lg" />
                     <div className="relative flex items-center gap-1.5">
@@ -3971,7 +3980,10 @@ function Index() {
                 <div className="mb-4">
                   <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <button
-                      onClick={resetToHome}
+                      onClick={() => {
+                        resetToHome();
+                        scrollToCatalog();
+                      }}
                       className="hover:text-primary hover:underline"
                     >
                       Página Inicial
@@ -3997,7 +4009,10 @@ function Index() {
                   </span>
                 </div>
                 <button
-                  onClick={resetToHome}
+                  onClick={() => {
+                    resetToHome();
+                    scrollToCatalog();
+                  }}
                   className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-bold text-primary transition hover:border-primary/60 hover:bg-white/[0.08]"
                 >
                   Limpar filtro ✕
@@ -4230,11 +4245,7 @@ function Index() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedBrand(null);
-                          setCat("Combos");
-                          window.scrollTo({ top: 0, behavior: "smooth" });
-                        }}
+                        onClick={() => handleViewAllSection("Combos")}
                         className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-500/20"
                       >
                         Ver Cardápio VIP →
@@ -4655,7 +4666,8 @@ function Index() {
         </div>
       )}
 
-      {/* Store Footer */}
+      {/* Store Footer (somente na tela inicial, oculto ao buscar ou clicar em categorias/marcas) */}
+      {!hasActiveFilter && (
       <footer className="mx-auto mt-10 max-w-6xl border-t border-white/[0.08] px-4 py-8 text-xs text-muted-foreground sm:px-5">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Card 1: Dados da Loja & Contato */}
@@ -4848,6 +4860,7 @@ function Index() {
           </a>
         </div>
       </footer>
+      )}
 
       {/* Floating Cart Bar (Desktop & Mobile above bottom nav) */}
       {count > 0 && !cartOpen && (
