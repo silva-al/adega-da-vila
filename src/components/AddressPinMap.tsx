@@ -3,7 +3,6 @@ import type * as LeafletTypes from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   CheckCircle2,
-  Layers,
   Loader2,
   LocateFixed,
   MapPin,
@@ -34,8 +33,6 @@ interface AddressPinMapProps {
   onConfirmPin: (coords: { lat: number; lng: number }) => void;
 }
 
-type MapStyleMode = "satellite" | "street";
-
 interface UserLocationState {
   lat: number;
   lng: number;
@@ -62,8 +59,6 @@ export default function AddressPinMap({
 }: AddressPinMapProps) {
   const [editing, setEditing] = useState(requireConfirmation && !isVerified);
   const [draftCoords, setDraftCoords] = useState<{ lat: number; lng: number }>({ lat, lng });
-  // No modo edição, inicia em Satélite (com nomes de ruas) para o cliente enxergar telhados, portões e esquinas
-  const [mapStyle, setMapStyle] = useState<MapStyleMode>("satellite");
   const [userLocation, setUserLocation] = useState<UserLocationState | null>(null);
   const [locatingUser, setLocatingUser] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -78,8 +73,6 @@ export default function AddressPinMap({
   const guideLineRef = useRef<LeafletTypes.Polyline | null>(null);
   const userMarkerRef = useRef<LeafletTypes.Marker | null>(null);
   const userAccuracyRef = useRef<LeafletTypes.Circle | null>(null);
-  const streetLayerRef = useRef<LeafletTypes.TileLayer | null>(null);
-  const satelliteGroupRef = useRef<LeafletTypes.LayerGroup | null>(null);
   const leafletRef = useRef<typeof LeafletTypes | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const editingRef = useRef(editing);
@@ -224,7 +217,7 @@ export default function AddressPinMap({
           keyboard: false,
         }).setView([lat, lng], editingRef.current ? 19 : 17);
 
-        // Camada Mapa de Ruas (OSM com fallback Esri World Street)
+        // Camada Mapa de Ruas (OSM com fallback Esri World Street — alinhamento preciso com GPS/endereços)
         const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
         });
@@ -232,37 +225,13 @@ export default function AddressPinMap({
         osmLayer.on("tileerror", () => {
           if (switchedToFallback || !mapRef.current) return;
           switchedToFallback = true;
-          const isCurrentlyAdded = map.hasLayer(osmLayer);
           osmLayer.remove();
-          const esriStreet = L.tileLayer(
+          L.tileLayer(
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
             { maxZoom: 19 },
-          );
-          streetLayerRef.current = esriStreet;
-          if (isCurrentlyAdded) {
-            esriStreet.addTo(map);
-          }
+          ).addTo(map);
         });
-        streetLayerRef.current = osmLayer;
-
-        // Camada Satélite Híbrida (foto aérea + nomes de ruas e referências)
-        const satelliteImagery = L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 19 },
-        );
-        const satelliteRoads = L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 19, opacity: 0.9 },
-        );
-        const satelliteLabels = L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 19, opacity: 0.95 },
-        );
-        satelliteGroupRef.current = L.layerGroup([
-          satelliteImagery,
-          satelliteRoads,
-          satelliteLabels,
-        ]);
+        osmLayer.addTo(map);
 
         // Pino passivo (quando não está editando)
         const pinIcon = L.divIcon({
@@ -330,18 +299,6 @@ export default function AddressPinMap({
       const anchorMarker = anchorMarkerRef.current;
       if (!map) return;
 
-      // Alterna camada ativa: no modo passivo usa mapa de ruas; no modo edição respeita Satélite/Mapa
-      const desiredStyle: MapStyleMode = editing ? mapStyle : "street";
-      const streetLayer = streetLayerRef.current;
-      const satGroup = satelliteGroupRef.current;
-      if (desiredStyle === "satellite") {
-        if (streetLayer && map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
-        if (satGroup && !map.hasLayer(satGroup)) satGroup.addTo(map);
-      } else {
-        if (satGroup && map.hasLayer(satGroup)) map.removeLayer(satGroup);
-        if (streetLayer && !map.hasLayer(streetLayer)) streetLayer.addTo(map);
-      }
-
       if (editing) {
         map.dragging.enable();
         map.touchZoom.enable();
@@ -370,7 +327,7 @@ export default function AddressPinMap({
       cancelled = true;
       if (invalidateTimer !== null) window.clearTimeout(invalidateTimer);
     };
-  }, [lat, lng, anchorLat, anchorLng, editing, mapStyle]);
+  }, [lat, lng, anchorLat, anchorLng, editing]);
 
   // Atualiza linha tracejada ligando o endereço estimado ao pino atual durante o ajuste
   useEffect(() => {
@@ -471,8 +428,6 @@ export default function AddressPinMap({
       guideLineRef.current = null;
       userMarkerRef.current = null;
       userAccuracyRef.current = null;
-      streetLayerRef.current = null;
-      satelliteGroupRef.current = null;
     };
   }, []);
 
@@ -576,33 +531,6 @@ export default function AddressPinMap({
       {/* Área do mapa */}
       <div className={`relative w-full ${editing ? "h-72" : "h-28"}`}>
         <div ref={containerRef} className="h-full w-full" />
-
-        {/* Alternador Satélite / Mapa no canto superior esquerdo */}
-        {editing && (
-          <div className="absolute top-2.5 left-2.5 z-[400] flex items-center overflow-hidden rounded-lg border border-white/20 bg-black/75 p-0.5 text-[10px] font-bold shadow-lg backdrop-blur-sm">
-            <button
-              type="button"
-              onClick={() => setMapStyle("satellite")}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 transition ${
-                mapStyle === "satellite"
-                  ? "bg-amber-500 text-black"
-                  : "text-white/80 hover:text-white"
-              }`}
-            >
-              <Layers className="h-3 w-3" />
-              Satélite
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapStyle("street")}
-              className={`rounded-md px-2 py-1 transition ${
-                mapStyle === "street" ? "bg-amber-500 text-black" : "text-white/80 hover:text-white"
-              }`}
-            >
-              Mapa
-            </button>
-          </div>
-        )}
 
         {/* Botão "Onde estou" (GPS) no canto superior direito */}
         {editing && (
