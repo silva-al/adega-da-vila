@@ -2362,7 +2362,7 @@ function Index() {
   const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
     isAfterMidnight,
     isRaining,
-    neighborhood: selectedZone.bairro,
+    neighborhood: neighborhood || selectedZone.bairro,
   });
   const total = count > 0 ? (subtotalCents + Math.round(fee * 100)) / 100 : 0;
 
@@ -3178,7 +3178,7 @@ function Index() {
       const resolvedFee = calculateDeliveryFeeByKm(resolvedKm, {
         isAfterMidnight,
         isRaining,
-        neighborhood: selectedZone.bairro,
+        neighborhood: neighborhood || selectedZone.bairro,
       });
       handleFinalizeOrder(undefined, undefined, {
         verifiedCoords: verified,
@@ -3224,7 +3224,7 @@ function Index() {
       const resolvedFee = calculateDeliveryFeeByKm(resolvedKm, {
         isAfterMidnight,
         isRaining,
-        neighborhood: selectedZone.bairro,
+        neighborhood: neighborhood || selectedZone.bairro,
       });
       const resolvedTotal =
         count > 0 ? (subtotalCents + Math.round(resolvedFee * 100)) / 100 : 0;
