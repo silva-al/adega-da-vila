@@ -1341,3 +1341,10 @@ pm run build concluídos com sucesso.
 - **Resumo**: Adicionado suporte nativo às novas chaves opacas do Supabase (`sb_secret_...` / `sb_publishable_...`) e ao alias `SUPABASE_SECRET_KEY` em `src/server/data.ts` e `src/server/mercadopago.ts` (omitindo `Authorization: Bearer` para chaves `sb_*`, conforme spec do Supabase PostgREST, mantendo compatibilidade total com chaves JWT legadas `eyJ...`).
 - **Arquivos alterados**: `src/server/data.ts`, `src/server/mercadopago.ts`, `src/test/server-data-api.test.ts`, `STATE_CHECKPOINT.md`.
 - **Validação**: Vitest (4 arquivos / 44 testes de servidor/segurança OK), `tsc --noEmit` OK, `eslint` OK.
+---
+
+## Checkpoint — 2026-12-27 13:20 (-03:00)
+- **Último commit anterior**: `48d8ad8`
+- **Resumo**: Aumentados os limites de `volume` (de 16 KB para 4 MB) e payload (4.2 MB) em `CatalogUpsertSchema` (`src/server/data.ts`) para permitir salvar Combos VIP no `/admin` que armazenam fotos de sabores (`comboBalyOptions`/`comboIceOptions`/`ginFlavors`) em base64 dentro de `volume`. Adicionado teste dedicado em `src/test/server-data-api.test.ts`.
+- **Arquivos alterados**: `src/server/data.ts`, `src/test/server-data-api.test.ts`, `STATE_CHECKPOINT.md`.
+- **Validação**: Vitest (`server-data-api` 8/8 + `admin-audit` 7/7 OK), `tsc --noEmit` OK, `eslint` OK.

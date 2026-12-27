@@ -395,4 +395,36 @@ describe("Server Data API (/api/catalog/* e /api/orders/*)", () => {
     expect(hdrs["apikey"]).toBe("sb_secret_modern_key_example_123");
     expect(hdrs["Authorization"]).toBeUndefined();
   });
+
+  it("permite salvar Combo VIP com metadados grandes em volume (fotos de sabores em base64 > 16KB)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("", { status: 201 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const adminToken = await createStaffSessionToken(BASE_ENV, "admin");
+    const bigVolumeMeta = JSON.stringify({
+      comboPrice: 189.9,
+      comboBalyOptions: [
+        { name: "Melancia", image: `data:image/webp;base64,${"A".repeat(40_000)}` },
+      ],
+      comboIceOptions: [
+        { name: "Coco", image: `data:image/webp;base64,${"B".repeat(40_000)}` },
+      ],
+    });
+    const res = await handleDataApi(
+      makeReq("/api/catalog/overrides", {
+        method: "POST",
+        cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        body: {
+          productId: 401,
+          name: "Vodka Absolut 1L",
+          price: 129.9,
+          volume: bigVolumeMeta,
+          available: true,
+        },
+      }),
+      BASE_ENV,
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

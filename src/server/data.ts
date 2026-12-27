@@ -18,7 +18,7 @@ import {
 type EnvLike = Record<string, unknown> | undefined;
 
 const MAX_ORDER_BODY_BYTES = 64 * 1024;
-const MAX_CATALOG_BODY_BYTES = 1_500_000;
+const MAX_CATALOG_BODY_BYTES = 4_200_000;
 
 const ORDER_STATUS_VALUES = [
   "PENDENTE",
@@ -114,7 +114,7 @@ async function readJsonBodyWithLimit(
 function isSafeImageInput(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
-  if (/^data:image\/(png|jpeg|jpg|webp|avif);base64,/i.test(trimmed)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|avif|gif);base64,/i.test(trimmed)) return true;
   if (trimmed.startsWith("/")) {
     return !trimmed.startsWith("//") && !trimmed.includes("..");
   }
@@ -195,11 +195,11 @@ const CatalogUpsertSchema = z.object({
   price: z.number().finite().positive().max(100_000).nullable().optional(),
   image: z
     .string()
-    .max(1_400_000)
+    .max(2_500_000)
     .refine(isSafeImageInput, "URL ou data URL de imagem inválida.")
     .nullable()
     .optional(),
-  volume: z.string().max(16_384).nullable().optional(),
+  volume: z.string().max(4_000_000).nullable().optional(),
   available: z.boolean().optional(),
 });
 
@@ -403,8 +403,18 @@ async function handleCatalogApi(request: Request, env: EnvLike, path: string): P
 
     const validated = CatalogUpsertSchema.safeParse(parsedBody.data);
     if (!validated.success) {
+      const fields = validated.error.issues
+        .map((i) => i.path.join(".") || "payload")
+        .filter(Boolean)
+        .join(", ");
       return jsonResponse(
-        { ok: false, error: "Dados do produto inválidos.", issues: validated.error.issues },
+        {
+          ok: false,
+          error: fields
+            ? `Dados do produto inválidos (${fields}).`
+            : "Dados do produto inválidos.",
+          issues: validated.error.issues,
+        },
         400,
       );
     }
