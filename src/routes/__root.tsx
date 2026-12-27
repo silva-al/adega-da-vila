@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -115,17 +115,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       {
         name: "viewport",
-        content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+        content:
+          "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
       },
       { name: "theme-color", content: "#0e0b06" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "google", content: "notranslate" },
       { title: "Adega da Vila • Delivery de Bebidas (+18)" },
-      { name: "description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
+      {
+        name: "description",
+        content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão",
+      },
       { name: "author", content: "Adega da Vila" },
       { property: "og:title", content: "Adega da Vila • Delivery de Bebidas (+18)" },
-      { property: "og:description", content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão" },
+      {
+        property: "og:description",
+        content: "Delivery de Bebidas Geladas (+18) com Entrega Rápida via Pix ou Cartão",
+      },
       { property: "og:type", content: "website" },
       { property: "og:image", content: "/logo.png" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -135,11 +142,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/logo.png?v=3", type: "image/png" },
-      { rel: "shortcut icon", href: "/favicon.ico?v=3", type: "image/x-icon" },
-      { rel: "apple-touch-icon", href: "/logo.png?v=3" },
-      { rel: "manifest", href: "/manifest.json" },
-      { rel: "preload", as: "image", href: "/abertura_adega_da_vila.gif?v=2" },
+      { rel: "icon", href: "/icon-192.png?v=4", sizes: "192x192", type: "image/png" },
+      { rel: "shortcut icon", href: "/favicon.ico?v=4", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=4", sizes: "180x180" },
+      { rel: "manifest", href: "/manifest.json?v=4" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "preconnect", href: "https://sdk.mercadopago.com", crossOrigin: "anonymous" },
@@ -171,50 +177,11 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-function OpeningSplash() {
-  const [visible, setVisible] = useState(false);
-  const [fading, setFading] = useState(false);
-
-  useEffect(() => {
-    if (window.location.pathname !== "/") return;
-    try {
-      if (window.sessionStorage.getItem("adega_splash_seen_v1")) return;
-      window.sessionStorage.setItem("adega_splash_seen_v1", "1");
-    } catch {
-      // ignore storage errors
-    }
-    setVisible(true);
-    const fadeTimer = window.setTimeout(() => setFading(true), 2100);
-    const hideTimer = window.setTimeout(() => setVisible(false), 2550);
-    return () => {
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(hideTimer);
-    };
-  }, []);
-
-  if (!visible) return null;
-
-  return (
-    <div
-      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#050505] transition-opacity duration-500 ${
-        fading ? "pointer-events-none opacity-0" : "opacity-100"
-      }`}
-    >
-      <img
-        src="/abertura_adega_da_vila.gif?v=2"
-        alt="Adega da Vila"
-        className="h-[min(86vw,440px)] w-[min(86vw,440px)] object-contain"
-      />
-    </div>
-  );
-}
-
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      <OpeningSplash />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
     </QueryClientProvider>
