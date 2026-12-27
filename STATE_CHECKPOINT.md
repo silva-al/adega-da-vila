@@ -1308,3 +1308,29 @@ pm run build concluídos com sucesso.
 - **Próximos passos / pendências (gerenciados no Lovable / Supabase)**:
   - **[CRÍTICO — Lovable/Supabase]** Restringir políticas RLS abertas (`using (true)`/`with check (true)`) em `public.orders` e `public.product_overrides` no `supabase/schema.sql` (remover `DELETE` público e escrita anônima em `product_overrides`, roteando mutações sensíveis por endpoints autenticados com `SUPABASE_SERVICE_ROLE_KEY`).
   - **[MÉDIO — Produção]** Garantir `AUTH_SESSION_SECRET` e `MP_WEBHOOK_SECRET` configurados nas variáveis de ambiente de produção e adicionar `CHECK` constraints financeiras/índices em `supabase/schema.sql` via Lovable.
+---
+
+## Checkpoint — 2026-12-27 12:47 (-03:00)
+- **Último commit anterior**: `15c935b`
+- **Resumo das entregas (Blindagem de catálogo/pedidos no servidor Vercel + RLS fechado + limpeza do Lovable)**:
+  - **APIs autenticadas no servidor (`src/server/data.ts` e `src/server.ts`)**:
+    - `POST/DELETE /api/catalog/overrides`: exige sessão `admin` + same-origin + validação Zod; grava em `product_overrides` via `SUPABASE_SERVICE_ROLE_KEY`.
+    - `GET /api/orders/list`: `scope=staff` exige sessão de equipe; `scope=customer` filtra estritamente pelo cookie assinado `adega_customer_uid` e anonimiza `routeQueueStops` (zero PII de terceiros).
+    - `POST /api/orders/create`: calcula código sequencial `#0000` no servidor, vincula `cliente.id` autoritativo e força `status: "PENDENTE"` + `pagamento.status: "PENDENTE"` em pedidos online (anti-fraude).
+    - `POST /api/orders/update` e `DELETE /api/orders`: ações de equipe exigem sessão staff; cliente só pode cancelar o próprio pedido não entregue, atualizar coordenadas próprias ou gravar metadados não-privilegiados (nunca `PAGO`).
+  - **Integração no cliente (`src/lib/store.ts`)**: em produção no navegador, todas as leituras/escritas de `orders` e escritas de `product_overrides` passam pelos endpoints autenticados do servidor (`credentials: "include"`), mantendo compatibilidade com os testes unitários Vitest.
+  - **Banco blindado (`supabase/schema.sql`)**: políticas RLS fechadas (`orders` totalmente fechado para `anon`; `product_overrides` apenas `SELECT` público), `CHECK` constraints financeiras/status, índices de expressão para `cliente->>'id'` e `externalPaymentId` e triggers de `updated_at`.
+  - **Limpeza do Lovable**: removida pasta `.lovable/` e atualizado `AGENTS.md` para fluxo direto Vercel + Supabase.
+- **Arquivos alterados**:
+  - `src/server/data.ts` (novo)
+  - `src/server.ts`
+  - `src/lib/store.ts`
+  - `supabase/schema.sql`
+  - `AGENTS.md`
+  - `.lovable/project.json` (removido)
+  - `src/test/server-data-api.test.ts` (novo)
+  - `STATE_CHECKPOINT.md`
+- **Validação**: `npx tsc --noEmit` OK (0 erros), `npx eslint` OK (0 erros), `npx vitest run` OK (21 arquivos, 161/161 testes passando), `npm run build` OK.
+- **Próximo passo manual (Vercel + Supabase)**:
+  1. Confirmar `SUPABASE_SERVICE_ROLE_KEY` (mais `AUTH_SESSION_SECRET`, `MP_WEBHOOK_SECRET` e PINs) nas Environment Variables da Vercel e aguardar o deploy deste commit.
+  2. Colar e executar o conteúdo de `supabase/schema.sql` no SQL Editor do Supabase para ativar o RLS fechado.

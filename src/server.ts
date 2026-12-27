@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleAuthApi } from "./server/auth";
+import { handleDataApi } from "./server/data";
 import { handleMercadoPagoApi } from "./server/mercadopago";
 
 type ServerEntry = {
@@ -105,6 +106,17 @@ export default {
           env as Record<string, unknown> | undefined,
         );
         return applySecurityHeaders(apiRes);
+      }
+      if (
+        url.pathname.startsWith("/api/catalog/") ||
+        url.pathname === "/api/orders" ||
+        url.pathname.startsWith("/api/orders/")
+      ) {
+        const dataRes = await handleDataApi(
+          request,
+          env as Record<string, unknown> | undefined,
+        );
+        return applySecurityHeaders(dataRes);
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

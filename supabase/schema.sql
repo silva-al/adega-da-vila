@@ -1,5 +1,8 @@
--- Adega da Vila • Tabela de pedidos em tempo real (Supabase + Vercel)
--- Cole e execute este script no SQL Editor do seu projeto Supabase.
+-- Adega da Vila • Schema blindado (Supabase + Vercel)
+-- IMPORTANTE: antes de executar este SQL no Supabase, confirme que a variável
+-- SUPABASE_SERVICE_ROLE_KEY está configurada nas Environment Variables da Vercel
+-- e que o deploy com as rotas /api/catalog/* e /api/orders/* já está no ar.
+-- Cole e execute este script completo no SQL Editor do seu projeto Supabase (é idempotente).
 
 create table if not exists public.orders (
   id text primary key,
@@ -19,7 +22,24 @@ create table if not exists public.orders (
   updated_at timestamptz not null default now()
 );
 
--- Índices de alta performance (database-architect) para ordenação e filtros em tempo real
+-- Constraints financeiras e de status (idempotentes)
+do $$
+begin
+  alter table public.orders
+    add constraint orders_status_check
+    check (status in ('PENDENTE', 'PREPARANDO', 'EM_ROTA', 'PROXIMO_500M', 'ENTREGUE', 'CANCELADO'));
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter table public.orders
+    add constraint orders_amounts_non_negative_check
+    check (subtotal >= 0 and frete >= 0 and total >= 0);
+exception when duplicate_object then null;
+end $$;
+
+-- Índices de alta performance para painéis, cliente e webhook Mercado Pago
 create index if not exists idx_orders_status_created_at
   on public.orders (status, created_at desc);
 
@@ -29,42 +49,39 @@ create index if not exists idx_orders_created_at_desc
 create index if not exists idx_orders_cliente_pagamento_gin
   on public.orders using gin (cliente jsonb_path_ops);
 
+create index if not exists idx_orders_cliente_id_expr
+  on public.orders ((cliente->>'id'));
+
+create index if not exists idx_orders_external_payment_id_expr
+  on public.orders ((cliente->'pagamento'->>'externalPaymentId'));
+
+-- Trigger automático de updated_at
+create or replace function public.set_updated_at_timestamp()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_orders_updated_at on public.orders;
+create trigger trg_orders_updated_at
+  before update on public.orders
+  for each row
+  execute function public.set_updated_at_timestamp();
+
+-- RLS FECHADO em public.orders:
+-- Todo acesso (SELECT/INSERT/UPDATE/DELETE) ocorre exclusivamente pelo servidor Vercel
+-- via /api/orders/* e /api/mercadopago/* usando SUPABASE_SERVICE_ROLE_KEY.
+-- Nenhuma chave pública (anon) pode ler PII de clientes, forjar pagamento ou apagar pedidos.
 alter table public.orders enable row level security;
 
--- Política aberta para o fluxo de pedidos cliente <-> motoboy (MVP)
 drop policy if exists "Allow public read orders" on public.orders;
-create policy "Allow public read orders"
-  on public.orders for select
-  using (true);
-
 drop policy if exists "Allow public insert orders" on public.orders;
-create policy "Allow public insert orders"
-  on public.orders for insert
-  with check (true);
-
 drop policy if exists "Allow public update orders" on public.orders;
-create policy "Allow public update orders"
-  on public.orders for update
-  using (true);
-
 drop policy if exists "Allow public delete orders" on public.orders;
-create policy "Allow public delete orders"
-  on public.orders for delete
-  using (true);
-
--- Ativa sincronização em tempo real (Realtime) para a tabela orders
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_publication_tables
-    where pubname = 'supabase_realtime'
-      and schemaname = 'public'
-      and tablename = 'orders'
-  ) then
-    alter publication supabase_realtime add table public.orders;
-  end if;
-end $$;
 
 -- Edições de catálogo feitas pelo painel /admin (foto, título, preço, volume)
 create table if not exists public.product_overrides (
@@ -77,6 +94,24 @@ create table if not exists public.product_overrides (
   updated_at timestamptz not null default now()
 );
 
+do $$
+begin
+  alter table public.product_overrides
+    add constraint product_overrides_price_positive_check
+    check (price is null or price > 0);
+exception when duplicate_object then null;
+end $$;
+
+drop trigger if exists trg_product_overrides_updated_at on public.product_overrides;
+create trigger trg_product_overrides_updated_at
+  before update on public.product_overrides
+  for each row
+  execute function public.set_updated_at_timestamp();
+
+-- RLS em public.product_overrides:
+-- Leitura (SELECT) pública para a loja carregar preços e fotos;
+-- Escrita (INSERT/UPDATE/DELETE) bloqueada para anon — permitida apenas via /api/catalog/overrides
+-- com sessão /admin autenticada e SUPABASE_SERVICE_ROLE_KEY no servidor Vercel.
 alter table public.product_overrides enable row level security;
 
 drop policy if exists "Allow public read product_overrides" on public.product_overrides;
@@ -85,10 +120,6 @@ create policy "Allow public read product_overrides"
   using (true);
 
 drop policy if exists "Allow public write product_overrides" on public.product_overrides;
-create policy "Allow public write product_overrides"
-  on public.product_overrides for all
-  using (true)
-  with check (true);
 
 do $$
 begin
@@ -102,4 +133,3 @@ begin
     alter publication supabase_realtime add table public.product_overrides;
   end if;
 end $$;
-
