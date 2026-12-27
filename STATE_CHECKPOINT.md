@@ -1,5 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:24 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `fc86e33`
+
+## Copão de 10: abrir personalização ao clicar em Adicionar + seletor +/- no modal — CONCLUÍDA
+- **`src/routes/index.tsx`**:
+  - No `ProductCard`, ao clicar em **Adicionar** em um produto da categoria `Copão de 10`, abre o modal de personalização (`onSelect(p)`) em vez de adicionar direto.
+  - No modal de personalização, exibido o seletor de quantidade **`− / qtd / +`** também para `Copão de 10` logo abaixo da mensagem de personalização.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 16:15 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `fc8894a`

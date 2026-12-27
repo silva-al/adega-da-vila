@@ -458,6 +458,10 @@ const ProductCard = memo(function ProductCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                if (p.cat === "Copão de 10") {
+                  onSelect(p);
+                  return;
+                }
                 onChange(p.id, 1);
               }}
               className={`adega-btn-primary inline-flex w-full items-center justify-center gap-1 rounded-full font-black ${compact ? "py-1.5 text-[11px]" : "py-2.5 text-xs"
@@ -4995,13 +4999,16 @@ function Index() {
                   </div>
                 )}
 
-                {activeSelectedProduct.comboPrice != null && (purchaseMode === "combo" || activeSelectedProduct.cat === "Copão de 10") ? (
+                {activeSelectedProduct.comboPrice != null && (purchaseMode === "combo" || activeSelectedProduct.cat === "Copão de 10") && (
                   <p className="mt-2.5 text-[11px] font-semibold text-primary">
                     {activeSelectedProduct.cat === "Copão de 10"
                       ? "Personalize os sabores do seu Copão de 10 abaixo ↓"
                       : "Personalize os sabores do seu combo abaixo ↓"}
                   </p>
-                ) : (
+                )}
+                {(activeSelectedProduct.comboPrice == null ||
+                  (purchaseMode !== "combo" && activeSelectedProduct.cat !== "Copão de 10") ||
+                  activeSelectedProduct.cat === "Copão de 10") && (
                   <div className="mt-2.5 sm:mt-3.5">
                     {(() => {
                       const inCartQty = cart[activeSelectedProduct.id] ?? 0;
