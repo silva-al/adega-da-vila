@@ -95,9 +95,11 @@ import {
   fetchIsRainingHortolandia,
   getMyOrderIds,
   getOrCreateCustomerUid,
+  getRelatedProductsForModal,
   isAfterMidnightNow,
   isOrderOwnedByCurrentCustomer,
   isReturnableProduct,
+  isZeroFitProduct,
   rememberMyOrderId,
   removeMyOrderId,
   retryOrderRefund,
@@ -1826,8 +1828,14 @@ function Index() {
     );
     for (const p of map["retornaveis"]) usedIds.add(p.id);
 
+    // Reserve all Zero & Fit items so Cervejas/Refris/Energéticos never steal them from Zero e Fit para Você
+    map["zero"] = catalogProducts.filter(
+      (p) => !usedIds.has(p.id) && isZeroFitProduct(p),
+    );
+    for (const p of map["zero"]) usedIds.add(p.id);
+
     for (const s of HOME_SECTIONS) {
-      if (s.id === "ofertas" || s.id === "retornaveis") continue;
+      if (s.id === "ofertas" || s.id === "retornaveis" || s.id === "zero") continue;
       const itemsForSec: Product[] = [];
       for (const p of catalogProducts) {
         if (usedIds.has(p.id)) continue;
@@ -1870,7 +1878,9 @@ function Index() {
         cat === "Todas" ||
         (cat === "Retornáveis"
           ? isReturnableProduct(p)
-          : cat === "Conveniência"
+          : cat === "Zero e Fit"
+            ? isZeroFitProduct(p)
+            : cat === "Conveniência"
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice) || (p.sections?.includes("combos") ?? false)
@@ -4598,65 +4608,7 @@ function Index() {
             <div className="mt-4 border-t border-white/[0.08] pt-3.5 sm:mt-5 sm:pt-4">
               <HorizontalShelf
                 title="Outras bebidas e packs para você"
-                products={(() => {
-                  const brandKey = (selectedProduct.brand || "").toLowerCase();
-                  const isPackName = (p: Product) =>
-                    p.cat === "Packs" || /pack|fardo|caixa/i.test(p.name);
-                  const candidates = catalogProducts.filter((p) => p.id !== selectedProduct.id);
-                  const normalizeTokens = (s: string) => {
-                    const stop = new Set([
-                      "pack", "fardo", "caixa", "com", "unidades", "unidade", "un",
-                      "long", "neck", "lata", "garrafa", "apenas", "liquido", "de",
-                      "da", "do", "e", "o", "a", "em", "economico",
-                    ]);
-                    return s
-                      .normalize("NFD")
-                      .replace(/[\u0300-\u036f]/g, "")
-                      .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, " ")
-                      .split(/\s+/)
-                      .filter((t) => t.length >= 2 && !stop.has(t) && !/^\d+x$/.test(t));
-                  };
-                  const selectedTokens = normalizeTokens(selectedProduct.name);
-                  const scorePackMatch = (p: Product) => {
-                    const packTokens = new Set(normalizeTokens(p.name));
-                    let score = 0;
-                    for (const tok of selectedTokens) {
-                      if (packTokens.has(tok)) {
-                        // Bonus for flavor/product name words vs numeric size
-                        score += /^\d+/.test(tok) ? 2 : 5;
-                      }
-                    }
-                    return score;
-                  };
-                  const matchingPacks = candidates
-                    .filter(
-                      (p) =>
-                        isPackName(p) &&
-                        (brandKey
-                          ? p.name.toLowerCase().includes(brandKey) ||
-                            (p.brand || "").toLowerCase() === brandKey
-                          : scorePackMatch(p) > 0),
-                    )
-                    .sort((a, b) => scorePackMatch(b) - scorePackMatch(a));
-                  const sameCategory = candidates.filter(
-                    (p) => p.cat === selectedProduct.cat && !matchingPacks.includes(p),
-                  );
-                  const otherPacks = candidates.filter(
-                    (p) => isPackName(p) && !matchingPacks.includes(p) && !sameCategory.includes(p),
-                  );
-                  const ordered = [...matchingPacks, ...otherPacks, ...sameCategory, ...candidates];
-                  const seen = new Set<string>();
-                  const deduped: Product[] = [];
-                  for (const p of ordered) {
-                    const key = `${p.name.toLowerCase().replace(/\s+/g, " ").trim()}|${p.image}`;
-                    if (seen.has(key)) continue;
-                    seen.add(key);
-                    deduped.push(p);
-                    if (deduped.length >= 10) break;
-                  }
-                  return deduped;
-                })()}
+                products={getRelatedProductsForModal(selectedProduct, catalogProducts, 10)}
                 cart={cart}
                 onChange={change}
                 onSelect={setSelectedProduct}

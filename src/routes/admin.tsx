@@ -37,6 +37,7 @@ import {
   addCustomProduct,
   brl,
   isReturnableProduct,
+  isZeroFitProduct,
   resetProductOverride,
   sanitizeImageUrl,
   updateProductOverride,
@@ -592,7 +593,9 @@ function AdminContent() {
         cat === "Todas" ||
         (cat === "Retornáveis"
           ? isReturnableProduct(p)
-          : cat === "Conveniência"
+          : cat === "Zero e Fit"
+            ? isZeroFitProduct(p)
+            : cat === "Conveniência"
           ? convenienciaCats.has(p.cat) || p.id === 11
           : cat === "Combos"
             ? Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false)

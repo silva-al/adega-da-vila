@@ -250,6 +250,183 @@ export function isReturnableProduct(p: Pick<Product, "name" | "desc" | "cat" | "
   );
 }
 
+export function isZeroFitProduct(
+  p: Pick<Product, "name" | "desc" | "cat" | "section" | "sections">,
+): boolean {
+  if (
+    p.cat === "Zero e Fit" ||
+    p.section === "zero" ||
+    (p.sections?.includes("zero") ?? false)
+  ) {
+    return true;
+  }
+  const text = `${p.name} ${p.desc ?? ""}`;
+  return /\bzero\b|\bcero\b|\b0[,.]0%?|sem\s+[aá]lcool|sem\s+a[çc][uú]car|sugar\s*free|sem\s+gl[uú]ten|baixa\s+caloria|\bpepsi\s+black\b|\bmichelob\s+ultra\b|\bamstel\s+ultra\b|\bdiet\b|\blight\b/i.test(
+    text,
+  );
+}
+
+const PACK_NAME_RE = /\b(pack|fardo|caixa)\b/i;
+
+function normalizePackMatchTokens(s: string): string[] {
+  const stop = new Set([
+    "pack",
+    "fardo",
+    "caixa",
+    "com",
+    "unidades",
+    "unidade",
+    "un",
+    "und",
+    "long",
+    "neck",
+    "lata",
+    "latas",
+    "garrafa",
+    "garrafas",
+    "apenas",
+    "liquido",
+    "de",
+    "da",
+    "do",
+    "das",
+    "dos",
+    "e",
+    "o",
+    "a",
+    "em",
+    "economico",
+    "fechado",
+    "gelada",
+    "gelado",
+  ]);
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(/\s+/)
+    .filter(
+      (t) =>
+        t.length >= 2 &&
+        !stop.has(t) &&
+        !/^\d+x$/.test(t) &&
+        !/^\d+$/.test(t),
+    );
+}
+
+export function isPackProduct(p: Pick<Product, "cat" | "name">): boolean {
+  return p.cat === "Packs" || PACK_NAME_RE.test(p.name);
+}
+
+export function isExactPackForProduct(
+  single: Pick<Product, "name">,
+  pack: Pick<Product, "cat" | "name">,
+): boolean {
+  if (!isPackProduct(pack)) return false;
+  const singleTokens = normalizePackMatchTokens(single.name);
+  const packTokens = normalizePackMatchTokens(pack.name);
+  if (singleTokens.length === 0 || packTokens.length === 0) return false;
+  const singleSet = new Set(singleTokens);
+  const packSet = new Set(packTokens);
+
+  const singleWords = singleTokens.filter((t) => !/^\d/.test(t));
+  const packWords = packTokens.filter((t) => !/^\d/.test(t));
+  if (singleWords.length === 0 || packWords.length === 0) return false;
+
+  const allSingleWordsInPack = singleWords.every((w) => packSet.has(w));
+  const allPackWordsInSingle = packWords.every((w) => singleSet.has(w));
+  if (!allSingleWordsInPack || !allPackWordsInSingle) return false;
+
+  const singleVols = singleTokens.filter((t) => /^\d+(ml|l)$/.test(t));
+  const packVols = packTokens.filter((t) => /^\d+(ml|l)$/.test(t));
+  if (singleVols.length > 0 && packVols.length > 0) {
+    return singleVols.some((v) => packSet.has(v));
+  }
+  return true;
+}
+
+export function getRelatedProductsForModal(
+  selectedProduct: Product,
+  catalogProducts: Product[],
+  limit = 10,
+): Product[] {
+  const candidates = catalogProducts.filter((p) => p.id !== selectedProduct.id);
+  const selectedIsPack = isPackProduct(selectedProduct);
+
+  const isEssentialAddon = (p: Product) =>
+    p.id === 11 || p.id === 12 || /\b(gelo|carv[aã]o)\b/i.test(p.name);
+
+  // Sempre garantir Gelo e Carvão a partir da 4ª posição (índice 3+), sem ocupar os 3 primeiros slots
+  const essentialAddons = [
+    ...candidates.filter((p) => p.id === 11 || /\bgelo\b/i.test(p.name)),
+    ...candidates.filter((p) => p.id === 12 || /\bcarv[aã]o\b/i.test(p.name)),
+  ].filter((p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx);
+  const essentialIds = new Set(essentialAddons.map((p) => p.id));
+
+  let primaryOrdered: Product[];
+  if (selectedIsPack) {
+    const matchingSingles = candidates.filter(
+      (p) => !isPackProduct(p) && !essentialIds.has(p.id) && isExactPackForProduct(p, selectedProduct),
+    );
+    const sameCategory = candidates.filter(
+      (p) =>
+        p.cat === selectedProduct.cat &&
+        !essentialIds.has(p.id) &&
+        !matchingSingles.includes(p),
+    );
+    const otherSingles = candidates.filter(
+      (p) =>
+        !isPackProduct(p) &&
+        !essentialIds.has(p.id) &&
+        !matchingSingles.includes(p) &&
+        !sameCategory.includes(p),
+    );
+    primaryOrdered = [...matchingSingles, ...sameCategory, ...otherSingles];
+  } else {
+    // Apenas o pack EXATO do mesmo produto/sabor (nunca packs de outro sabor ou marca)
+    const exactMatchingPacks = candidates.filter(
+      (p) => !essentialIds.has(p.id) && isExactPackForProduct(selectedProduct, p),
+    );
+    const sameCategorySingles = candidates.filter(
+      (p) => !isPackProduct(p) && !essentialIds.has(p.id) && p.cat === selectedProduct.cat,
+    );
+    const otherSingles = candidates.filter(
+      (p) => !isPackProduct(p) && !essentialIds.has(p.id) && p.cat !== selectedProduct.cat,
+    );
+    primaryOrdered = [...exactMatchingPacks, ...sameCategorySingles, ...otherSingles];
+  }
+
+  // Deduplica primeiro os produtos principais e depois insere Gelo e Carvão a partir da 4ª posição (índice 3)
+  const seen = new Set<string>();
+  const primaryDeduped: Product[] = [];
+  for (const p of primaryOrdered) {
+    if (isEssentialAddon(p)) continue;
+    const key = `${p.name.toLowerCase().replace(/\s+/g, " ").trim()}|${p.image}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    primaryDeduped.push(p);
+    if (primaryDeduped.length >= limit) break;
+  }
+
+  const uniqueAddons: Product[] = [];
+  for (const addon of essentialAddons) {
+    const key = `${addon.name.toLowerCase().replace(/\s+/g, " ").trim()}|${addon.image}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniqueAddons.push(addon);
+  }
+
+  const insertAt = Math.min(3, primaryDeduped.length);
+  const combined = [
+    ...primaryDeduped.slice(0, insertAt),
+    ...uniqueAddons,
+    ...primaryDeduped.slice(insertAt),
+  ];
+
+  return combined.slice(0, limit);
+}
+
 export interface FlavorOption {
   name: string;
   image: string;
@@ -2799,11 +2976,14 @@ function applyProductOverrides(overrides: Record<number, ProductOverride>): Prod
     const isRet =
       resolvedCat === "Retornáveis" ||
       /retorn[aá]vel|apenas o l[ií]quido/i.test(`${name} ${resolvedDesc}`);
+    const isZero = isZeroFitProduct({ name, desc: resolvedDesc, cat: resolvedCat });
     const customSections: ProductSection[] = hasCombo
       ? ["combos", "recomendados"]
       : isRet
         ? ["retornaveis"]
-        : ["recomendados"];
+        : isZero
+          ? ["zero"]
+          : ["recomendados"];
     customProducts.push({
       id,
       name,
@@ -4751,11 +4931,14 @@ export function addCustomProduct(input: {
   const isRet =
     trimmedCat === "Retornáveis" ||
     /retorn[aá]vel|apenas o l[ií]quido/i.test(`${trimmedName} ${trimmedDesc}`);
+  const isZero = isZeroFitProduct({ name: trimmedName, desc: trimmedDesc, cat: trimmedCat });
   const createdSections: ProductSection[] = hasCombo
     ? ["combos", "recomendados"]
     : isRet
       ? ["retornaveis"]
-      : ["recomendados"];
+      : isZero
+        ? ["zero"]
+        : ["recomendados"];
 
   return {
     id: nextId,
