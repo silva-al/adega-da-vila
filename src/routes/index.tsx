@@ -6202,6 +6202,17 @@ function Index() {
                             )}
                         </div>
                       )}
+                    {o.status === "ENTREGUE" && (
+                      <a
+                        href="https://g.page/r/CUmJqZVWIFXfEBM/review"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/15 py-2.5 text-xs font-extrabold text-amber-300 transition hover:bg-amber-400/25"
+                      >
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        <span>Avaliar no Google</span>
+                      </a>
+                    )}
                     {(o.status === "CANCELADO" || o.status === "ENTREGUE") && (
                       <button
                         type="button"

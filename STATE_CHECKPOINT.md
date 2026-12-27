@@ -1,5 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 15:58 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `29b7f83`
+
+## Botão de avaliação no Google para pedidos entregues — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionado botão **Avaliar no Google** (`https://g.page/r/CUmJqZVWIFXfEBM/review`, abrindo em nova aba com `rel="noopener noreferrer"`) nos cards com status `ENTREGUE` dentro do modal **Meus Pedidos**.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 14:47 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `627fe61`
