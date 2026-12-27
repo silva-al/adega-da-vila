@@ -55,27 +55,32 @@ export function buildAddressMemoryKey(params: {
  * "Rua X, 182 (Apto 12 • Ref: Portão azul) • Bairro - Cidade/UF • CEP 00000-000"
  */
 export function buildAddressMemoryKeyFromFormatted(rawAddress: string): string {
-  const withoutParens = rawAddress.replace(/\s*\([^)]*\)/g, "");
-  const parts = withoutParens
+  const cleanAddress = rawAddress.replace(/\s*\([^)]*\)/g, "");
+  const segments = cleanAddress
     .split("•")
-    .map((p) => p.trim())
+    .map((segment) => segment.trim())
     .filter(Boolean);
-  const main = (parts[0] ?? "").trim();
-  const [streetPart, ...rest] = main.split(",");
-  const street = (streetPart ?? "").trim();
-  const number = rest.join(",").trim();
-  let cep = "";
-  let neighborhood = "";
-  for (const part of parts.slice(1)) {
-    const cepMatch = part.match(/\d{5}-?\d{3}/);
-    if (/^CEP\b/i.test(part) && cepMatch) {
-      cep = cepMatch[0].replace(/\D/g, "");
+  const primarySegment = (segments[0] ?? "").trim();
+  const [streetPart, ...numberParts] = primarySegment.split(",");
+  const parsedStreet = (streetPart ?? "").trim();
+  const parsedNumber = numberParts.join(",").trim();
+  let parsedCep = "";
+  let parsedNeighborhood = "";
+  for (const segment of segments.slice(1)) {
+    const cepMatch = segment.match(/\d{5}-?\d{3}/);
+    if (/^CEP\b/i.test(segment) && cepMatch) {
+      parsedCep = cepMatch[0].replace(/\D/g, "");
       continue;
     }
-    const [b] = part.split(/\s+-\s+/);
-    if (!neighborhood && b) neighborhood = b.trim();
+    const [bairroPart] = segment.split(/\s+-\s+/);
+    if (!parsedNeighborhood && bairroPart) parsedNeighborhood = bairroPart.trim();
   }
-  return buildAddressMemoryKey({ street, number, cep, neighborhood });
+  return buildAddressMemoryKey({
+    street: parsedStreet,
+    number: parsedNumber,
+    cep: parsedCep,
+    neighborhood: parsedNeighborhood,
+  });
 }
 
 function readVerifiedPinsMap(): Record<string, VerifiedAddressPin> {
