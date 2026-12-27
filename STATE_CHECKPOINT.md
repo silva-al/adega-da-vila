@@ -1,5 +1,16 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 00:03 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `58b83f1`
+
+## Limite de rua curta ajustado para 20m em addressPin.ts — CONCLUÍDA
+- **`src/lib/addressPin.ts`**: reduzido `SHORT_STREET_AUTO_PASS_METERS` de `80` para `20` metros (qualquer rua acima de 20m sem número exato no OSM exige confirmação do pino na porta).
+- **`src/test/address-pin.test.ts`**: atualizado para validar o novo limite de `20m` (6/6 testes passando).
+- Validação: `npx vitest run src/test/address-pin.test.ts` (6/6 passando) e `npx tsc --noEmit` (0 erros).
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-26 23:48 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `6b83066`

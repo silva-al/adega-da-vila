@@ -32,17 +32,17 @@ describe("Fluxo inteligente de pino no mapa, memória de endereço e ponto de re
       street: "Rua do Ancis",
       number: "182",
       neighborhood: "Jardim Boa Esperança",
-      geocode: { exact: false, streetSpanMeters: 75 },
+      geocode: { exact: false, streetSpanMeters: 18 },
       alreadyVerified: false,
     });
     expect(shortStreetDecision.required).toBe(false);
 
-    // Rua de 240m sem número exato no OSM (centro da rua pode cair a 120m da casa) -> exige confirmação do pino
+    // Qualquer rua > 20m sem número exato no OSM -> exige confirmação do pino na porta
     const mediumStreetDecision = shouldRequirePinCheckpoint({
       street: "Rua José Vagner Ramalho dos Santos",
       number: "45",
       neighborhood: "Parque São Miguel",
-      geocode: { exact: false, streetSpanMeters: 240 },
+      geocode: { exact: false, streetSpanMeters: 50 },
       alreadyVerified: false,
     });
     expect(mediumStreetDecision.required).toBe(true);

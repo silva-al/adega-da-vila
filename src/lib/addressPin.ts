@@ -3,9 +3,8 @@ import { haversineMeters, isAdegaFallbackCoords } from "@/lib/routeOrder";
 
 export const VERIFIED_ADDRESS_PINS_STORAGE_KEY = "adega_verified_address_pins_v2";
 const MAX_STORED_PINS = 30;
-// Apenas ruas muito curtas (<= 80m, no máximo ~40m do ponto médio) passam sem exigir confirmação do pino.
-// Em ruas de 120m–300m, o centro da rua no OSM pode cair a 120m+ da casa!
-const SHORT_STREET_AUTO_PASS_METERS = 80;
+// Apenas ruas minúsculas (<= 20m) passam sem exigir confirmação do pino; acima disso o pino no mapa garante a porta exata.
+const SHORT_STREET_AUTO_PASS_METERS = 20;
 // Quando o cliente está fisicamente no endereço (<= 450m da rua geocodificada e GPS <= 65m),
 // aproxima automaticamente o pino para a porta exata do cliente sem afetar pedidos feitos de outro bairro.
 export const MAX_AUTO_GPS_SNAP_METERS = 450;
@@ -221,7 +220,7 @@ export function shouldRequirePinCheckpoint(params: {
     return { required: false, reason: null };
   }
 
-  // Rua residencial muito curta (<= 80m) -> pino já cai praticamente na porta, não trava o avanço
+  // Rua minúscula (<= 20m) -> pino já cai na porta, não trava o avanço
   if (
     params.geocode.streetSpanMeters !== undefined &&
     params.geocode.streetSpanMeters <= SHORT_STREET_AUTO_PASS_METERS
