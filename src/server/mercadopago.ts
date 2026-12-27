@@ -108,7 +108,7 @@ async function computeMinimumCartTotal(
     try {
       const res = await fetchWithTimeout(
         `${sb.url}/rest/v1/product_overrides?select=product_id,price,volume`,
-        { headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` } },
+        { headers: buildSupabaseRestHeaders(sb.key) },
         6_000,
       );
       if (res.ok) {
@@ -368,9 +368,24 @@ function translateCardRejectionDetail(statusDetail?: string): string {
 
 function getSupabaseServerConfig(env: EnvLike): { url: string; key: string } | null {
   const url = readServerEnv(env, "VITE_SUPABASE_URL");
-  const key = readServerEnv(env, "SUPABASE_SERVICE_ROLE_KEY") || readServerEnv(env, "VITE_SUPABASE_ANON_KEY");
+  const key =
+    readServerEnv(env, "SUPABASE_SERVICE_ROLE_KEY") ||
+    readServerEnv(env, "SUPABASE_SECRET_KEY") ||
+    readServerEnv(env, "VITE_SUPABASE_ANON_KEY");
   if (!url || !key) return null;
-  return { url, key };
+  return { url: url.replace(/\/+$/, ""), key };
+}
+
+function buildSupabaseRestHeaders(
+  key: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const isModernOpaqueKey = key.startsWith("sb_secret_") || key.startsWith("sb_publishable_");
+  return {
+    apikey: key,
+    ...(isModernOpaqueKey ? {} : { Authorization: `Bearer ${key}` }),
+    ...extra,
+  };
 }
 
 const CREDIT_TO_DEBIT_METHOD_MAP: Record<string, string> = {
@@ -707,10 +722,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       const checkRes = await fetchWithTimeout(
         `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(targetOrderId)}&select=id,status,cliente`,
         {
-          headers: {
-            apikey: sb.key,
-            Authorization: `Bearer ${sb.key}`,
-          },
+          headers: buildSupabaseRestHeaders(sb.key),
         },
         8_000,
       );
@@ -1096,10 +1108,7 @@ async function syncOrderPaymentToSupabase(
   const existingRes = await fetchWithTimeout(
     selectUrl,
     {
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
-      },
+      headers: buildSupabaseRestHeaders(sb.key),
     },
     10_000,
   );
@@ -1244,11 +1253,7 @@ async function syncOrderPaymentToSupabase(
     `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}`,
     {
       method: "PATCH",
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
-        "Content-Type": "application/json",
-      },
+      headers: buildSupabaseRestHeaders(sb.key, { "Content-Type": "application/json" }),
       body: JSON.stringify({
         ...(shouldForceCancel ? { status: "CANCELADO" } : {}),
         cliente: {

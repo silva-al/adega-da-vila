@@ -371,4 +371,28 @@ describe("Server Data API (/api/catalog/* e /api/orders/*)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect((fetchMock.mock.calls[0] as [string])[0]).toContain("status=eq.CANCELADO");
   });
+
+  it("suporta chave moderna sb_secret_ do Supabase sem enviar Authorization Bearer inválido", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("", { status: 201 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const envModern = {
+      ...BASE_ENV,
+      SUPABASE_SERVICE_ROLE_KEY: "sb_secret_modern_key_example_123",
+    };
+    const adminToken = await createStaffSessionToken(envModern, "admin");
+    const res = await handleDataApi(
+      makeReq("/api/catalog/overrides", {
+        method: "POST",
+        cookie: `${SESSION_COOKIE_NAME}=${adminToken}`,
+        body: { productId: 2, price: 14.5 },
+      }),
+      envModern,
+    );
+    expect(res.status).toBe(200);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const hdrs = init.headers as Record<string, string>;
+    expect(hdrs["apikey"]).toBe("sb_secret_modern_key_example_123");
+    expect(hdrs["Authorization"]).toBeUndefined();
+  });
 });

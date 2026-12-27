@@ -1334,3 +1334,10 @@ pm run build concluídos com sucesso.
 - **Próximo passo manual (Vercel + Supabase)**:
   1. Confirmar `SUPABASE_SERVICE_ROLE_KEY` (mais `AUTH_SESSION_SECRET`, `MP_WEBHOOK_SECRET` e PINs) nas Environment Variables da Vercel e aguardar o deploy deste commit.
   2. Colar e executar o conteúdo de `supabase/schema.sql` no SQL Editor do Supabase para ativar o RLS fechado.
+---
+
+## Checkpoint — 2026-12-27 12:52 (-03:00)
+- **Último commit anterior**: `3962a44`
+- **Resumo**: Adicionado suporte nativo às novas chaves opacas do Supabase (`sb_secret_...` / `sb_publishable_...`) e ao alias `SUPABASE_SECRET_KEY` em `src/server/data.ts` e `src/server/mercadopago.ts` (omitindo `Authorization: Bearer` para chaves `sb_*`, conforme spec do Supabase PostgREST, mantendo compatibilidade total com chaves JWT legadas `eyJ...`).
+- **Arquivos alterados**: `src/server/data.ts`, `src/server/mercadopago.ts`, `src/test/server-data-api.test.ts`, `STATE_CHECKPOINT.md`.
+- **Validação**: Vitest (4 arquivos / 44 testes de servidor/segurança OK), `tsc --noEmit` OK, `eslint` OK.

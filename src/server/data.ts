@@ -52,7 +52,9 @@ function getSupabaseServerConfig(
   env: EnvLike,
 ): { url: string; key: string; usingServiceRole: boolean } | null {
   const url = readServerEnv(env, "VITE_SUPABASE_URL");
-  const serviceKey = readServerEnv(env, "SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey =
+    readServerEnv(env, "SUPABASE_SERVICE_ROLE_KEY") ||
+    readServerEnv(env, "SUPABASE_SECRET_KEY");
   const anonKey = readServerEnv(env, "VITE_SUPABASE_ANON_KEY");
   const key = serviceKey || anonKey;
   if (!url || !key) return null;
@@ -60,9 +62,10 @@ function getSupabaseServerConfig(
 }
 
 function supabaseHeaders(key: string, extra?: Record<string, string>): Record<string, string> {
+  const isModernOpaqueKey = key.startsWith("sb_secret_") || key.startsWith("sb_publishable_");
   return {
     apikey: key,
-    Authorization: `Bearer ${key}`,
+    ...(isModernOpaqueKey ? {} : { Authorization: `Bearer ${key}` }),
     "Content-Type": "application/json",
     ...extra,
   };
