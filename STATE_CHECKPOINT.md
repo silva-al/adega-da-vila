@@ -1,5 +1,23 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-26 23:48 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `6b83066`
+
+## Auto-aproximação do pino ao GPS na porta de casa + Reativação e imagem limpa dos packs Askov Ice — CONCLUÍDA
+- **Supabase (`product_overrides`)**: reativados `available = true` para os IDs `957` (*Pack 6x Askov Ice Remix Blueberry*), `958` (*Pack 6x Askov Ice Remix Frutas Vermelhas*) e `959` (*Pack 6x Askov Ice Remix Limão*), que estavam desativados no banco e impediam a recomendação dos packs de Askov Ice.
+- **`public/products/ice/askov-ice-blueberry.png` & `askov-ice-pack-6-blueberry.png` + `src/lib/store.ts`**: removida a linha preta residual da garrafa Blueberry e recriado o pack 6x no mesmo padrão limpo dos demais Ice (com cache-busting `?v=2`).
+- **`src/lib/addressPin.ts`**:
+  - Chave de cache atualizada para `adega_verified_address_pins_v2` (descarta pinos antigos salvos no meio da rua).
+  - Adicionado `shouldSnapPinToCustomerGps` (<= 450m da rua geocodificada e precisão GPS <= 65m): aproxima automaticamente para a porta exata do cliente quando ele pede de casa, sem sobrescrever pedidos feitos de outro bairro/trabalho.
+- **`src/components/AddressPinMap.tsx` & `src/routes/index.tsx`**:
+  - Ao abrir o mapa de ajuste sem pino verificado, busca o GPS automaticamente e centraliza direto na porta do cliente quando ele está próximo (<= 450m).
+  - No fechamento do pedido (sem pino manual prévio), também verifica o GPS de alta precisão dentro de 450m da rua para salvar a coordenada exata da porta (`localizacaoPrecisa: true`).
+- **`src/test/address-pin.test.ts`**: teste cobrindo auto-aproximação dentro de 450m e bloqueio para outro bairro ou GPS impreciso.
+- Validação: `npx tsc --noEmit` (0 erros) e `npx vitest run src/test/address-pin.test.ts src/test/maps-routing.test.ts` (19/19 testes passando).
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-26 23:40 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `f858fa0`

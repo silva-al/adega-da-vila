@@ -8,6 +8,7 @@ import {
   getVerifiedAddressPin,
   saveVerifiedAddressPin,
   shouldRequirePinCheckpoint,
+  shouldSnapPinToCustomerGps,
 } from "@/lib/addressPin";
 import { parseAppAddress } from "@/lib/geocode";
 import { ADEGA_ORIGIN, stripComplementForMaps } from "@/lib/routeOrder";
@@ -138,5 +139,37 @@ describe("Fluxo inteligente de pino no mapa, memória de endereço e ponto de re
     const stripped = stripComplementForMaps(fullAddress);
     expect(stripped).not.toContain("Portão azul");
     expect(stripped).toContain("Rua do Ancis, 182");
+  });
+
+  it("aproxima automaticamente o pino ao GPS do cliente quando ele está no endereço (<=450m e precisão <=65m), mas bloqueia pedidos feitos de outro bairro", () => {
+    expect(
+      shouldSnapPinToCustomerGps({
+        gpsLat: -22.85055,
+        gpsLng: -47.19955,
+        gpsAccuracyMeters: 18,
+        anchorLat: -22.849534,
+        anchorLng: -47.199543,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldSnapPinToCustomerGps({
+        gpsLat: -22.868,
+        gpsLng: -47.215,
+        gpsAccuracyMeters: 15,
+        anchorLat: -22.849534,
+        anchorLng: -47.199543,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldSnapPinToCustomerGps({
+        gpsLat: -22.85055,
+        gpsLng: -47.19955,
+        gpsAccuracyMeters: 120,
+        anchorLat: -22.849534,
+        anchorLng: -47.199543,
+      }),
+    ).toBe(false);
   });
 });

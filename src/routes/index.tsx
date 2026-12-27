@@ -122,6 +122,7 @@ import {
   getVerifiedAddressPin,
   saveVerifiedAddressPin,
   shouldRequirePinCheckpoint,
+  shouldSnapPinToCustomerGps,
   type VerifiedAddressPin,
 } from "@/lib/addressPin";
 import {
@@ -2890,6 +2891,34 @@ function Index() {
 
       void geocodePromise.then((geo) => {
         if (!geo) return;
+        // Se o cliente está fisicamente no endereço (<= 450m da rua e GPS preciso <= 65m),
+        // usa a coordenada exata da porta onde ele fez o pedido (sem afetar pedidos de outro bairro).
+        if (typeof navigator !== "undefined" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const gpsLat = Number(pos.coords.latitude.toFixed(6));
+              const gpsLng = Number(pos.coords.longitude.toFixed(6));
+              if (
+                shouldSnapPinToCustomerGps({
+                  gpsLat,
+                  gpsLng,
+                  gpsAccuracyMeters: pos.coords.accuracy,
+                  anchorLat: geo.lat,
+                  anchorLng: geo.lng,
+                })
+              ) {
+                updateOrderClienteCoords(orderId, gpsLat, gpsLng, true);
+              } else {
+                updateOrderClienteCoords(orderId, geo.lat, geo.lng, geo.exact);
+              }
+            },
+            () => {
+              updateOrderClienteCoords(orderId, geo.lat, geo.lng, geo.exact);
+            },
+            { enableHighAccuracy: true, timeout: 4000, maximumAge: 15000 },
+          );
+          return;
+        }
         updateOrderClienteCoords(orderId, geo.lat, geo.lng, geo.exact);
       });
     }

@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { haversineMeters } from "@/lib/routeOrder";
+import { shouldSnapPinToCustomerGps } from "@/lib/addressPin";
 
 interface AddressPinMapProps {
   lat: number;
@@ -75,6 +76,7 @@ export default function AddressPinMap({
   const userAccuracyRef = useRef<LeafletTypes.Circle | null>(null);
   const leafletRef = useRef<typeof LeafletTypes | null>(null);
   const watchIdRef = useRef<number | null>(null);
+  const autoSnappedGpsRef = useRef(false);
   const editingRef = useRef(editing);
   editingRef.current = editing;
 
@@ -90,6 +92,7 @@ export default function AddressPinMap({
   // Mantém rascunho sincronizado quando a coordenada base muda (novo CEP/número)
   useEffect(() => {
     setDraftCoords({ lat, lng });
+    autoSnappedGpsRef.current = false;
   }, [lat, lng]);
 
   // Limpa watchPosition ao sair do modo de edição ou desmontar
@@ -108,78 +111,99 @@ export default function AddressPinMap({
     return () => stopWatchingUser();
   }, [editing, stopWatchingUser]);
 
-  const requestUserLocation = useCallback((centerOnFound: boolean) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      if (centerOnFound) {
-        setLocationError("Seu navegador não suporta localização GPS.");
-      }
-      return;
-    }
-
-    if (centerOnFound) {
-      setLocatingUser(true);
-      setLocationError(null);
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextLoc: UserLocationState = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-          accuracy: Math.max(8, Math.min(pos.coords.accuracy || 25, 150)),
-        };
-        setUserLocation(nextLoc);
-        setLocatingUser(false);
-        setLocationError(null);
-
-        if (centerOnFound && mapRef.current) {
-          mapRef.current.flyTo([nextLoc.lat, nextLoc.lng], 19, { duration: 0.6 });
-          setDraftCoords({ lat: nextLoc.lat, lng: nextLoc.lng });
-        }
-
-        // Mantém o ponto azul atualizado enquanto o cliente ajusta o pino
-        if (watchIdRef.current === null && editingRef.current) {
-          watchIdRef.current = navigator.geolocation.watchPosition(
-            (watchPos) => {
-              setUserLocation({
-                lat: Number(watchPos.coords.latitude.toFixed(6)),
-                lng: Number(watchPos.coords.longitude.toFixed(6)),
-                accuracy: Math.max(8, Math.min(watchPos.coords.accuracy || 25, 150)),
-              });
-            },
-            () => {
-              // ignora erros intermitentes de atualização contínua
-            },
-            { enableHighAccuracy: true, maximumAge: 5_000, timeout: 10_000 },
-          );
-        }
-      },
-      (err) => {
-        setLocatingUser(false);
+  const requestUserLocation = useCallback(
+    (centerOnFound: boolean, autoSnapIfNearby = false) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
         if (centerOnFound) {
-          if (err.code === err.PERMISSION_DENIED) {
-            setLocationError(
-              "Permissão de GPS negada. Ative a localização para ver onde você está.",
-            );
-          } else {
-            setLocationError("Não foi possível obter seu GPS agora. Arraste o mapa manualmente.");
-          }
+          setLocationError("Seu navegador não suporta localização GPS.");
         }
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 15_000 },
-    );
-  }, []);
+        return;
+      }
 
-  // Se o cliente já concedeu permissão de GPS anteriormente, mostra o ponto azul automaticamente ao editar
+      if (centerOnFound) {
+        setLocatingUser(true);
+        setLocationError(null);
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const rawAccuracy = pos.coords.accuracy || 25;
+          const nextLoc: UserLocationState = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+            accuracy: Math.max(8, Math.min(rawAccuracy, 150)),
+          };
+          setUserLocation(nextLoc);
+          setLocatingUser(false);
+          setLocationError(null);
+
+          const canAutoSnap =
+            autoSnapIfNearby &&
+            !autoSnappedGpsRef.current &&
+            shouldSnapPinToCustomerGps({
+              gpsLat: nextLoc.lat,
+              gpsLng: nextLoc.lng,
+              gpsAccuracyMeters: rawAccuracy,
+              anchorLat,
+              anchorLng,
+            });
+
+          if ((centerOnFound || canAutoSnap) && mapRef.current) {
+            if (canAutoSnap) autoSnappedGpsRef.current = true;
+            mapRef.current.flyTo([nextLoc.lat, nextLoc.lng], 19, { duration: 0.6 });
+            setDraftCoords({ lat: nextLoc.lat, lng: nextLoc.lng });
+          }
+
+          // Mantém o ponto azul atualizado enquanto o cliente ajusta o pino
+          if (watchIdRef.current === null && editingRef.current) {
+            watchIdRef.current = navigator.geolocation.watchPosition(
+              (watchPos) => {
+                setUserLocation({
+                  lat: Number(watchPos.coords.latitude.toFixed(6)),
+                  lng: Number(watchPos.coords.longitude.toFixed(6)),
+                  accuracy: Math.max(8, Math.min(watchPos.coords.accuracy || 25, 150)),
+                });
+              },
+              () => {
+                // ignora erros intermitentes de atualização contínua
+              },
+              { enableHighAccuracy: true, maximumAge: 5_000, timeout: 10_000 },
+            );
+          }
+        },
+        (err) => {
+          setLocatingUser(false);
+          if (centerOnFound) {
+            if (err.code === err.PERMISSION_DENIED) {
+              setLocationError(
+                "Permissão de GPS negada. Ative a localização para ver onde você está.",
+              );
+            } else {
+              setLocationError("Não foi possível obter seu GPS agora. Arraste o mapa manualmente.");
+            }
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 15_000 },
+      );
+    },
+    [anchorLat, anchorLng],
+  );
+
+  // Ao abrir o ajuste de pino sem verificação prévia, busca o GPS automaticamente e,
+  // se o cliente estiver no próprio endereço (<= 450m), centraliza o pino direto na porta dele.
   useEffect(() => {
     if (!editing || userLocation) return;
+    if (!isVerified) {
+      requestUserLocation(false, true);
+      return;
+    }
     if (typeof navigator === "undefined" || !navigator.permissions?.query) return;
     let cancelled = false;
     navigator.permissions
       .query({ name: "geolocation" as PermissionName })
       .then((status) => {
         if (!cancelled && status.state === "granted") {
-          requestUserLocation(false);
+          requestUserLocation(false, false);
         }
       })
       .catch(() => {
@@ -188,7 +212,7 @@ export default function AddressPinMap({
     return () => {
       cancelled = true;
     };
-  }, [editing, userLocation, requestUserLocation]);
+  }, [editing, isVerified, userLocation, requestUserLocation]);
 
   // Inicializa e atualiza o mapa Leaflet
   useEffect(() => {

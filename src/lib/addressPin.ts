@@ -1,11 +1,41 @@
 import type { GeocodeResult } from "@/lib/geocode";
-import { isAdegaFallbackCoords } from "@/lib/routeOrder";
+import { haversineMeters, isAdegaFallbackCoords } from "@/lib/routeOrder";
 
-export const VERIFIED_ADDRESS_PINS_STORAGE_KEY = "adega_verified_address_pins_v1";
+export const VERIFIED_ADDRESS_PINS_STORAGE_KEY = "adega_verified_address_pins_v2";
 const MAX_STORED_PINS = 30;
 // Apenas ruas muito curtas (<= 80m, no máximo ~40m do ponto médio) passam sem exigir confirmação do pino.
 // Em ruas de 120m–300m, o centro da rua no OSM pode cair a 120m+ da casa!
 const SHORT_STREET_AUTO_PASS_METERS = 80;
+// Quando o cliente está fisicamente no endereço (<= 450m da rua geocodificada e GPS <= 65m),
+// aproxima automaticamente o pino para a porta exata do cliente sem afetar pedidos feitos de outro bairro.
+export const MAX_AUTO_GPS_SNAP_METERS = 450;
+export const MAX_AUTO_GPS_ACCURACY_METERS = 65;
+
+export function shouldSnapPinToCustomerGps(params: {
+  gpsLat: number;
+  gpsLng: number;
+  gpsAccuracyMeters?: number | null;
+  anchorLat: number;
+  anchorLng: number;
+}): boolean {
+  if (
+    !Number.isFinite(params.gpsLat) ||
+    !Number.isFinite(params.gpsLng) ||
+    !Number.isFinite(params.anchorLat) ||
+    !Number.isFinite(params.anchorLng)
+  ) {
+    return false;
+  }
+  if (
+    typeof params.gpsAccuracyMeters === "number" &&
+    Number.isFinite(params.gpsAccuracyMeters) &&
+    params.gpsAccuracyMeters > MAX_AUTO_GPS_ACCURACY_METERS
+  ) {
+    return false;
+  }
+  const dist = haversineMeters(params.gpsLat, params.gpsLng, params.anchorLat, params.anchorLng);
+  return dist <= MAX_AUTO_GPS_SNAP_METERS;
+}
 
 export interface VerifiedAddressPin {
   lat: number;
