@@ -312,21 +312,21 @@ describe("Travamento de Origem na Adega, Validação de Endereço Real e Mensage
     // Horário normal (sem chuva)
     expect(calculateDeliveryFeeByKm(2.0, { isAfterMidnight: false, isRaining: false })).toBe(5);
     expect(calculateDeliveryFeeByKm(5.0, { isAfterMidnight: false, isRaining: false })).toBe(5);
-    expect(calculateDeliveryFeeByKm(6.5, { isAfterMidnight: false, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: false, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(7.5, { isAfterMidnight: false, isRaining: false })).toBe(8);
+    expect(calculateDeliveryFeeByKm(6.5, { isAfterMidnight: false, isRaining: false })).toBe(5);
+    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: false, isRaining: false })).toBe(5);
+    expect(calculateDeliveryFeeByKm(7.5, { isAfterMidnight: false, isRaining: false })).toBe(5);
 
     // Chovendo (antes da 00:00) -> R$ 10,00
     expect(calculateDeliveryFeeByKm(3.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
     expect(calculateDeliveryFeeByKm(6.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
     expect(calculateDeliveryFeeByKm(9.0, { isAfterMidnight: false, isRaining: true })).toBe(10);
 
-    // Depois da 00:00 (sem chuva) -> até 5km = R$ 7, até 7km = R$ 7, acima de 7km = R$ 9
-    expect(calculateDeliveryFeeByKm(2.5, { isAfterMidnight: true, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(5.0, { isAfterMidnight: true, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(6.8, { isAfterMidnight: true, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: true, isRaining: false })).toBe(7);
-    expect(calculateDeliveryFeeByKm(8.2, { isAfterMidnight: true, isRaining: false })).toBe(9);
+    // Depois da 00:00 (sem chuva) -> R$ 6,00
+    expect(calculateDeliveryFeeByKm(2.5, { isAfterMidnight: true, isRaining: false })).toBe(6);
+    expect(calculateDeliveryFeeByKm(5.0, { isAfterMidnight: true, isRaining: false })).toBe(6);
+    expect(calculateDeliveryFeeByKm(6.8, { isAfterMidnight: true, isRaining: false })).toBe(6);
+    expect(calculateDeliveryFeeByKm(7.0, { isAfterMidnight: true, isRaining: false })).toBe(6);
+    expect(calculateDeliveryFeeByKm(8.2, { isAfterMidnight: true, isRaining: false })).toBe(6);
 
     // Depois da 00:00 + Chovendo -> R$ 10,00
     expect(calculateDeliveryFeeByKm(4.0, { isAfterMidnight: true, isRaining: true })).toBe(10);
