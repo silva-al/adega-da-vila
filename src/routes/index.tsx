@@ -2362,7 +2362,7 @@ function Index() {
   const fee = calculateDeliveryFeeByKm(deliveryDistanceInfo.km, {
     isAfterMidnight,
     isRaining,
-    neighborhood: `${cepLookup?.bairro ?? ""} ${deliveryAddress ?? ""}`.trim() || selectedZone.bairro,
+    neighborhood: cepLookup?.bairro || selectedZone.bairro,
   });
   const total = count > 0 ? (subtotalCents + Math.round(fee * 100)) / 100 : 0;
 
