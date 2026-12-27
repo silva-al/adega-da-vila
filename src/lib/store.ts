@@ -474,24 +474,17 @@ export interface DeliveryZone {
 }
 
 /**
- * Calcula a taxa de entrega conforme a distância em km, horário e chuva:
+ * Calcula a taxa de entrega conforme horário e chuva:
  * - Se estiver chovendo: R$ 10,00
- * - Horário normal (sem chuva): até 5 km = R$ 5,00 | até 7 km = R$ 7,00 | acima de 7 km = R$ 8,00
- * - Depois da 00:00 (sem chuva): até 5 km = R$ 7,00 | até 7 km = R$ 7,00 | acima de 7 km = R$ 9,00
+ * - Horário normal (sem chuva): R$ 5,00
+ * - Depois da 00:00 (sexta/sábado até 02:00, sem chuva): R$ 6,00
  */
 export function calculateDeliveryFeeByKm(
-  distanceKm: number,
+  _distanceKm: number,
   options?: { isAfterMidnight?: boolean; isRaining?: boolean },
 ): number {
   if (options?.isRaining) return 10.0;
-  const afterMidnight = Boolean(options?.isAfterMidnight);
-  if (!Number.isFinite(distanceKm) || distanceKm <= 5) {
-    return afterMidnight ? 7.0 : 5.0;
-  }
-  if (distanceKm <= 7) {
-    return 7.0;
-  }
-  return afterMidnight ? 9.0 : 8.0;
+  return options?.isAfterMidnight ? 6.0 : 5.0;
 }
 
 /**

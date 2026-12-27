@@ -1,5 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:10 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `3b57dd7`
+
+## Frete fixo R$ 5,00 (R$ 6,00 após 00:00) — CONCLUÍDA
+- **`src/lib/store.ts`**: `calculateDeliveryFeeByKm` atualizado para cobrar **R$ 5,00** em horário normal e **R$ 6,00** após a 00:00 (mantendo R$ 10,00 em caso de chuva).
+- **`src/test/origin-address-and-refund-ux.test.tsx`**: testes de frete atualizados para R$ 5,00 / R$ 6,00.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 15:58 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `29b7f83`
@@ -135,7 +145,9 @@
   - Modo **Satélite Híbrido** (foto aérea Esri + nomes de ruas e referências) ativado por padrão ao ajustar o pino, com alternador **Satélite / Mapa**.
   - Botão **Onde estou** com GPS em tempo real (ponto azul pulsante *"Você está aqui"* + círculo de precisão + centralização suave no usuário + distância ao vivo até o pino).
   - **Âncora visual de referência** (*"Endereço"*) no ponto originalmente geocodificado + linha tracejada guia quando o cliente arrasta o pino + botão **Voltar ao endereço** + legenda discreta e altura ampliada (h-72).
-- **`src/routes/index.tsx`**: passa eferenceLat, eferenceLng e ddressLabel para ambos os usos de AddressPinMap (checkout e modal de endereço).
+- **`src/routes/index.tsx`**: passa 
+eferenceLat, 
+eferenceLng e ddressLabel para ambos os usos de AddressPinMap (checkout e modal de endereço).
 - **`tsconfig.json`**: adicionado "exclude": ["node_modules", ".output", "dist"] para evitar conflitos do TS Server com artefatos de build; validado 	sc --noEmit (0 erros), eslint (0 erros) e itest (5/5 em ddress-pin.test.ts).
 - **Próximos passos**: nenhum pendente.
 
