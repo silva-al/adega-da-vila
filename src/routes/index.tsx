@@ -7163,6 +7163,11 @@ function Index() {
                       </span>
                       <span className="tabular-price shrink-0 font-black text-amber-300">{brl(fee)}</span>
                     </div>
+                    {isRaining && (
+                      <p className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-200">
+                        🌧️ Por conta das condições de chuva o frete é R$ 10,00.
+                      </p>
+                    )}
                     <div className="flex items-center justify-between border-t border-white/15 pt-2 font-display text-lg font-black text-white">
                       <span>Total</span>
                       <span className="tabular-price text-xl text-primary">{brl(total)}</span>

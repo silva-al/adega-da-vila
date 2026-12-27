@@ -1,5 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:12 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `e10c52c`
+
+## Aviso de frete em dias de chuva — CONCLUÍDA
+- **`src/routes/index.tsx`**: adicionada mensagem `🌧️ Por conta das condições de chuva o frete é R$ 10,00.` abaixo da linha de **Taxa de entrega** na sacola quando `isRaining` estiver ativo.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 16:10 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `3b57dd7`
