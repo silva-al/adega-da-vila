@@ -535,6 +535,29 @@ function encodeCanvasLosslessPng(canvas: HTMLCanvasElement): string {
   return canvas.toDataURL("image/png");
 }
 
+function encodeCleanedBufferToDataUrl(
+  cleaned: RgbaImageBuffer,
+  lossless: boolean,
+  quality: number,
+): string | null {
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = cleaned.width;
+  outCanvas.height = cleaned.height;
+  try {
+    const outCtx = outCanvas.getContext("2d");
+    if (!outCtx) return null;
+    const outImageData = outCtx.createImageData(cleaned.width, cleaned.height);
+    outImageData.data.set(cleaned.data);
+    outCtx.putImageData(outImageData, 0, 0);
+    return lossless
+      ? encodeCanvasLosslessPng(outCanvas)
+      : encodeCanvasTransparent(outCanvas, quality);
+  } finally {
+    outCanvas.width = 0;
+    outCanvas.height = 0;
+  }
+}
+
 /**
  * Redimensiona um HTMLImageElement e opcionalmente remove o fundo automaticamente,
  * retornando Data URL WebP/PNG transparente pronta para salvar.
@@ -547,49 +570,52 @@ export function processImageElementToDataUrl(
     forceRemoveBg?: boolean;
   },
 ): string {
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+  if (natW <= 0 || natH <= 0) {
+    throw new Error("Imagem inválida ou com dimensões nulas.");
+  }
+
   const maxDim = options?.maxDim ?? 360;
   const removeBg = options?.removeBg !== false;
-  const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
-  const width = Math.max(1, Math.round(img.width * scale));
-  const height = Math.max(1, Math.round(img.height * scale));
+  const scale = Math.min(1, maxDim / Math.max(1, natW, natH));
+  const width = Math.max(1, Math.round(natW * scale));
+  const height = Math.max(1, Math.round(natH * scale));
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error("Não foi possível processar a imagem neste navegador.");
+  try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error("Não foi possível processar a imagem neste navegador.");
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    if (!removeBg) {
+      return encodeCanvasTransparent(canvas, 0.85);
+    }
+
+    const imgData = ctx.getImageData(0, 0, width, height);
+    const cleaned = removeBackgroundFromRgba(imgData.data, width, height, {
+      force: Boolean(options?.forceRemoveBg),
+      trim: true,
+    });
+
+    if (!cleaned.modified) {
+      return encodeCanvasTransparent(canvas, 0.85);
+    }
+
+    return encodeCleanedBufferToDataUrl(cleaned, false, 0.85) ?? encodeCanvasTransparent(canvas, 0.85);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
-
-  ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(img, 0, 0, width, height);
-
-  if (!removeBg) {
-    return encodeCanvasTransparent(canvas, 0.85);
-  }
-
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const cleaned = removeBackgroundFromRgba(imgData.data, width, height, {
-    force: Boolean(options?.forceRemoveBg),
-    trim: true,
-  });
-
-  if (!cleaned.modified) {
-    return encodeCanvasTransparent(canvas, 0.85);
-  }
-
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = cleaned.width;
-  outCanvas.height = cleaned.height;
-  const outCtx = outCanvas.getContext("2d");
-  if (!outCtx) {
-    return encodeCanvasTransparent(canvas, 0.85);
-  }
-  const outImageData = outCtx.createImageData(cleaned.width, cleaned.height);
-  outImageData.data.set(cleaned.data);
-  outCtx.putImageData(outImageData, 0, 0);
-  return encodeCanvasTransparent(outCanvas, 0.85);
 }
+
+const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
 /**
  * Carrega uma URL ou Data URL de imagem no navegador e remove o fundo caso ainda seja opaco.
@@ -599,28 +625,49 @@ export function removeBackgroundFromImageSrc(
   src: string,
   options?: { maxDim?: number; force?: boolean; lossless?: boolean },
 ): Promise<{ dataUrl: string; changed: boolean }> {
-  if (typeof window === "undefined" || !src) {
+  if (typeof window === "undefined" || typeof document === "undefined" || !src) {
     return Promise.resolve({ dataUrl: src, changed: false });
   }
 
   return new Promise((resolve) => {
     const img = new Image();
+    let settled = false;
+    const finish = (result: { dataUrl: string; changed: boolean }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      img.onload = null;
+      img.onerror = null;
+      resolve(result);
+    };
+
+    const timeoutId = setTimeout(() => {
+      img.src = "";
+      finish({ dataUrl: src, changed: false });
+    }, IMAGE_LOAD_TIMEOUT_MS);
+
     if (/^https?:\/\//i.test(src)) {
       img.crossOrigin = "anonymous";
     }
-    img.onerror = () => resolve({ dataUrl: src, changed: false });
+    img.onerror = () => finish({ dataUrl: src, changed: false });
     img.onload = () => {
+      const canvas = document.createElement("canvas");
       try {
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        if (natW <= 0 || natH <= 0) {
+          finish({ dataUrl: src, changed: false });
+          return;
+        }
         const maxDim = options?.maxDim ?? 900;
-        const scale = Math.min(1, maxDim / Math.max(1, img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, maxDim / Math.max(1, natW, natH));
+        const width = Math.max(1, Math.round(natW * scale));
+        const height = Math.max(1, Math.round(natH * scale));
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (!ctx) {
-          resolve({ dataUrl: src, changed: false });
+          finish({ dataUrl: src, changed: false });
           return;
         }
         ctx.imageSmoothingEnabled = true;
@@ -630,7 +677,7 @@ export function removeBackgroundFromImageSrc(
         const imgData = ctx.getImageData(0, 0, width, height);
 
         if (!options?.force && !hasOpaqueBorderRgba(imgData.data, width, height)) {
-          resolve({ dataUrl: src, changed: false });
+          finish({ dataUrl: src, changed: false });
           return;
         }
 
@@ -639,35 +686,48 @@ export function removeBackgroundFromImageSrc(
           trim: true,
         });
         if (!cleaned.modified) {
-          resolve({ dataUrl: src, changed: false });
+          finish({ dataUrl: src, changed: false });
           return;
         }
 
-        const outCanvas = document.createElement("canvas");
-        outCanvas.width = cleaned.width;
-        outCanvas.height = cleaned.height;
-        const outCtx = outCanvas.getContext("2d");
-        if (!outCtx) {
-          resolve({ dataUrl: src, changed: false });
+        const encoded = encodeCleanedBufferToDataUrl(cleaned, options?.lossless !== false, 0.95);
+        if (!encoded) {
+          finish({ dataUrl: src, changed: false });
           return;
         }
-        const outData = outCtx.createImageData(cleaned.width, cleaned.height);
-        outData.data.set(cleaned.data);
-        outCtx.putImageData(outData, 0, 0);
-        const encoded =
-          options?.lossless !== false
-            ? encodeCanvasLosslessPng(outCanvas)
-            : encodeCanvasTransparent(outCanvas, 0.95);
-        resolve({ dataUrl: encoded, changed: true });
+        finish({ dataUrl: encoded, changed: true });
       } catch {
-        resolve({ dataUrl: src, changed: false });
+        finish({ dataUrl: src, changed: false });
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
       }
     };
     img.src = src;
   });
 }
 
+const MAX_CHECKED_COMBO_CACHE = 400;
 const checkedComboImagesCache = new Set<string>();
+
+function imageCacheFingerprint(src: string): string {
+  if (src.length <= 160) return src;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < src.length; i++) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${src.length}:${(hash >>> 0).toString(36)}`;
+}
+
+function rememberCheckedComboImage(src: string) {
+  const key = imageCacheFingerprint(src);
+  if (checkedComboImagesCache.size >= MAX_CHECKED_COMBO_CACHE) {
+    const oldest = checkedComboImagesCache.values().next().value;
+    if (oldest !== undefined) checkedComboImagesCache.delete(oldest);
+  }
+  checkedComboImagesCache.add(key);
+}
 
 function isKnownTransparentAsset(src: string): boolean {
   return (
@@ -705,18 +765,18 @@ export async function cleanSavedComboOverridesBackgrounds<
     const nextList: Array<{ name: string; image: string; accent?: string }> = [];
 
     for (const item of list) {
-      const src = item.image || "";
-      if (!src || isKnownTransparentAsset(src) || checkedComboImagesCache.has(src)) {
+      const src = item?.image || "";
+      if (!src || isKnownTransparentAsset(src) || checkedComboImagesCache.has(imageCacheFingerprint(src))) {
         nextList.push(item);
         continue;
       }
-      checkedComboImagesCache.add(src);
+      rememberCheckedComboImage(src);
       const { dataUrl, changed } = await removeBackgroundFromImageSrc(src, {
         maxDim: 640,
         lossless: false,
       });
       if (changed && dataUrl && dataUrl !== src) {
-        checkedComboImagesCache.add(dataUrl);
+        rememberCheckedComboImage(dataUrl);
         nextList.push({ ...item, image: dataUrl });
         listChanged = true;
         cleanedTotal++;

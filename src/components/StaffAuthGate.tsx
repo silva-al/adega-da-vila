@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Loader2, Lock, LogOut, ShieldCheck, Store } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 export type PanelRole = "admin" | "pedidos" | "motoboy";
 
@@ -17,63 +17,6 @@ interface StaffAuthGateProps {
   children: ReactNode;
 }
 
-const SESSION_CACHE_KEY_PREFIX = "adega_staff_gate_cache_v1:";
-const SESSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas
-
-function readCachedAuthState(role: PanelRole): InitialStaffAuthState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(`${SESSION_CACHE_KEY_PREFIX}${role}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as {
-      authConfigured?: boolean;
-      authenticated?: boolean;
-      at?: number;
-    };
-    if (
-      typeof parsed.authenticated !== "boolean" ||
-      typeof parsed.authConfigured !== "boolean" ||
-      typeof parsed.at !== "number" ||
-      Date.now() - parsed.at > SESSION_CACHE_TTL_MS
-    ) {
-      return null;
-    }
-    return {
-      authConfigured: parsed.authConfigured,
-      authenticated: parsed.authenticated,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedAuthState(role: PanelRole, state: InitialStaffAuthState) {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(
-      `${SESSION_CACHE_KEY_PREFIX}${role}`,
-      JSON.stringify({ ...state, at: Date.now() }),
-    );
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function clearCachedAuthState(role?: PanelRole) {
-  if (typeof window === "undefined") return;
-  try {
-    if (role) {
-      window.sessionStorage.removeItem(`${SESSION_CACHE_KEY_PREFIX}${role}`);
-      return;
-    }
-    for (const r of ["admin", "pedidos", "motoboy"] as const) {
-      window.sessionStorage.removeItem(`${SESSION_CACHE_KEY_PREFIX}${r}`);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export async function fetchStaffSessionStatus(
   role: PanelRole,
   signal?: AbortSignal,
@@ -81,6 +24,9 @@ export async function fetchStaffSessionStatus(
   const maxAttempts = 3;
   let lastErr: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
     const controller = new AbortController();
     const onParentAbort = () => controller.abort();
     signal?.addEventListener("abort", onParentAbort, { once: true });
@@ -96,17 +42,25 @@ export async function fetchStaffSessionStatus(
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { authConfigured?: boolean; authenticated?: boolean };
-      const result: InitialStaffAuthState = {
+      return {
         authConfigured: Boolean(data.authConfigured),
         authenticated: Boolean(data.authenticated),
       };
-      writeCachedAuthState(role, result);
-      return result;
     } catch (err) {
       lastErr = err;
       if (signal?.aborted) throw err;
       if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 120 * attempt));
+        await new Promise<void>((resolve) => {
+          const sleepTimer = setTimeout(() => {
+            signal?.removeEventListener("abort", onSleepAbort);
+            resolve();
+          }, 120 * attempt);
+          const onSleepAbort = () => {
+            clearTimeout(sleepTimer);
+            resolve();
+          };
+          signal?.addEventListener("abort", onSleepAbort, { once: true });
+        });
       }
     } finally {
       signal?.removeEventListener("abort", onParentAbort);
@@ -136,41 +90,29 @@ export default function StaffAuthGate({
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const loggedOutRef = useRef(false);
 
   useEffect(() => {
-    if (initialAuth && sessionRetryCount === 0) {
+    if (initialAuth && sessionRetryCount === 0 && !loggedOutRef.current) {
       setAuthConfigured(initialAuth.authConfigured);
       setStatus(initialAuth.authenticated ? "open" : "locked");
-      writeCachedAuthState(role, initialAuth);
       return;
     }
 
     let cancelled = false;
     const controller = new AbortController();
-    const cached = sessionRetryCount === 0 ? readCachedAuthState(role) : null;
-    if (cached && cached.authenticated) {
-      setAuthConfigured(cached.authConfigured);
-      setStatus("open");
-    } else {
-      setStatus("loading");
-    }
+    setStatus("loading");
 
     void fetchStaffSessionStatus(role, controller.signal)
       .then((data) => {
         if (cancelled) return;
+        loggedOutRef.current = false;
         setAuthConfigured(data.authConfigured);
         setStatus(data.authenticated ? "open" : "locked");
       })
       .catch(() => {
         if (cancelled) return;
-        // Se já havia cache válido na mesma aba e a rede oscilou momentaneamente, mantém aberto;
-        // caso contrário, fail-secure (nunca libera painel restrito sem sessão confirmada).
-        if (cached && cached.authenticated && !cached.authConfigured) {
-          setAuthConfigured(false);
-          setStatus("open");
-          return;
-        }
-        clearCachedAuthState(role);
+        // Fail-secure: nunca libera painel restrito sem sessão confirmada no servidor.
         setStatus("error");
       });
 
@@ -197,8 +139,8 @@ export default function StaffAuthGate({
         setError(data.error || "PIN incorreto. Tente novamente.");
         return;
       }
+      loggedOutRef.current = false;
       setPin("");
-      writeCachedAuthState(role, { authConfigured: true, authenticated: true });
       setStatus("open");
     } catch {
       setError("Erro de conexão ao validar o acesso. Tente novamente.");
@@ -212,12 +154,14 @@ export default function StaffAuthGate({
       await fetch("/api/auth/logout", {
         method: "POST",
         credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
       });
     } catch {
       // ignore
     }
-    clearCachedAuthState();
     if (authConfigured) {
+      loggedOutRef.current = true;
       setStatus("locked");
     }
   };

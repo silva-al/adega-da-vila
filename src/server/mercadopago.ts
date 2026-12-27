@@ -31,20 +31,26 @@ const RATE_LIMITS: Record<string, number> = {
 };
 
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+const MAX_RATE_LIMIT_BUCKETS = 4000;
+let warnedMissingWebhookSecret = false;
 
-function checkRateLimit(request: Request, bucketSuffix: string): boolean {
+function checkRateLimit(request: Request, bucketSuffix: string, env?: EnvLike): boolean {
   const limit = RATE_LIMITS[bucketSuffix] ?? 25;
-  const ip = getTrustedClientIp(request);
+  const ip = getTrustedClientIp(request, env);
   const key = `${ip}:${bucketSuffix}`;
   const now = Date.now();
   const entry = rateLimitBuckets.get(key);
   if (!entry || now >= entry.resetAt) {
-    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     if (rateLimitBuckets.size > 1000) {
       for (const [k, v] of rateLimitBuckets) {
         if (now >= v.resetAt) rateLimitBuckets.delete(k);
       }
     }
+    if (rateLimitBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      const oldestKey = rateLimitBuckets.keys().next().value;
+      if (oldestKey !== undefined) rateLimitBuckets.delete(oldestKey);
+    }
+    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return true;
   }
   entry.count += 1;
@@ -136,20 +142,20 @@ async function computeMinimumCartTotal(
       // sem overrides: usa preço de catálogo
     }
   }
-  let subtotal = 0;
+  let subtotalCents = 0;
   for (const it of items) {
     const product = PRODUCTS.find((p) => p.id === it.productId);
     const ov = overrides[it.productId];
     // Produtos criados no /admin não estão no catálogo fixo, só nos overrides
     const unit = ov?.price ?? product?.price;
-    if (unit === undefined) return "unknown_product";
+    if (unit === undefined || !Number.isFinite(unit) || unit <= 0) return "unknown_product";
     const comboPrice =
       ov?.comboPrice === null ? undefined : (ov?.comboPrice ?? product?.comboPrice);
     const itemMinPrice =
       it.isCombo && comboPrice !== undefined ? comboPrice : Math.min(unit, comboPrice ?? unit);
-    subtotal += itemMinPrice * it.qty;
+    subtotalCents += Math.round(itemMinPrice * 100) * it.qty;
   }
-  return Number((subtotal + MIN_DELIVERY_FEE).toFixed(2));
+  return (subtotalCents + Math.round(MIN_DELIVERY_FEE * 100)) / 100;
 }
 
 const createOrderSchema = z.object({
@@ -197,6 +203,31 @@ function buildUniqueFallbackPayerEmail(customerUid?: string | null, orderId?: st
     .replace(/[^a-z0-9]/g, "")
     .slice(-12);
   return `cliente.${seed || "unico"}@adegadavila19.com.br`;
+}
+
+function resolveSafePayerEmail(
+  rawEmail: string | null | undefined,
+  customerUid?: string | null,
+  orderId?: string,
+): string {
+  const trimmed = (rawEmail ?? "").trim();
+  if (trimmed.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return buildUniqueFallbackPayerEmail(customerUid, orderId);
+}
+
+function resolveSafeIdentification(
+  rawType: string | null | undefined,
+  rawNumber: string | null | undefined,
+): { type: "CPF" | "CNPJ"; number: string } | null {
+  const digits = (rawNumber ?? "").replace(/\D/g, "");
+  const normalizedType = (rawType ?? "CPF").trim().toUpperCase();
+  const type: "CPF" | "CNPJ" = normalizedType === "CNPJ" ? "CNPJ" : "CPF";
+  if ((type === "CPF" && digits.length === 11) || (type === "CNPJ" && digits.length === 14)) {
+    return { type, number: digits };
+  }
+  return null;
 }
 
 function jsonResponse(
@@ -414,7 +445,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
   if (!validateSameOrigin(request, env)) {
     return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
   }
-  if (!checkRateLimit(request, "create-order")) {
+  if (!checkRateLimit(request, "create-order", env)) {
     return jsonResponse(
       { ok: false, error: "Muitas tentativas seguidas. Aguarde 1 minuto e tente novamente." },
       429,
@@ -471,18 +502,19 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
     );
   }
 
-  const payerEmail =
-    (body.payerEmail ?? "").trim() || buildUniqueFallbackPayerEmail(body.customerUid, orderId);
+  const payerEmail = resolveSafePayerEmail(body.payerEmail, body.customerUid, orderId);
   const nameParts = (body.payerName ?? "").trim().split(/\s+/).filter(Boolean);
   const firstName = nameParts[0] || "";
   const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
-  const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
-  const idType = (body.identificationType ?? "CPF").trim() || "CPF";
+  const identification = resolveSafeIdentification(
+    body.identificationType,
+    body.identificationNumber,
+  );
   const parsedIssuerId = Number(body.issuerId);
   const notificationUrl = resolveNotificationUrl(request, env);
 
   const mpPayload: Record<string, unknown> = {
-    transaction_amount: Number(amount.toFixed(2)),
+    transaction_amount: Math.round(amount * 100) / 100,
     token,
     description: (body.description ?? `Pedido ${body.orderCode ?? orderId} - Adega da Vila`).slice(
       0,
@@ -500,14 +532,7 @@ async function handleCreateOrder(request: Request, env: EnvLike): Promise<Respon
       email: payerEmail,
       ...(firstName ? { first_name: firstName } : {}),
       ...(lastName ? { last_name: lastName } : {}),
-      ...(idNumber
-        ? {
-            identification: {
-              type: idType,
-              number: idNumber,
-            },
-          }
-        : {}),
+      ...(identification ? { identification } : {}),
     },
   };
 
@@ -607,7 +632,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   if (!validateSameOrigin(request, env)) {
     return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
   }
-  if (!checkRateLimit(request, "refund")) {
+  if (!checkRateLimit(request, "refund", env)) {
     return jsonResponse(
       { ok: false, error: "Limite de requisições excedido. Aguarde 1 minuto." },
       429,
@@ -662,13 +687,25 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   }
 
   // Verifica vínculo e estado do pedido no Supabase antes de estornar
+  type RefundOrderRow = {
+    id?: string;
+    status?: string;
+    cliente?: { id?: string; pagamento?: { externalPaymentId?: string; status?: string } };
+  };
+
   let supabaseVerifiedCancelled = false;
   let supabaseVerifiedCustomerUid = false;
+  let checkedOrderIdInSupabase = "";
   const sb = getSupabaseServerConfig(env);
-  if (sb && orderId) {
+
+  const inspectOrderInSupabase = async (
+    targetOrderId: string,
+  ): Promise<Response | null> => {
+    if (!sb || !targetOrderId) return null;
+    checkedOrderIdInSupabase = targetOrderId;
     try {
       const checkRes = await fetchWithTimeout(
-        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,cliente`,
+        `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(targetOrderId)}&select=id,status,cliente`,
         {
           headers: {
             apikey: sb.key,
@@ -677,38 +714,59 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
         },
         8_000,
       );
-      if (checkRes.ok) {
-        const rows = (await checkRes.json().catch(() => [])) as Array<{
-          id?: string;
-          status?: string;
-          cliente?: { id?: string; pagamento?: { externalPaymentId?: string; status?: string } };
-        }>;
-        const row = rows[0];
-        if (row) {
-          if (row.status === "ENTREGUE") {
-            return jsonResponse(
-              { ok: false, error: "Pedidos já entregues não podem ser estornados automaticamente." },
-              409,
-            );
-          }
-          const storedExtId = row.cliente?.pagamento?.externalPaymentId;
-          if (storedExtId && storedExtId !== externalId) {
-            return jsonResponse(
-              { ok: false, error: "Pagamento informado não pertence a este pedido." },
-              403,
-            );
-          }
-          if (verifiedCustomerUid && row.cliente?.id && row.cliente.id === verifiedCustomerUid) {
-            supabaseVerifiedCustomerUid = true;
-          }
-          if (row.status === "CANCELADO" && storedExtId === externalId) {
-            supabaseVerifiedCancelled = true;
-          }
+      if (!checkRes.ok) {
+        if (!staffSession) {
+          return jsonResponse(
+            { ok: false, error: "Não foi possível validar o estado do pedido agora. Tente novamente." },
+            503,
+          );
+        }
+        return null;
+      }
+      const rows = (await checkRes.json().catch(() => [])) as RefundOrderRow[];
+      const row = rows[0];
+      if (row) {
+        if (row.status === "ENTREGUE") {
+          return jsonResponse(
+            { ok: false, error: "Pedidos já entregues não podem ser estornados automaticamente." },
+            409,
+          );
+        }
+        const storedExtId = row.cliente?.pagamento?.externalPaymentId;
+        if (storedExtId && storedExtId !== externalId) {
+          return jsonResponse(
+            { ok: false, error: "Pagamento informado não pertence a este pedido." },
+            403,
+          );
+        }
+        if (!staffSession && row.status !== "CANCELADO") {
+          return jsonResponse(
+            { ok: false, error: "O pedido precisa estar cancelado antes de solicitar o estorno." },
+            409,
+          );
+        }
+        if (verifiedCustomerUid && row.cliente?.id && row.cliente.id === verifiedCustomerUid) {
+          supabaseVerifiedCustomerUid = true;
+        }
+        if (row.status === "CANCELADO" && storedExtId === externalId) {
+          supabaseVerifiedCancelled = true;
         }
       }
+      return null;
     } catch {
-      // Se consulta auxiliar falhar por rede, segue validação no Mercado Pago
+      if (!staffSession) {
+        return jsonResponse(
+          { ok: false, error: "Não foi possível validar o estado do pedido agora. Tente novamente." },
+          503,
+        );
+      }
+      return null;
     }
+  };
+
+  if (sb && orderId) {
+    const earlyGuard = await inspectOrderInSupabase(orderId);
+    if (earlyGuard) return earlyGuard;
   }
 
   // Consulta o pagamento real no Mercado Pago para validar titularidade (external_reference) e status atual
@@ -718,6 +776,7 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     : `https://api.mercadopago.com/v1/orders/${encodeURIComponent(externalId)}`;
 
   let mpVerifiedOwnership = false;
+  let mpResolvedOrderId = "";
   let existingMpStatus = "";
   let existingRefundId: string | undefined;
 
@@ -731,7 +790,11 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
       const mpInfo = (await lookupRes.json().catch(() => ({}))) as MercadoPagoOrderResponse & {
         refunds?: Array<{ id?: string | number; status?: string }>;
       };
-      const mpExtRef = (mpInfo.external_reference ?? "").trim();
+      const mpExtRef = (mpInfo.external_reference ?? "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 64);
+      mpResolvedOrderId = mpExtRef;
       if (mpExtRef && orderId && mpExtRef !== orderId) {
         return jsonResponse(
           { ok: false, error: "Pagamento informado não pertence a este pedido." },
@@ -757,6 +820,14 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     // Segue para validação abaixo caso a consulta prévia falhe por rede
   }
 
+  // Se o chamador omitiu orderId mas o Mercado Pago retornou external_reference,
+  // garante a verificação de ENTREGUE / estado do pedido no Supabase mesmo assim!
+  const effectiveOrderId = orderId || mpResolvedOrderId;
+  if (sb && effectiveOrderId && checkedOrderIdInSupabase !== effectiveOrderId) {
+    const lateGuard = await inspectOrderInSupabase(effectiveOrderId);
+    if (lateGuard) return lateGuard;
+  }
+
   if (!hasCustomerToken && supabaseVerifiedCustomerUid && mpVerifiedOwnership) {
     hasCustomerToken = true;
   }
@@ -777,8 +848,8 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
 
   // Já existe estorno ativo no MP (idempotência real, mesmo após a chave de idempotência expirar)
   if (existingRefundId && existingMpStatus !== "refunded" && existingMpStatus !== "charged_back") {
-    if (orderId) {
-      await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded", undefined, existingRefundId);
+    if (effectiveOrderId) {
+      await syncOrderPaymentToSupabase(env, effectiveOrderId, externalId, "refunded", undefined, existingRefundId);
     }
     return jsonResponse({
       ok: true,
@@ -790,12 +861,12 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
 
   // Se já foi estornado no Mercado Pago, sincroniza Supabase e responde sucesso idempotente
   if (existingMpStatus === "refunded" || existingMpStatus === "charged_back") {
-    if (orderId) {
+    if (effectiveOrderId) {
       await syncOrderPaymentToSupabase(
         env,
-        orderId,
+        effectiveOrderId,
         externalId,
-        "refunded",
+        existingMpStatus,
         undefined,
         existingRefundId,
       );
@@ -815,8 +886,8 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     existingMpStatus === "rejected" ||
     existingMpStatus === "failed"
   ) {
-    if (orderId) {
-      await syncOrderPaymentToSupabase(env, orderId, externalId, existingMpStatus);
+    if (effectiveOrderId) {
+      await syncOrderPaymentToSupabase(env, effectiveOrderId, externalId, existingMpStatus);
     }
     return jsonResponse({
       ok: true,
@@ -885,10 +956,10 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
           409,
         );
       }
-      if (orderId) {
+      if (effectiveOrderId) {
         await syncOrderPaymentToSupabase(
           env,
-          orderId,
+          effectiveOrderId,
           externalId,
           existingMpStatus !== "pending" ? "refunded" : "cancelled",
         );
@@ -957,8 +1028,8 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
     });
 
     if (mpMsg.includes("already refunded") || mpMsg.includes("total_amount_refunded")) {
-      if (orderId) {
-        await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded");
+      if (effectiveOrderId) {
+        await syncOrderPaymentToSupabase(env, effectiveOrderId, externalId, "refunded");
       }
       return jsonResponse({
         ok: true,
@@ -976,8 +1047,8 @@ async function handleRefund(request: Request, env: EnvLike): Promise<Response> {
   }
 
   const refundId = data.id ? String(data.id) : undefined;
-  if (orderId) {
-    await syncOrderPaymentToSupabase(env, orderId, externalId, "refunded", undefined, refundId);
+  if (effectiveOrderId) {
+    await syncOrderPaymentToSupabase(env, effectiveOrderId, externalId, "refunded", undefined, refundId);
   }
 
   return jsonResponse({
@@ -1063,6 +1134,18 @@ async function syncOrderPaymentToSupabase(
   const existingCliente = (row.cliente ?? {}) as Record<string, unknown>;
   const existingPagamento = (existingCliente["pagamento"] ?? {}) as Record<string, unknown>;
   const currentStatus = String(existingPagamento["status"] ?? "");
+  const existingExternalId = String(existingPagamento["externalPaymentId"] ?? "").trim();
+
+  // Impede sobrescrita/estorno cruzado por um pagamento diferente daquele já vinculado e pago/estornado
+  if (
+    existingExternalId &&
+    existingExternalId !== mpOrderId &&
+    (currentStatus === "PAGO" ||
+      currentStatus === "ESTORNO_SOLICITADO" ||
+      currentStatus === "ESTORNADO")
+  ) {
+    return { ok: false, reason: "payment_id_mismatch" };
+  }
 
   // Pagamento aprovado DEPOIS de o pedido já estar CANCELADO (Pix pago tarde / cartão em análise):
   // devolve o dinheiro na hora, sem depender de ação do cliente.
@@ -1139,16 +1222,23 @@ async function syncOrderPaymentToSupabase(
             new Date().toISOString(),
           refundMessage: "Pagamento confirmado automaticamente via Mercado Pago.",
         }
-      : paymentStatus === "ESTORNADO"
-        ? {
-            ...(refundId ? { refundId } : {}),
-            refundedAt:
-              (existingPagamento as { refundedAt?: string } | undefined)?.refundedAt ??
-              new Date().toISOString(),
-            refundMessage: "Estorno confirmado automaticamente pelo Mercado Pago.",
-          }
-        : {}),
+        : paymentStatus === "ESTORNADO"
+          ? {
+              ...(refundId ? { refundId } : {}),
+              refundedAt:
+                (existingPagamento as { refundedAt?: string } | undefined)?.refundedAt ??
+                new Date().toISOString(),
+              refundMessage:
+                normalized === "charged_back"
+                  ? "Contestação (chargeback) registrada pelo Mercado Pago."
+                  : "Estorno confirmado automaticamente pelo Mercado Pago.",
+            }
+          : {}),
   };
+
+  // Se houve estorno ou chargeback antes da entrega, força status CANCELADO para interromper preparo/entrega
+  const shouldForceCancel =
+    paymentStatus === "ESTORNADO" && row.status !== "ENTREGUE" && row.status !== "CANCELADO";
 
   const patchRes = await fetchWithTimeout(
     `${sb.url}/rest/v1/orders?id=eq.${encodeURIComponent(externalReference)}`,
@@ -1160,6 +1250,7 @@ async function syncOrderPaymentToSupabase(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        ...(shouldForceCancel ? { status: "CANCELADO" } : {}),
         cliente: {
           ...existingCliente,
           pagamento: updatedPagamento,
@@ -1196,7 +1287,7 @@ async function verifyMercadoPagoWebhookSignature(
     if (key === "ts") ts = val;
     if (key === "v1") v1 = val;
   }
-  if (!ts || !v1) return false;
+  if (!ts || !v1 || !/^[0-9a-f]{64}$/i.test(v1)) return false;
 
   // Janela anti-replay (5 minutos)
   const tsNum = Number(ts);
@@ -1207,14 +1298,16 @@ async function verifyMercadoPagoWebhookSignature(
     return false;
   }
 
-  // Formato oficial de manifesto do Mercado Pago
-  const manifest = `id:${resourceId.toLowerCase()};request-id:${requestId};ts:${ts};`;
+  // Formato oficial de manifesto do Mercado Pago (omite request-id se o header não vier)
+  const manifest = requestId
+    ? `id:${resourceId.toLowerCase()};request-id:${requestId};ts:${ts};`
+    : `id:${resourceId.toLowerCase()};ts:${ts};`;
   const expected = await hmacSha256Hex(secret, manifest);
   return timingSafeEqualStrings(v1.toLowerCase(), expected.toLowerCase());
 }
 
 async function handleWebhook(request: Request, env: EnvLike): Promise<Response> {
-  if (!checkRateLimit(request, "webhook")) {
+  if (!checkRateLimit(request, "webhook", env)) {
     return jsonResponse({ received: false, error: "Rate limit excedido." }, 429);
   }
   const accessToken = readServerEnv(env, "MP_ACCESS_TOKEN");
@@ -1222,14 +1315,30 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
     return jsonResponse({ received: true, skipped: "no_token" });
   }
 
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader && Number(contentLengthHeader) > MAX_JSON_BODY_BYTES) {
+    return jsonResponse({ received: false, error: "Payload excede o limite permitido." }, 413);
+  }
+
   const url = new URL(request.url);
-  const body = (await request.json().catch(() => ({}))) as {
+  let body: {
     type?: string;
     topic?: string;
     action?: string;
     data?: { id?: string | number };
     id?: string | number;
-  };
+  } = {};
+  try {
+    const rawText = await request.text();
+    if (rawText.length > MAX_JSON_BODY_BYTES) {
+      return jsonResponse({ received: false, error: "Payload excede o limite permitido." }, 413);
+    }
+    if (rawText.trim()) {
+      body = JSON.parse(rawText) as typeof body;
+    }
+  } catch {
+    body = {};
+  }
 
   const resourceId = String(
     body.data?.id ?? url.searchParams.get("data.id") ?? url.searchParams.get("id") ?? body.id ?? "",
@@ -1261,6 +1370,9 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
     if (!validSig) {
       return jsonResponse({ ok: false, error: "Assinatura do webhook inválida." }, 401);
     }
+  } else if (!warnedMissingWebhookSecret) {
+    warnedMissingWebhookSecret = true;
+    console.warn("[MP Webhook] MP_WEBHOOK_SECRET não configurado; operando somente com validação ativa na API MP.");
   }
 
   try {
@@ -1296,6 +1408,7 @@ async function handleWebhook(request: Request, env: EnvLike): Promise<Response> 
         if (
           !syncRes.ok &&
           syncRes.reason !== "amount_mismatch" &&
+          syncRes.reason !== "payment_id_mismatch" &&
           syncRes.reason !== "not_configured"
         ) {
           return jsonResponse({ received: false, retry: true }, 503);
@@ -1333,7 +1446,7 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
   if (!validateSameOrigin(request, env)) {
     return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
   }
-  if (!checkRateLimit(request, "create-pix")) {
+  if (!checkRateLimit(request, "create-pix", env)) {
     return jsonResponse(
       { ok: false, error: "Muitas tentativas de gerar Pix. Aguarde 1 minuto." },
       429,
@@ -1374,16 +1487,17 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     );
   }
 
-  const payerEmail =
-    (body.payerEmail ?? "").trim() || buildUniqueFallbackPayerEmail(body.customerUid, orderId);
+  const payerEmail = resolveSafePayerEmail(body.payerEmail, body.customerUid, orderId);
   const firstName = (body.payerName ?? "").trim().split(/\s+/)[0] || "Cliente";
-  const idNumber = (body.identificationNumber ?? "").replace(/\D/g, "");
-  const idType = (body.identificationType ?? "CPF").trim() || "CPF";
+  const identification = resolveSafeIdentification(
+    body.identificationType,
+    body.identificationNumber,
+  );
   const notificationUrl = resolveNotificationUrl(request, env);
   const expiresAt = formatMpExpirationBrt(30 * 60 * 1000);
 
   const mpPayload: Record<string, unknown> = {
-    transaction_amount: Number(amount.toFixed(2)),
+    transaction_amount: Math.round(amount * 100) / 100,
     description: (body.description ?? `Pedido ${body.orderCode ?? orderId} - Adega da Vila`).slice(
       0,
       200,
@@ -1395,14 +1509,7 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
     payer: {
       email: payerEmail,
       first_name: firstName,
-      ...(idNumber
-        ? {
-            identification: {
-              type: idType,
-              number: idNumber,
-            },
-          }
-        : {}),
+      ...(identification ? { identification } : {}),
     },
   };
 
@@ -1475,7 +1582,10 @@ async function handleCreatePix(request: Request, env: EnvLike): Promise<Response
 }
 
 async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Response> {
-  if (!checkRateLimit(request, "payment-status")) {
+  if (!validateSameOrigin(request, env)) {
+    return jsonResponse({ ok: false, error: "Origem não autorizada." }, 403);
+  }
+  if (!checkRateLimit(request, "payment-status", env)) {
     return jsonResponse(
       { ok: false, error: "Muitas consultas seguidas. Aguarde alguns segundos." },
       429,
@@ -1495,6 +1605,14 @@ async function handlePaymentStatus(request: Request, env: EnvLike): Promise<Resp
 
   if (!paymentId || !/^[a-zA-Z0-9_-]{2,64}$/.test(paymentId)) {
     return jsonResponse({ ok: false, error: "paymentId obrigatório." }, 400);
+  }
+
+  // Impede enumeração cega de paymentIds sequenciais: exige orderId vinculado ou sessão da equipe
+  if (!requestedOrderId) {
+    const staffSession = await verifyStaffSession(request, env);
+    if (!staffSession) {
+      return jsonResponse({ ok: false, error: "orderId obrigatório para consultar pagamento." }, 400);
+    }
   }
 
   const isOrderApi = paymentId.toUpperCase().startsWith("ORD");

@@ -167,7 +167,8 @@ function approxMeters(lat1: number, lng1: number, lat2: number, lng2: number): n
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const clampedA = Math.min(1, Math.max(0, a));
+  return R * 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
 }
 
 /**
@@ -176,11 +177,12 @@ function approxMeters(lat1: number, lng1: number, lat2: number, lng2: number): n
  */
 export function parseAppAddress(raw: string): ParsedAddress {
   const result: ParsedAddress = { street: "", number: "", bairro: "", city: "", uf: "", cep: "" };
-  const parts = raw
+  const cleanRaw = raw.replace(/\s*\([^)]*\)/g, "");
+  const parts = cleanRaw
     .split("•")
     .map((p) => p.trim())
     .filter(Boolean);
-  const main = (parts[0] ?? "").replace(/\s*\([^)]*\)/g, "").trim();
+  const main = parts[0] ?? "";
   const [streetPart, ...rest] = main.split(",");
   result.street = (streetPart ?? "").trim();
   const numMatch = rest.join(",").match(/\d+[A-Za-z]?/);

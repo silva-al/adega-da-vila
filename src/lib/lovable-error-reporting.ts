@@ -42,9 +42,10 @@ export function reportLovableError(error: unknown, context: Record<string, unkno
   // Prod React does not rethrow boundary-caught errors to window.onerror, so the
   // editor's telemetry never sees them. Forward to lovable.js's reporting hook,
   // which is present only inside the editor preview.
-  const stack = error instanceof Error ? error.stack : undefined;
+  const rawStack = error instanceof Error ? error.stack : undefined;
+  const stack = rawStack !== undefined ? redactTelemetryText(rawStack) : undefined;
   window.__lovableReportRuntimeError?.({
-    message: describeThrown(error),
+    message: redactTelemetryText(describeThrown(error)),
     ...(stack !== undefined && { stack }),
     filename: window.location.pathname,
   });
@@ -52,11 +53,29 @@ export function reportLovableError(error: unknown, context: Record<string, unkno
 
 const MAX_SERIALIZED_LENGTH = 2000;
 
+function redactTelemetryText(text: string): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/(?:APP_USR|TEST)-[A-Za-z0-9-]+/g, "[MP_TOKEN_REDACTED]")
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[JWT_REDACTED]")
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF_REDACTED]")
+    .replace(/((?:refundToken|token|pin|apikey)=)[^&\s]+/gi, "$1[REDACTED]");
+}
+
+function stripUrlQuery(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return rawUrl.split("?")[0] ?? rawUrl;
+  }
+}
+
 // Loaders and server fns throw raw Responses and plain objects (a Supabase
 // `{ message, code, details }`), which String() reduces to "[object ...]".
 function describeThrown(error: unknown): string {
   if (error instanceof Response) {
-    return `Response ${error.status}${error.url ? ` at ${error.url}` : ""}`;
+    return `Response ${error.status}${error.url ? ` at ${stripUrlQuery(error.url)}` : ""}`;
   }
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;

@@ -126,13 +126,13 @@ const ENERGETICO_PRESETS: FlavorOption[] = [
 export function parseBrlInput(raw: string): number {
   const cleaned = raw.trim().replace(/^R\$\s*/i, "");
   if (!cleaned || cleaned.startsWith("-")) return Number.NaN;
-  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(cleaned)) {
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, "").replace(",", "."));
+  }
+  if (!/^\d+([.,]\d{1,2})?$/.test(cleaned)) {
     return Number.NaN;
   }
-  const normalized = cleaned.includes(",")
-    ? cleaned.replace(/\./g, "").replace(",", ".")
-    : cleaned;
-  return Number(normalized);
+  return Number(cleaned.replace(",", "."));
 }
 
 function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
@@ -148,39 +148,54 @@ function compressImageFileToDataUrl(file: File, maxDim = 480): Promise<string> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Erro ao ler arquivo de imagem"));
     reader.onload = () => {
+      if (typeof reader.result !== "string" || !reader.result) {
+        reject(new Error("Erro ao ler arquivo de imagem"));
+        return;
+      }
       const img = new Image();
       img.onerror = () => reject(new Error("Arquivo não é uma imagem válida"));
       img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        if (natW <= 0 || natH <= 0) {
+          reject(new Error("Arquivo não é uma imagem válida"));
+          return;
+        }
+        const scale = Math.min(1, maxDim / Math.max(natW, natH));
+        const width = Math.max(1, Math.round(natW * scale));
+        const height = Math.max(1, Math.round(natH * scale));
         const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Não foi possível processar a imagem neste navegador."));
-          return;
-        }
-        // Preserva transparência de PNG/WebP para garrafas de Gin, Energético e Gelos sem fundo branco
-        const preserveAlpha = mime === "image/png" || mime === "image/webp";
-        if (preserveAlpha) {
-          ctx.clearRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          const webpUrl = canvas.toDataURL("image/webp", 0.84);
-          if (webpUrl.startsWith("data:image/webp")) {
-            resolve(webpUrl);
-          } else {
-            resolve(canvas.toDataURL("image/png"));
+        try {
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Não foi possível processar a imagem neste navegador."));
+            return;
           }
-          return;
+          // Preserva transparência de PNG/WebP para garrafas de Gin, Energético e Gelos sem fundo branco
+          const preserveAlpha = mime === "image/png" || mime === "image/webp";
+          if (preserveAlpha) {
+            ctx.clearRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            const webpUrl = canvas.toDataURL("image/webp", 0.84);
+            if (webpUrl.startsWith("data:image/webp")) {
+              resolve(webpUrl);
+            } else {
+              resolve(canvas.toDataURL("image/png"));
+            }
+            return;
+          }
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
         }
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL("image/jpeg", 0.82));
       };
-      img.src = String(reader.result);
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });
@@ -219,7 +234,7 @@ interface AdminProductCardProps {
   isBroken: boolean;
   onEdit: (product: Product) => void;
   onToggleAvailable: (product: Product) => void;
-  onImageError: (productId: number) => void;
+  onImageError: (productId: number, imageSrc: string) => void;
 }
 
 const AdminProductCard = memo(function AdminProductCard({
@@ -232,15 +247,7 @@ const AdminProductCard = memo(function AdminProductCard({
 }: AdminProductCardProps) {
   return (
     <div
-      role="button"
-      tabIndex={0}
       onClick={() => onEdit(p)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onEdit(p);
-        }
-      }}
       className={`adega-card adega-card-hover adega-admin-card group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl p-3 ${
         isEdited ? "!border-primary/60 ring-1 ring-primary/30" : ""
       }`}
@@ -258,7 +265,7 @@ const AdminProductCard = memo(function AdminProductCard({
             alt={p.name}
             loading="lazy"
             decoding="async"
-            onError={() => onImageError(p.id)}
+            onError={() => onImageError(p.id, p.image)}
             className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-105"
           />
         ) : (
@@ -342,15 +349,7 @@ const AdminVipComboCard = memo(function AdminVipComboCard({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
       onClick={() => onEdit(p)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onEdit(p);
-        }
-      }}
       className={`adega-card-hover group relative flex cursor-pointer items-center gap-3 rounded-2xl border bg-gradient-to-br from-[#19140a] via-[#100d07] to-[#161108] p-3 shadow-lg ${
         isEdited
           ? "border-amber-400 ring-1 ring-amber-400/40"
@@ -364,7 +363,7 @@ const AdminVipComboCard = memo(function AdminVipComboCard({
             alt={p.name}
             loading="lazy"
             decoding="async"
-            onError={() => onImageError(p.id)}
+            onError={() => onImageError(p.id, p.image)}
             className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
           />
         ) : (
@@ -537,12 +536,30 @@ function AdminContent() {
   const [modalNotice, setModalNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [brokenImages, setBrokenImages] = useState<Record<number, boolean>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<number, string>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<FlavorUploadTarget>({ kind: "main" });
+  const editorSessionRef = useRef(0);
+  const latestFlavorDraftRef = useRef({
+    gin: editGinFlavors,
+    baly: editBalyOptions,
+    ice: editIceOptions,
+  });
+  latestFlavorDraftRef.current = {
+    gin: editGinFlavors,
+    baly: editBalyOptions,
+    ice: editIceOptions,
+  };
   const toastTimerRef = useRef<number | null>(null);
   const modalNoticeTimerRef = useRef<number | null>(null);
+
+  const isEditorOpen = Boolean(editingProduct);
+
+  const closeEditor = useCallback(() => {
+    editorSessionRef.current += 1;
+    setEditingProduct(null);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -552,26 +569,30 @@ function AdminContent() {
   }, []);
 
   useEffect(() => {
-    if (!editingProduct) return;
+    if (!isEditorOpen) return;
     let closedByPopState = false;
     window.history.pushState({ adegaAdminEditor: true }, "");
     const onPopState = () => {
       closedByPopState = true;
-      setEditingProduct(null);
+      closeEditor();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEditingProduct(null);
+      if (e.key === "Escape") closeEditor();
     };
     window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
-      if (!closedByPopState && window.history.state?.adegaAdminEditor) {
+      if (
+        !closedByPopState &&
+        window.history.state?.adegaAdminEditor &&
+        window.location.pathname === "/admin"
+      ) {
         window.history.back();
       }
     };
-  }, [editingProduct]);
+  }, [isEditorOpen, closeEditor]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -600,10 +621,11 @@ function AdminContent() {
           : cat === "Combos"
             ? Boolean(p.comboPrice != null) || (p.sections?.includes("combos") ?? false)
             : cat === "Energéticos"
-              ? (p.sections?.includes("energeticos") ?? false) ||
+              ? p.cat === cat ||
+                (p.sections?.includes("energeticos") ?? false) ||
                 /energ[eé]tico|\bbaly\b|red\s*bull/i.test(p.name)
               : cat === "Ice"
-                ? /\bice\b/i.test(p.name) && !/ice\s*edition/i.test(p.desc)
+                ? p.cat === cat || (/\bice\b/i.test(p.name) && !/ice\s*edition/i.test(p.desc))
                 : cat === "Destilados"
                   ? p.cat === "Destilados" ||
                     Boolean(p.comboPrice != null) ||
@@ -647,6 +669,7 @@ function AdminContent() {
 
   const openEditor = useCallback(
     (p: Product) => {
+      editorSessionRef.current += 1;
       setIsCreating(false);
       setEditingProduct(p);
       populateFormFromProduct(p);
@@ -655,6 +678,7 @@ function AdminContent() {
   );
 
   const openCreator = () => {
+    editorSessionRef.current += 1;
     const draft: Product = {
       id: 0,
       name: "",
@@ -691,8 +715,10 @@ function AdminContent() {
     [notify],
   );
 
-  const handleBrokenImage = useCallback((productId: number) => {
-    setBrokenImages((prev) => (prev[productId] ? prev : { ...prev, [productId]: true }));
+  const handleBrokenImage = useCallback((productId: number, imageSrc: string) => {
+    setBrokenImages((prev) =>
+      prev[productId] === imageSrc ? prev : { ...prev, [productId]: imageSrc },
+    );
   }, []);
 
   const persistCurrentComboDraft = useCallback(
@@ -785,50 +811,64 @@ function AdminContent() {
     const file = e.target.files?.[0];
     if (!file) return;
     const target = uploadTargetRef.current;
+    const sessionId = editorSessionRef.current;
+    const targetProductId = editingProduct?.id ?? null;
+    const creatingAtStart = isCreating;
     setUploadError(null);
     setIsUploading(true);
     try {
       const maxDim = target.kind === "main" ? 480 : 360;
       const dataUrl = await compressImageFileToDataUrl(file, maxDim);
+      if (editorSessionRef.current !== sessionId) return;
       if (target.kind === "main") {
         setEditImage(dataUrl);
+        if (targetProductId !== null && !creatingAtStart) {
+          setBrokenImages((prev) => {
+            if (!prev[targetProductId]) return prev;
+            const next = { ...prev };
+            delete next[targetProductId];
+            return next;
+          });
+        }
         persistCurrentComboDraft({ nextMainImg: dataUrl });
-        if (!isCreating) {
+        if (!creatingAtStart) {
           notifyModal("✓ Foto da garrafa salva automaticamente na loja!");
         }
       } else if (target.kind === "gin") {
-        const nextGin = editGinFlavors.map((item, idx) =>
+        const nextGin = latestFlavorDraftRef.current.gin.map((item, idx) =>
           idx === target.index ? { ...item, image: dataUrl } : item,
         );
         setEditGinFlavors(nextGin);
         persistCurrentComboDraft({ nextGin });
-        if (!isCreating) {
+        if (!creatingAtStart) {
           const flavorName = nextGin[target.index]?.name ?? "Gin";
           notifyModal(`✓ Foto de "${flavorName}" salva na loja! Pode trocar a próxima.`);
         }
       } else if (target.kind === "baly") {
-        const nextBaly = editBalyOptions.map((item, idx) =>
+        const nextBaly = latestFlavorDraftRef.current.baly.map((item, idx) =>
           idx === target.index ? { ...item, image: dataUrl } : item,
         );
         setEditBalyOptions(nextBaly);
         persistCurrentComboDraft({ nextBaly });
-        if (!isCreating) {
+        if (!creatingAtStart) {
           const flavorName = nextBaly[target.index]?.name ?? "Energético";
           notifyModal(`✓ Foto do energético "${flavorName}" salva na loja!`);
         }
       } else if (target.kind === "ice") {
-        const nextIce = editIceOptions.map((item, idx) =>
+        const nextIce = latestFlavorDraftRef.current.ice.map((item, idx) =>
           idx === target.index ? { ...item, image: dataUrl } : item,
         );
         setEditIceOptions(nextIce);
         persistCurrentComboDraft({ nextIce });
-        if (!isCreating) {
+        if (!creatingAtStart) {
           const flavorName = nextIce[target.index]?.name ?? "Gelo";
           notifyModal(`✓ Foto do gelo "${flavorName}" salva na loja!`);
         }
       }
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
+      if (editorSessionRef.current === sessionId) {
+        setUploadError(err instanceof Error ? err.message : "Não foi possível carregar a imagem.");
+      }
     } finally {
       setIsUploading(false);
       setUploadingTargetLabel(null);
@@ -979,7 +1019,7 @@ function AdminContent() {
         ...comboPatch,
       });
       notify(`Novo produto "${trimmedName}" adicionado à loja!`);
-      setEditingProduct(null);
+      closeEditor();
       setIsCreating(false);
       return;
     }
@@ -999,19 +1039,25 @@ function AdminContent() {
       return next;
     });
     notify(`Produto "${trimmedName}" atualizado na loja!`);
-    setEditingProduct(null);
+    closeEditor();
   };
 
   const handleResetOne = (productId: number) => {
     const original = PRODUCTS.find((p) => p.id === productId);
     resetProductOverride(productId);
+    setBrokenImages((prev) => {
+      if (!prev[productId]) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
     if (original && editingProduct?.id === productId) {
       populateFormFromProduct(original);
       notifyModal("✓ Produto restaurado para o padrão original.");
       notify("Produto restaurado para o padrão original.");
       return;
     }
-    setEditingProduct(null);
+    closeEditor();
     notify(original ? "Produto restaurado para o padrão original." : "Produto removido do catálogo.");
   };
 
@@ -1337,7 +1383,7 @@ function AdminContent() {
                     key={`vip-admin-${p.id}`}
                     product={p}
                     isEdited={Boolean(productOverrides[p.id])}
-                    isBroken={Boolean(brokenImages[p.id])}
+                    isBroken={brokenImages[p.id] === p.image}
                     onEdit={openEditor}
                     onToggleAvailable={handleToggleAvailable}
                     onImageError={handleBrokenImage}
@@ -1357,7 +1403,7 @@ function AdminContent() {
                 key={p.id}
                 product={p}
                 isEdited={Boolean(productOverrides[p.id])}
-                isBroken={Boolean(brokenImages[p.id])}
+                isBroken={brokenImages[p.id] === p.image}
                 onEdit={openEditor}
                 onToggleAvailable={handleToggleAvailable}
                 onImageError={handleBrokenImage}
@@ -1374,18 +1420,21 @@ function AdminContent() {
           aria-modal="true"
           aria-labelledby="admin-edit-title"
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
-          onClick={() => setEditingProduct(null)}
+          onClick={closeEditor}
         >
           <div
             className="adega-card-premium max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl px-5 pb-5 sm:rounded-3xl sm:px-6 sm:pb-6"
             onClick={(e) => e.stopPropagation()}
           >
+            <h2 id="admin-edit-title" className="sr-only">
+              {isCreating ? "Novo produto" : `Editar ${editingProduct.name}`}
+            </h2>
             {/* Barra superior idêntica ao modal da vitrine */}
             <div className="sticky top-0 z-20 mb-4 flex items-center justify-between gap-2 border-b border-white/[0.08] bg-card/95 pt-4 pb-3 backdrop-blur-xl sm:pt-5">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={closeEditor}
                   className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.09]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -1418,7 +1467,7 @@ function AdminContent() {
                 <button
                   type="button"
                   aria-label="Fechar editor"
-                  onClick={() => setEditingProduct(null)}
+                  onClick={closeEditor}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-foreground shadow-sm transition hover:border-white/20 hover:bg-white/[0.12]"
                 >
                   <X className="h-4 w-4" />
@@ -1513,6 +1562,19 @@ function AdminContent() {
                           {c.label}
                         </option>
                       ))}
+                      {editCat &&
+                        !CATEGORIES.some(
+                          (c) =>
+                            c.id !== "Todas" &&
+                            c.id !== "Ofertas" &&
+                            c.id !== "Conveniência" &&
+                            c.id !== "Combos" &&
+                            c.id === editCat,
+                        ) && (
+                          <option value={editCat} className="bg-background text-foreground">
+                            {editCat}
+                          </option>
+                        )}
                     </select>
 
                     <button

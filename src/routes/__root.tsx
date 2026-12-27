@@ -180,6 +180,20 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  // Registra o Service Worker globalmente em qualquer rota (/, /pedidos, /motoboy, /admin)
+  // para garantir notificações e instalação PWA mesmo quando um painel é aberto diretamente.
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.isSecureContext !== false &&
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator &&
+      typeof navigator.serviceWorker?.register === "function"
+    ) {
+      void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+    }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}

@@ -28,7 +28,7 @@ export function shouldSnapPinToCustomerGps(params: {
   if (
     typeof params.gpsAccuracyMeters === "number" &&
     Number.isFinite(params.gpsAccuracyMeters) &&
-    params.gpsAccuracyMeters > MAX_AUTO_GPS_ACCURACY_METERS
+    (params.gpsAccuracyMeters < 0 || params.gpsAccuracyMeters > MAX_AUTO_GPS_ACCURACY_METERS)
   ) {
     return false;
   }
@@ -120,7 +120,7 @@ function readVerifiedPinsMap(): Record<string, VerifiedAddressPin> {
     const raw = window.localStorage.getItem(VERIFIED_ADDRESS_PINS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     return parsed as Record<string, VerifiedAddressPin>;
   } catch {
     return {};
@@ -143,6 +143,7 @@ function writeVerifiedPinsMap(map: Record<string, VerifiedAddressPin>): void {
 export function getVerifiedAddressPin(addressKey: string): VerifiedAddressPin | null {
   if (!addressKey) return null;
   const map = readVerifiedPinsMap();
+  if (!Object.prototype.hasOwnProperty.call(map, addressKey)) return null;
   const hit = map[addressKey];
   if (!hit || !Number.isFinite(hit.lat) || !Number.isFinite(hit.lng)) return null;
   return hit;

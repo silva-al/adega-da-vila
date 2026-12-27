@@ -56,16 +56,34 @@ export function preloadMercadoPagoSdk(): Promise<void> {
     const existing = document.querySelector<HTMLScriptElement>(
       'script[src="https://sdk.mercadopago.com/js/v2"]',
     );
-    if (existing) {
+    if (existing && existing.dataset["mpStatus"] === "error") {
+      existing.remove();
+    } else if (existing) {
       if (window.MercadoPago) {
         resolve();
         return;
       }
-      existing.addEventListener("load", () => resolve(), { once: true });
+      const timeoutId = window.setTimeout(() => {
+        mpSdkPromise = null;
+        existing.dataset["mpStatus"] = "error";
+        existing.remove();
+        reject(new Error("Tempo esgotado ao carregar SDK Mercado Pago"));
+      }, 15_000);
+      existing.addEventListener(
+        "load",
+        () => {
+          window.clearTimeout(timeoutId);
+          resolve();
+        },
+        { once: true },
+      );
       existing.addEventListener(
         "error",
         () => {
+          window.clearTimeout(timeoutId);
           mpSdkPromise = null;
+          existing.dataset["mpStatus"] = "error";
+          existing.remove();
           reject(new Error("Falha ao carregar SDK Mercado Pago"));
         },
         { once: true },
@@ -75,9 +93,21 @@ export function preloadMercadoPagoSdk(): Promise<void> {
     const script = document.createElement("script");
     script.src = "https://sdk.mercadopago.com/js/v2";
     script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
+    const timeoutId = window.setTimeout(() => {
       mpSdkPromise = null;
+      script.dataset["mpStatus"] = "error";
+      script.remove();
+      reject(new Error("Tempo esgotado ao carregar SDK Mercado Pago"));
+    }, 15_000);
+    script.onload = () => {
+      window.clearTimeout(timeoutId);
+      resolve();
+    };
+    script.onerror = () => {
+      window.clearTimeout(timeoutId);
+      mpSdkPromise = null;
+      script.dataset["mpStatus"] = "error";
+      script.remove();
       reject(new Error("Falha ao carregar SDK Mercado Pago"));
     };
     document.head.appendChild(script);
@@ -232,6 +262,7 @@ export function MercadoPagoCardForm({
     payerEmail,
     cardType,
     items,
+    disabled,
   });
   callbacksRef.current = {
     items,
@@ -243,6 +274,7 @@ export function MercadoPagoCardForm({
     payerName,
     payerEmail,
     cardType,
+    disabled,
   };
 
   useEffect(() => {
@@ -357,7 +389,7 @@ export function MercadoPagoCardForm({
               };
             }) => {
               // Trava síncrona contra duplo clique / cobrança duplicada
-              if (submittingRef.current) return;
+              if (submittingRef.current || callbacksRef.current.disabled) return;
               const currentCardType = callbacksRef.current.cardType;
               const rail = enforceCardRailMethodId(cardFormData.payment_method_id, currentCardType);
               if (!rail.ok) {
@@ -366,10 +398,15 @@ export function MercadoPagoCardForm({
                 }
                 return;
               }
-
-              if (callbacksRef.current.onBeforeSubmit) {
-                const canProceed = await Promise.resolve(callbacksRef.current.onBeforeSubmit());
-                if (!canProceed) return;
+              const cardToken =
+                typeof cardFormData?.token === "string" ? cardFormData.token.trim() : "";
+              if (cardToken.length < 6) {
+                if (isMountedRef.current) {
+                  setErrorMsg(
+                    "Não foi possível validar os dados do cartão. Confira os campos e tente novamente.",
+                  );
+                }
+                return;
               }
 
               submittingRef.current = true;
@@ -377,16 +414,28 @@ export function MercadoPagoCardForm({
               callbacksRef.current.onSubmittingChange?.(true);
               setErrorMsg(null);
 
-              const rand =
-                typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-                  ? crypto.randomUUID().slice(0, 6)
-                  : Math.random().toString(36).slice(2, 8);
-              const orderId = `ped-${Date.now()}-${rand}`;
-
-              const controllerAbort = new AbortController();
-              const timer = window.setTimeout(() => controllerAbort.abort(), 25_000);
+              let timer: number | null = null;
 
               try {
+                if (callbacksRef.current.onBeforeSubmit) {
+                  let canProceed = false;
+                  try {
+                    canProceed = await Promise.resolve(callbacksRef.current.onBeforeSubmit());
+                  } catch {
+                    canProceed = false;
+                  }
+                  if (!canProceed) return;
+                }
+
+                const rand =
+                  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                    ? crypto.randomUUID().slice(0, 6)
+                    : Math.random().toString(36).slice(2, 8);
+                const orderId = `ped-${Date.now()}-${rand}`;
+
+                const controllerAbort = new AbortController();
+                timer = window.setTimeout(() => controllerAbort.abort(), 25_000);
+
                 const res = await fetch("/api/mercadopago/create-order", {
                   method: "POST",
                   credentials: "same-origin",
@@ -402,7 +451,7 @@ export function MercadoPagoCardForm({
                       : {}),
                     amount: Number(amountRef.current.toFixed(2)),
                     description: callbacksRef.current.description,
-                    token: cardFormData.token,
+                    token: cardToken,
                     paymentMethodId: rail.paymentMethodId,
                     paymentTypeId: rail.paymentTypeId,
                     installments: 1,
@@ -471,7 +520,9 @@ export function MercadoPagoCardForm({
                   );
                 }
               } finally {
-                window.clearTimeout(timer);
+                if (timer !== null) {
+                  window.clearTimeout(timer);
+                }
                 submittingRef.current = false;
                 if (isMountedRef.current) {
                   setSubmitting(false);
@@ -491,7 +542,11 @@ export function MercadoPagoCardForm({
         brickControllerRef.current = controller;
         const latestAmount = Number(Math.max(0.5, amountRef.current).toFixed(2));
         if (controller.update && latestAmount > 0) {
-          void Promise.resolve(controller.update({ amount: latestAmount })).catch(() => undefined);
+          try {
+            void Promise.resolve(controller.update({ amount: latestAmount })).catch(() => undefined);
+          } catch {
+            // ignore update errors right after mount
+          }
         }
       } catch (err) {
         if (!cancelled && isMountedRef.current) {
@@ -546,6 +601,7 @@ export function MercadoPagoCardForm({
   return (
     <div
       aria-hidden={!active}
+      inert={!active}
       className={
         active
           ? "adega-inset space-y-2.5 rounded-2xl p-3.5"

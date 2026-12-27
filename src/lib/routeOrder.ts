@@ -76,10 +76,11 @@ export function getMapsTextDestination(order: Pedido): string {
         cep = cepMatch[0];
         continue;
       }
-      const [b, c] = part.split(/\s+-\s+/);
-      if (c) {
-        bairro = b?.trim() ?? "";
-        cidadeUf = c.trim().replace(/\s*\/\s*/, " - ");
+      const dashParts = part.split(/\s+-\s+/);
+      if (dashParts.length >= 2) {
+        const lastPart = dashParts.pop() ?? "";
+        bairro = dashParts.join(" - ").trim();
+        cidadeUf = lastPart.trim().replace(/\s*\/\s*/, " - ");
       } else {
         cidadeUf = part.replace(/\s*\/\s*/, " - ");
       }
@@ -262,13 +263,23 @@ export function getOrderCoords(
   return { lat: order.cliente.lat, lng: order.cliente.lng };
 }
 
-export function getOrderDistanceKm(order: Pedido, geocodedCoords: CoordsMap = {}): number {
+export function getOrderDistanceKm(
+  order: Pedido,
+  geocodedCoords: CoordsMap = {},
+  origin: { lat: number; lng: number } = ADEGA_ORIGIN,
+): number {
   const coords = getOrderCoords(order, geocodedCoords);
-  const straightMeters = haversineMeters(ADEGA_ORIGIN.lat, ADEGA_ORIGIN.lng, coords.lat, coords.lng);
+  const straightMeters = haversineMeters(origin.lat, origin.lng, coords.lat, coords.lng);
   if ((order.cliente.localizacaoPrecisa || geocodedCoords[order.id]) && straightMeters >= 30) {
     return Number(((straightMeters * 1.25) / 1000).toFixed(1));
   }
   if (straightMeters >= 50) {
+    return Number(((straightMeters * 1.25) / 1000).toFixed(1));
+  }
+  if (origin === ADEGA_ORIGIN && order.distanciaMetros > 0) {
+    return Number((order.distanciaMetros / 1000).toFixed(1));
+  }
+  if (Number.isFinite(straightMeters)) {
     return Number(((straightMeters * 1.25) / 1000).toFixed(1));
   }
   if (order.distanciaMetros > 0) {
@@ -286,8 +297,10 @@ export function sortOrdersNearestToFarthest(
   return [...list].sort((a, b) => {
     const coordsA = getOrderCoords(a, geocodedCoords);
     const coordsB = getOrderCoords(b, geocodedCoords);
-    const distA = haversineMeters(origin.lat, origin.lng, coordsA.lat, coordsA.lng);
-    const distB = haversineMeters(origin.lat, origin.lng, coordsB.lat, coordsB.lng);
+    const rawDistA = haversineMeters(origin.lat, origin.lng, coordsA.lat, coordsA.lng);
+    const rawDistB = haversineMeters(origin.lat, origin.lng, coordsB.lat, coordsB.lng);
+    const distA = Number.isFinite(rawDistA) ? rawDistA : Number.POSITIVE_INFINITY;
+    const distB = Number.isFinite(rawDistB) ? rawDistB : Number.POSITIVE_INFINITY;
     return distA - distB;
   });
 }

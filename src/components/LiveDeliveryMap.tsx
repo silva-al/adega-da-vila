@@ -56,6 +56,7 @@ export default function LiveDeliveryMap({
     tLat: number;
     tLng: number;
   } | null>(null);
+  const routeAbortRef = useRef<AbortController | null>(null);
   const hasFittedRef = useRef(false);
   const latestPropsRef = useRef({
     driverLat,
@@ -122,15 +123,29 @@ export default function LiveDeliveryMap({
     }
 
     const prev = lastRoutedRef.current;
+    const destMoved = !prev || haversineMeters(prev.tLat, prev.tLng, tLat, tLng) >= 50;
     const movedEnough =
-      !prev ||
-      haversineMeters(prev.dLat, prev.dLng, dLat, dLng) >= 25 ||
-      haversineMeters(prev.tLat, prev.tLng, tLat, tLng) >= 25;
+      destMoved || haversineMeters(prev.dLat, prev.dLng, dLat, dLng) >= 25;
 
     if (!movedEnough) return;
 
+    if (prev && destMoved) {
+      hasFittedRef.current = false;
+    }
+
+    // Cancela qualquer requisição OSRM anterior em andamento para evitar race condition fora de ordem
+    routeAbortRef.current?.abort();
+    const requestController = new AbortController();
+    routeAbortRef.current = requestController;
+    const onParentAbort = () => requestController.abort();
+    if (signal.aborted) {
+      requestController.abort();
+      return;
+    }
+    signal.addEventListener("abort", onParentAbort, { once: true });
+
     const applyPolyline = (coords: [number, number][], dashed = false) => {
-      if (signal.aborted || !mapRef.current) return;
+      if (requestController.signal.aborted || !mapRef.current) return;
       lastCoordsRef.current = coords;
       if (routeHaloRef.current) {
         routeHaloRef.current.setLatLngs(coords);
@@ -168,17 +183,14 @@ export default function LiveDeliveryMap({
       }
     };
 
-    const timeoutController = new AbortController();
-    const onParentAbort = () => timeoutController.abort();
-    signal.addEventListener("abort", onParentAbort, { once: true });
-    const timer = window.setTimeout(() => timeoutController.abort(), 8_000);
+    const timer = window.setTimeout(() => requestController.abort(), 8_000);
 
     try {
       const url = `https://router.project-osrm.org/route/v1/driving/${dLng},${dLat};${tLng},${tLat}?overview=full&geometries=geojson`;
-      const res = await fetch(url, { signal: timeoutController.signal });
+      const res = await fetch(url, { signal: requestController.signal });
       if (!res.ok) throw new Error("Rota indisponível");
       const data = await res.json();
-      if (signal.aborted) return;
+      if (requestController.signal.aborted) return;
 
       const geometryCoords = data.routes?.[0]?.geometry?.coordinates;
       if (Array.isArray(geometryCoords) && geometryCoords.length > 0) {
@@ -191,7 +203,7 @@ export default function LiveDeliveryMap({
       }
       throw new Error("Sem geometria");
     } catch {
-      if (signal.aborted) return;
+      if (requestController.signal.aborted) return;
       applyPolyline(
         [
           [dLat, dLng],
@@ -202,6 +214,9 @@ export default function LiveDeliveryMap({
     } finally {
       window.clearTimeout(timer);
       signal.removeEventListener("abort", onParentAbort);
+      if (routeAbortRef.current === requestController) {
+        routeAbortRef.current = null;
+      }
     }
   };
 
@@ -337,22 +352,29 @@ export default function LiveDeliveryMap({
         safeDestLng,
         initController.signal,
       );
+    }).catch(() => {
+      // ignora falha transitória ao carregar chunk do Leaflet
     });
 
     return () => {
       initController.abort();
+      routeAbortRef.current?.abort();
+      routeAbortRef.current = null;
       if (invalidateTimer !== null) window.clearTimeout(invalidateTimer);
       if (secondaryInvalidateTimer !== null) window.clearTimeout(secondaryInvalidateTimer);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
+      leafletRef.current = null;
       storeMarkerRef.current = null;
       driverMarkerRef.current = null;
       destMarkerRef.current = null;
       routeHaloRef.current = null;
       routeLineRef.current = null;
       lastCoordsRef.current = null;
+      lastRoutedRef.current = null;
+      hasFittedRef.current = false;
     };
   }, []);
 
@@ -416,7 +438,7 @@ export default function LiveDeliveryMap({
           type="button"
           onClick={() => mapRef.current?.zoomIn()}
           aria-label="Aproximar mapa"
-          className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -424,7 +446,7 @@ export default function LiveDeliveryMap({
           type="button"
           onClick={() => mapRef.current?.zoomOut()}
           aria-label="Afastar mapa"
-          className="grid h-9 w-9 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-white/15 bg-black/75 text-white shadow-lg backdrop-blur-md transition hover:border-primary/60 hover:bg-black/90 active:scale-95"
         >
           <Minus className="h-4 w-4" />
         </button>
@@ -433,7 +455,7 @@ export default function LiveDeliveryMap({
           onClick={fitRouteView}
           aria-label="Centralizar rota no mapa"
           title="Centralizar rota (Adega → Destino)"
-          className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-400/40 bg-black/80 text-emerald-300 shadow-lg backdrop-blur-md transition hover:bg-emerald-500 hover:text-black active:scale-95"
+          className="grid h-11 w-11 place-items-center rounded-xl border border-emerald-400/40 bg-black/80 text-emerald-300 shadow-lg backdrop-blur-md transition hover:bg-emerald-500 hover:text-black active:scale-95"
         >
           <Crosshair className="h-4 w-4" />
         </button>

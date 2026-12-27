@@ -58,8 +58,9 @@ export function generatePixPayload(
   const cleanCity = sanitizePixAscii(merchantCity, 15) || "HORTOLANDIA";
 
   const merchantAccount = tlv("00", "br.gov.bcb.pix") + tlv("01", cleanKey);
-  const hasValidAmount = Number.isFinite(amount) && amount > 0 && amount <= 9999999.99;
-  const amountField = hasValidAmount ? tlv("54", amount.toFixed(2)) : "";
+  const amountCents = Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+  const hasValidAmount = amountCents > 0 && amountCents <= 999999999;
+  const amountField = hasValidAmount ? tlv("54", (amountCents / 100).toFixed(2)) : "";
 
   const payloadWithoutCrc =
     tlv("00", "01") +
@@ -80,7 +81,11 @@ export function saveOrderRefundToken(orderId: string, token: string): void {
   if (typeof window === "undefined" || !orderId || !token) return;
   try {
     const raw = window.localStorage.getItem(REFUND_TOKENS_STORAGE_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const parsed = raw ? JSON.parse(raw) : null;
+    const map =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, string>)
+        : {};
     const entries = Object.entries({ ...map, [orderId]: token }).slice(-30);
     window.localStorage.setItem(REFUND_TOKENS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
@@ -93,8 +98,10 @@ export function getOrderRefundToken(orderId: string): string | undefined {
   try {
     const raw = window.localStorage.getItem(REFUND_TOKENS_STORAGE_KEY);
     if (!raw) return undefined;
-    const map = JSON.parse(raw) as Record<string, unknown>;
-    const token = map[orderId];
+    const map = JSON.parse(raw) as unknown;
+    if (!map || typeof map !== "object" || Array.isArray(map)) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(map, orderId)) return undefined;
+    const token = (map as Record<string, unknown>)[orderId];
     return typeof token === "string" && token.trim() ? token.trim() : undefined;
   } catch {
     return undefined;
@@ -294,7 +301,7 @@ export function prepareCancellationPaymentState(
     };
   }
 
-  if (prev?.status === "ESTORNADO") {
+  if (prev?.status === "ESTORNADO" || prev?.status === "ESTORNO_SOLICITADO") {
     return prev;
   }
 
@@ -302,7 +309,7 @@ export function prepareCancellationPaymentState(
     // Se já existe cobrança criada no Mercado Pago (externalPaymentId), mantemos em
     // ESTORNO_SOLICITADO até o servidor confirmar cancelamento sem cobrança ou estorno real
     // (evita mascarar race-condition de pagamento aprovado no segundo anterior).
-    if (prev.externalPaymentId && prev.status === "PENDENTE") {
+    if (prev.externalPaymentId && (prev.status === "PENDENTE" || prev.status === "FALHA_ESTORNO")) {
       return {
         ...prev,
         gateway: "MERCADO_PAGO",
@@ -490,11 +497,22 @@ export function createMercadoPagoProxyAdapter(
       }
 
       const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
         refundId?: string;
         status?: string;
         notCharged?: boolean;
         cancelledBeforeCapture?: boolean;
       };
+      if (data.ok === false) {
+        return {
+          ok: false,
+          gateway: "MERCADO_PAGO",
+          status: "FALHA_ESTORNO",
+          message: "API de estorno retornou erro.",
+          error: data.error || "REFUND_FAILED",
+        };
+      }
       if (data.notCharged) {
         if (data.cancelledBeforeCapture) {
           return {

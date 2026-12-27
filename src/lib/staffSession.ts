@@ -22,6 +22,9 @@ export const getInitialStaffSessionFn = createServerFn({ method: "GET" })
     if (!authConfigured) {
       return { authConfigured: false, authenticated: true };
     }
+    if (!req) {
+      return { authConfigured: true, authenticated: false };
+    }
     const session = await verifyStaffSession(req, env);
     return {
       authConfigured: true,

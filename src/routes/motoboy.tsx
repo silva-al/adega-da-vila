@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Store,
   Trash2,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -92,6 +93,10 @@ const MOTOBOY_TAB_STORAGE_KEY = "adega_motoboy_tab";
 const ADEGA_PRESENCE_RADIUS_METERS = 120;
 const MAX_DRIVER_GPS_ACCURACY_METERS = 100;
 const ALERT_WARMUP_MS = 6000;
+const GEOCODE_RETRY_COOLDOWN_MS = 60_000;
+const GPS_UI_THROTTLE_MS = 5_000;
+const GPS_UI_MIN_MOVE_METERS = 10;
+const GPS_STALE_ERROR_MS = 30_000;
 
 function isValidMotoboyTab(value: string | null): value is MotoboyTab {
   return value === "novos" || value === "em_rota" || value === "entregues";
@@ -123,32 +128,57 @@ function MotoboyContent() {
   const [driverGpsStatus, setDriverGpsStatus] = useState<
     "idle" | "active" | "low_accuracy" | "error"
   >("idle");
+  const [driverGpsErrorReason, setDriverGpsErrorReason] = useState<
+    "permission_denied" | "timeout" | "unavailable" | null
+  >(null);
   const [driverGpsAccuracy, setDriverGpsAccuracy] = useState<number | null>(null);
   const [driverLiveCoords, setDriverLiveCoords] = useState<{ lat: number; lng: number } | null>(
     null,
   );
   const [gpsRetryCount, setGpsRetryCount] = useState(0);
+  const [isOnline, setIsOnline] = useState(true);
+  const [geocodeRetryTick, setGeocodeRetryTick] = useState(0);
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
   const [notifSupported, setNotifSupported] = useState(false);
-  const driverLiveCoordsRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const driverLiveCoordsRef = useRef<{ lat: number; lng: number; accuracy?: number } | null>(null);
+  const lastUiGpsRef = useRef<{ lat: number; lng: number; at: number } | null>(null);
+  const driverGpsStatusRef = useRef(driverGpsStatus);
+  driverGpsStatusRef.current = driverGpsStatus;
   const completedGeocodeRef = useRef<Set<string>>(new Set());
   const inFlightGeocodeRef = useRef<Set<string>>(new Set());
-  const unmountedRef = useRef(false);
+  const failedGeocodeAtRef = useRef<Map<string, number>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
   const autoNotifiedRef = useRef<Set<string>>(new Set());
   const knownNovosIdsRef = useRef<Set<string>>(new Set());
   const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
-    unmountedRef.current = false;
     const initial = getInitialMotoboyTab();
     setTab(initial);
-    if (typeof window !== "undefined" && "Notification" in window) {
-      setNotifSupported(true);
-      setNotifPerm(window.Notification.permission);
+    if (typeof window !== "undefined") {
+      if ("Notification" in window) {
+        setNotifSupported(true);
+        setNotifPerm(window.Notification.permission);
+      }
+      if (typeof navigator !== "undefined") {
+        setIsOnline(navigator.onLine);
+      }
     }
+    const handleOnline = () => {
+      setIsOnline(true);
+      failedGeocodeAtRef.current.clear();
+      setGeocodeRetryTick((t) => t + 1);
+      const live = driverLiveCoordsRef.current;
+      if (live && emRotaRef.current.length > 0) {
+        updateActiveDeliveriesDriverLocation(live.lat, live.lng, live.accuracy);
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     return () => {
-      unmountedRef.current = true;
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -165,6 +195,11 @@ function MotoboyContent() {
 
   const handleTabChange = (nextTab: MotoboyTab) => {
     setTab(nextTab);
+    setConfirmCancelId(null);
+    setConfirmDeleteId(null);
+    setConfirmClearCancelled(false);
+    setConfirmDeliverId(null);
+    setConfirmReopenId(null);
     if (typeof window === "undefined") return;
     try {
       window.localStorage.setItem(MOTOBOY_TAB_STORAGE_KEY, nextTab);
@@ -185,54 +220,83 @@ function MotoboyContent() {
   };
 
   useEffect(() => {
-    const pendingToGeocode = orders.filter(
-      (o) =>
-        o.status !== "ENTREGUE" &&
-        o.status !== "CANCELADO" &&
-        !completedGeocodeRef.current.has(o.id) &&
-        !inFlightGeocodeRef.current.has(o.id) &&
-        Boolean(o.cliente.endereco?.trim()),
-    );
+    if (!isOnline) return;
+    const now = Date.now();
+    const pendingToGeocode = orders.filter((o) => {
+      const addr = o.cliente.endereco?.trim();
+      if (!addr || o.status === "ENTREGUE" || o.status === "CANCELADO") return false;
+      const cacheKey = `${o.id}::${addr}`;
+      if (completedGeocodeRef.current.has(cacheKey) || inFlightGeocodeRef.current.has(cacheKey)) {
+        return false;
+      }
+      const failedAt = failedGeocodeAtRef.current.get(cacheKey);
+      if (failedAt !== undefined && now - failedAt < GEOCODE_RETRY_COOLDOWN_MS) {
+        return false;
+      }
+      return true;
+    });
     if (pendingToGeocode.length === 0) return;
 
+    let cancelled = false;
     (async () => {
       for (let idx = 0; idx < pendingToGeocode.length; idx++) {
         const order = pendingToGeocode[idx];
-        if (unmountedRef.current || !order) break;
-        if (completedGeocodeRef.current.has(order.id) || inFlightGeocodeRef.current.has(order.id)) {
+        if (cancelled || !order) break;
+        const addr = order.cliente.endereco.trim();
+        const cacheKey = `${order.id}::${addr}`;
+        if (completedGeocodeRef.current.has(cacheKey) || inFlightGeocodeRef.current.has(cacheKey)) {
           continue;
         }
-        inFlightGeocodeRef.current.add(order.id);
-        if (idx > 0) {
-          await new Promise((r) => window.setTimeout(r, 200));
-          if (unmountedRef.current) break;
-        }
-        const geo = await geocodeAppAddress(order.cliente.endereco);
-        inFlightGeocodeRef.current.delete(order.id);
-        if (unmountedRef.current) break;
-        completedGeocodeRef.current.add(order.id);
-        if (geo) {
-          setGeocodedCoords((prev) => ({
-            ...prev,
-            [order.id]: {
-              lat: geo.lat,
-              lng: geo.lng,
-              exact: geo.exact,
-              ...(geo.streetSpanMeters !== undefined
-                ? { streetSpanMeters: geo.streetSpanMeters }
-                : {}),
-            },
-          }));
-          // Se o pedido ainda estava salvo no banco com o fallback da Adega, corrige automaticamente
-          if (
-            isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco)
-          ) {
-            updateOrderClienteCoords(order.id, geo.lat, geo.lng, false);
+        inFlightGeocodeRef.current.add(cacheKey);
+        try {
+          if (idx > 0) {
+            await new Promise((r) => window.setTimeout(r, 200));
+            if (cancelled) break;
           }
+          const geo = await geocodeAppAddress(addr);
+          if (cancelled) break;
+          if (geo) {
+            completedGeocodeRef.current.add(cacheKey);
+            failedGeocodeAtRef.current.delete(cacheKey);
+            setGeocodedCoords((prev) => ({
+              ...prev,
+              [order.id]: {
+                lat: geo.lat,
+                lng: geo.lng,
+                exact: geo.exact,
+                ...(geo.streetSpanMeters !== undefined
+                  ? { streetSpanMeters: geo.streetSpanMeters }
+                  : {}),
+              },
+            }));
+            // Se o pedido ainda estava salvo no banco com o fallback da Adega, corrige automaticamente
+            if (
+              isAdegaFallbackCoords(order.cliente.lat, order.cliente.lng, order.cliente.endereco)
+            ) {
+              updateOrderClienteCoords(order.id, geo.lat, geo.lng, false);
+            }
+          } else {
+            failedGeocodeAtRef.current.set(cacheKey, Date.now());
+          }
+        } catch {
+          if (!cancelled) {
+            failedGeocodeAtRef.current.set(cacheKey, Date.now());
+          }
+        } finally {
+          inFlightGeocodeRef.current.delete(cacheKey);
         }
       }
     })();
-  }, [orders]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [orders, isOnline, geocodeRetryTick]);
+
+  const originForSort = useMemo(
+    () => (driverGpsStatus === "active" && driverLiveCoords ? driverLiveCoords : ADEGA_ORIGIN),
+    [driverGpsStatus, driverLiveCoords],
+  );
 
   const { novos, emRota, entregues } = useMemo(() => {
     const n: Pedido[] = [];
@@ -259,14 +323,12 @@ function MotoboyContent() {
     const ts = (o: Pedido) => Date.parse(o.criadoEm) || 0;
     n.sort((a, b) => ts(a) - ts(b)); // mais antigo primeiro (FIFO)
     e.sort((a, b) => ts(b) - ts(a)); // mais recente primeiro
-    const originForSort =
-      driverGpsStatus === "active" && driverLiveCoords ? driverLiveCoords : ADEGA_ORIGIN;
     return {
       novos: n,
       emRota: sortOrdersNearestToFarthest(r, originForSort, geocodedCoords),
       entregues: e,
     };
-  }, [orders, geocodedCoords, driverLiveCoords, driverGpsStatus]);
+  }, [orders, geocodedCoords, originForSort]);
 
   const activeList = tab === "novos" ? novos : tab === "em_rota" ? emRota : entregues;
 
@@ -332,8 +394,12 @@ function MotoboyContent() {
     const acquire = async () => {
       if (document.visibilityState !== "visible") return;
       try {
+        if (sentinel) {
+          void sentinel.release().catch(() => undefined);
+          sentinel = null;
+        }
         const s = await wl.request("screen");
-        if (cancelled) void s.release();
+        if (cancelled) void s.release().catch(() => undefined);
         else sentinel = s;
       } catch {
         // sem suporte / bateria fraca
@@ -368,6 +434,7 @@ function MotoboyContent() {
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setDriverGpsErrorReason("unavailable");
       setDriverGpsStatus("error");
       return;
     }
@@ -376,24 +443,49 @@ function MotoboyContent() {
       (pos) => {
         const driverLat = pos.coords.latitude;
         const driverLng = pos.coords.longitude;
-        const accuracy = Math.round(pos.coords.accuracy);
-        setDriverGpsAccuracy(accuracy);
+        if (!Number.isFinite(driverLat) || !Number.isFinite(driverLng)) return;
 
-        if (accuracy > MAX_DRIVER_GPS_ACCURACY_METERS) {
+        const accuracy =
+          Number.isFinite(pos.coords.accuracy) && pos.coords.accuracy > 0
+            ? Math.round(pos.coords.accuracy)
+            : null;
+
+        if (accuracy !== null && accuracy > MAX_DRIVER_GPS_ACCURACY_METERS) {
+          driverLiveCoordsRef.current = null;
+          lastUiGpsRef.current = null;
+          setDriverGpsAccuracy(accuracy);
+          setDriverGpsErrorReason(null);
           setDriverGpsStatus("low_accuracy");
           return;
         }
 
         const nextCoords = { lat: driverLat, lng: driverLng };
-        driverLiveCoordsRef.current = { ...nextCoords, accuracy };
-        setDriverLiveSnapshot(driverLat, driverLng, accuracy);
-        setDriverLiveCoords(nextCoords);
-        setDriverGpsStatus("active");
+        driverLiveCoordsRef.current = {
+          ...nextCoords,
+          ...(accuracy !== null ? { accuracy } : {}),
+        };
+        setDriverLiveSnapshot(driverLat, driverLng, accuracy ?? undefined);
+
+        const nowMs = Date.now();
+        const prevUi = lastUiGpsRef.current;
+        const movedEnoughForUi =
+          !prevUi ||
+          driverGpsStatusRef.current !== "active" ||
+          nowMs - prevUi.at >= GPS_UI_THROTTLE_MS ||
+          haversineMeters(prevUi.lat, prevUi.lng, driverLat, driverLng) >= GPS_UI_MIN_MOVE_METERS;
+
+        if (movedEnoughForUi) {
+          lastUiGpsRef.current = { lat: driverLat, lng: driverLng, at: nowMs };
+          setDriverGpsAccuracy(accuracy);
+          setDriverGpsErrorReason(null);
+          setDriverLiveCoords(nextCoords);
+          setDriverGpsStatus("active");
+        }
 
         const currentRoute = emRotaRef.current;
         if (currentRoute.length === 0) return;
 
-        updateActiveDeliveriesDriverLocation(driverLat, driverLng, accuracy);
+        updateActiveDeliveriesDriverLocation(driverLat, driverLng, accuracy ?? undefined);
 
         const currentGeo = geocodedCoordsRef.current;
         for (const order of currentRoute) {
@@ -409,10 +501,10 @@ function MotoboyContent() {
             order.cliente.localizacaoPrecisa || currentGeo[order.id],
           );
           const coords = getOrderCoords(order, currentGeo);
-          const sameAsAdega =
-            Math.abs(coords.lat - ADEGA_ORIGIN.lat) < 0.0001 &&
-            Math.abs(coords.lng - ADEGA_ORIGIN.lng) < 0.0001;
-          if (!hasExactOrGeocoded && sameAsAdega) continue;
+          if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) continue;
+          if (!hasExactOrGeocoded && isAdegaFallbackCoords(coords.lat, coords.lng, order.cliente.endereco)) {
+            continue;
+          }
 
           const distMeters = Math.round(
             haversineMeters(driverLat, driverLng, coords.lat, coords.lng),
@@ -426,11 +518,26 @@ function MotoboyContent() {
           }
         }
       },
-      () => {
-        driverLiveCoordsRef.current = null;
-        setDriverLiveCoords(null);
-        clearDriverLiveSnapshot();
-        setDriverGpsStatus("error");
+      (err) => {
+        const reason =
+          err?.code === 1
+            ? "permission_denied"
+            : err?.code === 3
+              ? "timeout"
+              : "unavailable";
+        const isPermissionDenied = reason === "permission_denied";
+        const hasRecentFix =
+          lastUiGpsRef.current !== null &&
+          Date.now() - lastUiGpsRef.current.at <= GPS_STALE_ERROR_MS;
+
+        setDriverGpsErrorReason(reason);
+        if (isPermissionDenied || !hasRecentFix) {
+          driverLiveCoordsRef.current = null;
+          lastUiGpsRef.current = null;
+          setDriverLiveCoords(null);
+          clearDriverLiveSnapshot();
+          setDriverGpsStatus("error");
+        }
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
@@ -455,8 +562,19 @@ function MotoboyContent() {
                 <h1 className="font-display text-base font-extrabold tracking-tight whitespace-nowrap sm:text-lg">
                   App do Motoboy
                 </h1>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> Online
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${
+                    isOnline
+                      ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                      : "border-destructive/40 bg-destructive/15 text-destructive"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isOnline ? "animate-pulse bg-emerald-400" : "bg-destructive"
+                    }`}
+                  />{" "}
+                  {isOnline ? "Online" : "Offline"}
                 </span>
               </div>
               <p className="truncate text-[11px] text-muted-foreground sm:whitespace-normal">
@@ -468,13 +586,13 @@ function MotoboyContent() {
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:justify-end">
             <Link
               to="/pedidos"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-1.5 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3.5 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25"
             >
               <span>Separar Pedidos</span>
             </Link>
             <Link
               to="/"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
             >
               <Store className="h-3.5 w-3.5 text-primary" />
               <span>Ver Loja</span>
@@ -544,7 +662,7 @@ function MotoboyContent() {
       </header>
 
       {toast && (
-        <div role="status" className="mx-auto mt-3.5 max-w-2xl px-4">
+        <div role="status" aria-live="polite" className="mx-auto mt-3.5 max-w-2xl px-4">
           <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
             <span>{toast}</span>
@@ -553,6 +671,17 @@ function MotoboyContent() {
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
+        {!isOnline && (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 rounded-2xl border border-destructive/45 bg-destructive/15 px-3.5 py-3 text-xs font-bold text-destructive"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>
+              Sem conexão com a internet — novos pedidos, confirmação de entrega e GPS ao vivo serão sincronizados quando o sinal voltar.
+            </span>
+          </div>
+        )}
         {notifSupported && notifPerm === "default" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
             <span className="font-semibold text-amber-200">
@@ -561,7 +690,7 @@ function MotoboyContent() {
             <button
               type="button"
               onClick={() => void requestNotifs()}
-              className="adega-btn-primary inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
+              className="adega-btn-primary inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-2 text-[11px] font-black"
             >
               <Bell className="h-3.5 w-3.5" />
               <span>Ligar avisos</span>
@@ -590,7 +719,11 @@ function MotoboyContent() {
                   ? `📍 Na Adega da Vila • GPS ao vivo ativo${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""}${hasActiveRoute ? " (cliente vendo sua posição)" : ""}`
                   : `🛵 GPS ao vivo ativo${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""}${hasActiveRoute ? " • cliente vendo onde você está" : ""}`
                 : driverGpsStatus === "error"
-                  ? "⚠️ Ative a localização (GPS) do celular para o cliente saber onde você está no mapa"
+                  ? driverGpsErrorReason === "permission_denied"
+                    ? "⚠️ Permissão de GPS negada — libere a localização do site nas configurações do navegador e toque em Atualizar GPS"
+                    : driverGpsErrorReason === "timeout"
+                      ? "⚠️ Sinal de GPS demorou para responder — vá para área aberta ou toque em Atualizar GPS"
+                      : "⚠️ Ative a localização (GPS) do celular para o cliente saber onde você está no mapa"
                   : driverGpsStatus === "low_accuracy"
                     ? `📡 Sinal GPS fraco${driverGpsAccuracy ? ` (±${driverGpsAccuracy}m)` : ""} — ative a precisão alta do celular; rotas no Maps usam sua posição atual.`
                     : "📡 Conectando GPS do motoboy..."}
@@ -599,7 +732,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => setGpsRetryCount((c) => c + 1)}
-                className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-black shadow-sm ${driverGpsStatus === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black"}`}
+                className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-[11px] font-black shadow-sm ${driverGpsStatus === "error" ? "bg-destructive text-destructive-foreground" : "bg-amber-500 text-black"}`}
               >
                 Atualizar GPS
               </button>
@@ -622,7 +755,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => handleTabChange("em_rota")}
-                className="rounded-xl border border-amber-500/40 bg-background/80 px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary"
+                className="min-h-[40px] rounded-xl border border-amber-500/40 bg-background/80 px-3.5 py-2 text-[11px] font-extrabold text-foreground transition hover:border-primary"
               >
                 Ver Rota ({emRota.length})
               </button>
@@ -630,7 +763,7 @@ function MotoboyContent() {
                 href={fullRouteMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="adega-btn-emerald inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-black"
+                className="adega-btn-emerald inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3.5 py-2 text-[11px] font-black"
               >
                 <Navigation className="h-3.5 w-3.5" />
                 <span>Abrir Maps</span>
@@ -671,7 +804,7 @@ function MotoboyContent() {
                 )
               </p>
               {emRota.map((stop, stopIdx) => {
-                const km = getOrderDistanceKm(stop, geocodedCoords);
+                const km = getOrderDistanceKm(stop, geocodedCoords, originForSort);
                 return (
                   <div
                     key={`overview-${stop.id}`}
@@ -734,7 +867,7 @@ function MotoboyContent() {
                 <button
                   type="button"
                   onClick={() => setConfirmClearCancelled(false)}
-                  className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                  className="min-h-[40px] rounded-xl border bg-background px-3.5 py-2 text-[11px] font-bold text-foreground"
                 >
                   Não
                 </button>
@@ -745,7 +878,7 @@ function MotoboyContent() {
                     setConfirmClearCancelled(false);
                     notify("Pedidos cancelados excluídos da tela.");
                   }}
-                  className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                  className="min-h-[40px] rounded-xl bg-destructive px-3.5 py-2 text-[11px] font-extrabold text-destructive-foreground"
                 >
                   Sim, limpar todos
                 </button>
@@ -754,7 +887,7 @@ function MotoboyContent() {
               <button
                 type="button"
                 onClick={() => setConfirmClearCancelled(true)}
-                className="inline-flex items-center gap-1 rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground transition hover:brightness-110"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-destructive px-3.5 py-2 text-[11px] font-extrabold text-destructive-foreground transition hover:brightness-110"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Limpar cancelados</span>
@@ -1047,13 +1180,13 @@ function MotoboyContent() {
                             }
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
+                            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-foreground transition hover:border-primary/60 hover:bg-white/[0.08]"
                           >
                             <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
                             <span>WhatsApp Cliente</span>
                           </a>
                         ) : (
-                          <span className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] py-2.5 text-xs font-bold text-muted-foreground opacity-60">
+                          <span className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] py-2.5 text-xs font-bold text-muted-foreground opacity-60">
                             <MessageCircle className="h-3.5 w-3.5" />
                             <span>Sem WhatsApp</span>
                           </span>
@@ -1067,7 +1200,7 @@ function MotoboyContent() {
                               `Status do pedido ${order.codigo} atualizado — toque em WhatsApp Cliente para avisar.`,
                             );
                           }}
-                          className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
+                          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 py-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25 disabled:opacity-60"
                         >
                           <MapPin className="h-3.5 w-3.5" />
                           <span>
@@ -1079,9 +1212,20 @@ function MotoboyContent() {
                       </div>
 
                       {confirmDeliverId === order.id && (
-                        <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center text-[11px] font-bold text-emerald-200">
-                          Confirma que entregou o pedido {order.codigo} para {order.cliente.nome}?
-                        </p>
+                        <div className="space-y-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center text-[11px] font-bold text-emerald-200">
+                          <p>
+                            Confirma que entregou o pedido {order.codigo} para {order.cliente.nome}?
+                          </p>
+                          {order.pagamento?.status !== "PAGO" && (
+                            <p className="text-amber-300">
+                              {order.metodoPgto === "PAGAR_NA_ENTREGA"
+                                ? `Confira se recebeu ${brl(order.total)}${trocoPara ? ` (troco levado: ${brl(trocoLevar)})` : " (dinheiro ou maquininha)"}.`
+                                : order.metodoPgto === "CARTAO_DEBITO" || order.metodoPgto === "CARTAO_CREDITO"
+                                  ? `Confira se cobrou ${brl(order.total)} na maquininha (${order.metodoPgto === "CARTAO_DEBITO" ? "Débito" : "Crédito"}).`
+                                  : `Confira o pagamento PIX de ${brl(order.total)} antes de concluir.`}
+                            </p>
+                          )}
+                        </div>
                       )}
                       <button
                         type="button"
@@ -1095,10 +1239,7 @@ function MotoboyContent() {
                           updateOrderDistance(order.id, 0);
                           const nextStop = remaining[0];
                           if (nextStop) {
-                            notify(
-                              `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`,
-                            );
-                            window.open(
+                            const opened = window.open(
                               buildMapsDirectionsUrl(
                                 nextStop,
                                 driverOriginParam,
@@ -1106,6 +1247,11 @@ function MotoboyContent() {
                               ),
                               "_blank",
                               "noopener,noreferrer",
+                            );
+                            notify(
+                              opened
+                                ? `Entrega ${order.codigo} concluída! Iniciando próxima rota: ${nextStop.codigo}`
+                                : `Entrega ${order.codigo} concluída! Toque em "Abrir no Maps" no pedido ${nextStop.codigo} para abrir a próxima rota.`,
                             );
                           } else if (novos.length > 0) {
                             handleTabChange("novos");
@@ -1119,7 +1265,7 @@ function MotoboyContent() {
                             );
                           }
                         }}
-                        className="adega-btn-emerald flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
+                        className="adega-btn-emerald flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-xs font-black"
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         <span>
@@ -1134,7 +1280,7 @@ function MotoboyContent() {
                         <button
                           type="button"
                           onClick={() => setConfirmDeliverId(null)}
-                          className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2 text-[11px] font-bold text-muted-foreground"
+                          className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-[11px] font-bold text-muted-foreground"
                         >
                           Ainda não entreguei
                         </button>
@@ -1152,7 +1298,7 @@ function MotoboyContent() {
                           <button
                             type="button"
                             onClick={() => setConfirmCancelId(null)}
-                            className="rounded-xl border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
+                            className="min-h-[40px] rounded-xl border bg-background px-3.5 py-2 text-[11px] font-bold text-foreground"
                           >
                             Não
                           </button>
@@ -1170,7 +1316,7 @@ function MotoboyContent() {
                               }
                               notify(`Entrega ${order.codigo} cancelada.`);
                             }}
-                            className="rounded-xl bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
+                            className="min-h-[40px] rounded-xl bg-destructive px-3.5 py-2 text-[11px] font-extrabold text-destructive-foreground"
                           >
                             Sim, cancelar
                           </button>
@@ -1179,7 +1325,7 @@ function MotoboyContent() {
                         <button
                           type="button"
                           onClick={() => setConfirmCancelId(order.id)}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
+                          className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
                         >
                           <XCircle className="h-4 w-4" />
                           <span>Cancelar Entrega</span>
@@ -1209,7 +1355,7 @@ function MotoboyContent() {
                           </>
                         )}
                       </span>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
                         {/* Só permite reabrir entregas concluídas, NUNCA pedidos cancelados/estornados */}
                         {isDelivered &&
                           (confirmReopenId === order.id ? (
@@ -1218,7 +1364,7 @@ function MotoboyContent() {
                               <button
                                 type="button"
                                 onClick={() => setConfirmReopenId(null)}
-                                className="rounded-lg border bg-background px-2 py-1 text-[10px] font-bold text-foreground"
+                                className="min-h-[38px] rounded-lg border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
                               >
                                 Não
                               </button>
@@ -1231,7 +1377,7 @@ function MotoboyContent() {
                                   handleTabChange("em_rota");
                                   notify(`Pedido ${order.codigo} reaberto em rota.`);
                                 }}
-                                className="rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-extrabold text-black"
+                                className="min-h-[38px] rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-extrabold text-black"
                               >
                                 Sim, reabrir
                               </button>
@@ -1240,9 +1386,9 @@ function MotoboyContent() {
                             <button
                               type="button"
                               onClick={() => setConfirmReopenId(order.id)}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
                             >
-                              <RotateCcw className="h-3 w-3" /> Reabrir rota
+                              <RotateCcw className="h-3.5 w-3.5" /> Reabrir rota
                             </button>
                           ))}
                         {confirmDeleteId === order.id ? (
@@ -1250,7 +1396,7 @@ function MotoboyContent() {
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-lg border bg-background px-2 py-1 text-[10px] font-bold text-foreground"
+                              className="min-h-[38px] rounded-lg border bg-background px-3 py-1.5 text-[11px] font-bold text-foreground"
                             >
                               Não
                             </button>
@@ -1261,7 +1407,7 @@ function MotoboyContent() {
                                 setConfirmDeleteId(null);
                                 notify(`Pedido ${order.codigo} excluído.`);
                               }}
-                              className="rounded-lg bg-destructive px-2 py-1 text-[10px] font-extrabold text-destructive-foreground"
+                              className="min-h-[38px] rounded-lg bg-destructive px-3 py-1.5 text-[11px] font-extrabold text-destructive-foreground"
                             >
                               Sim, excluir
                             </button>
@@ -1270,9 +1416,9 @@ function MotoboyContent() {
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(order.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-destructive/15 px-2 py-1 text-[11px] font-bold text-destructive transition hover:bg-destructive/25"
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-destructive/15 px-3 py-1.5 text-[11px] font-bold text-destructive transition hover:bg-destructive/25"
                           >
-                            <Trash2 className="h-3 w-3" /> Excluir
+                            <Trash2 className="h-3.5 w-3.5" /> Excluir
                           </button>
                         )}
                       </div>
@@ -1310,7 +1456,7 @@ function MotoboyContent() {
                                 });
                                 notify(`Reenviando estorno do pedido ${order.codigo}...`);
                               }}
-                              className="rounded-lg border border-destructive/40 bg-background/80 px-2.5 py-1 text-[10px] font-extrabold text-foreground transition hover:border-primary hover:text-primary"
+                              className="min-h-[38px] rounded-lg border border-destructive/40 bg-background/80 px-3 py-1.5 text-[11px] font-extrabold text-foreground transition hover:border-primary hover:text-primary"
                             >
                               Tentar estornar novamente
                             </button>

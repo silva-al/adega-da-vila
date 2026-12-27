@@ -13,6 +13,9 @@ const LOGIN_WINDOW_MS = 15 * 60_000; // 15 minutos
 const LOGIN_MAX_ATTEMPTS = 5;
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const MAX_LOGIN_ATTEMPTS_BUCKETS = 2000;
+let ephemeralSigningSecret: string | null = null;
+let warnedEphemeralSecret = false;
 
 export function readServerEnv(env: EnvLike, key: string): string {
   const fromBinding = env && typeof env[key] === "string" ? (env[key] as string) : "";
@@ -23,21 +26,28 @@ export function readServerEnv(env: EnvLike, key: string): string {
   return "";
 }
 
-export function getTrustedClientIp(request: Request): string {
-  return (
-    request.headers.get("cf-connecting-ip")?.trim() ||
-    request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "anon"
-  );
+export function getTrustedClientIp(request: Request, env?: EnvLike): string {
+  const isVercel = readServerEnv(env, "VERCEL") === "1";
+  const raw = isVercel
+    ? request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("cf-connecting-ip")?.trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      ""
+    : request.headers.get("cf-connecting-ip")?.trim() ||
+      request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "";
+  const sanitized = (raw.split(/[;,\s]/)[0] ?? "").replace(/[^a-fA-F0-9:.]/g, "").slice(0, 64);
+  return sanitized || "anon";
 }
 
 export function timingSafeEqualStrings(a: string, b: string): boolean {
   const encoder = new TextEncoder();
   const aBytes = encoder.encode(a);
   const bBytes = encoder.encode(b);
-  const maxLen = Math.max(aBytes.length, bBytes.length);
+  const maxLen = Math.max(aBytes.length, bBytes.length, 64);
   let diff = aBytes.length ^ bBytes.length;
   for (let i = 0; i < maxLen; i++) {
     diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
@@ -82,12 +92,24 @@ export async function hmacSha256Hex(secret: string, message: string): Promise<st
 }
 
 function getSigningSecret(env: EnvLike): string {
-  return (
+  const configured =
     readServerEnv(env, "AUTH_SESSION_SECRET") ||
     readServerEnv(env, "MP_WEBHOOK_SECRET") ||
-    readServerEnv(env, "MP_ACCESS_TOKEN") ||
-    "adega-dev-fallback-configure-auth-session-secret"
-  );
+    readServerEnv(env, "MP_ACCESS_TOKEN");
+  if (configured) return configured;
+
+  if (!ephemeralSigningSecret) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    ephemeralSigningSecret = bytesToHex(bytes);
+    if (!warnedEphemeralSecret) {
+      warnedEphemeralSecret = true;
+      console.warn(
+        "[auth] AUTH_SESSION_SECRET ausente; usando segredo efêmero CSPRNG para esta instância.",
+      );
+    }
+  }
+  return ephemeralSigningSecret;
 }
 
 export function getExpectedPinForRole(env: EnvLike, role: StaffRole): string {
@@ -141,7 +163,8 @@ export async function createStaffSessionToken(env: EnvLike, role: StaffRole): Pr
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = toBase64Url(JSON.stringify(payload));
-  const sig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}`);
+  const pinBinding = getExpectedPinForRole(env, role);
+  const sig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}:${pinBinding}`);
   return `${encoded}.${sig}`;
 }
 
@@ -155,24 +178,27 @@ export async function verifyStaffSession(
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
-  if (!encoded || !sig) return null;
-  const expectedSig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}`);
-  if (!timingSafeEqualStrings(sig, expectedSig)) return null;
+  if (!encoded || !sig || !/^[0-9a-f]{64}$/i.test(sig)) return null;
   const decoded = fromBase64Url(encoded);
   if (!decoded) return null;
+  let parsed: Partial<StaffSession>;
   try {
-    const parsed = JSON.parse(decoded) as Partial<StaffSession>;
-    if (
-      (parsed.role !== "admin" && parsed.role !== "pedidos" && parsed.role !== "motoboy") ||
-      typeof parsed.exp !== "number" ||
-      parsed.exp < Math.floor(Date.now() / 1000)
-    ) {
-      return null;
-    }
-    return { role: parsed.role, exp: parsed.exp };
+    parsed = JSON.parse(decoded) as Partial<StaffSession>;
   } catch {
     return null;
   }
+  if (
+    (parsed.role !== "admin" && parsed.role !== "pedidos" && parsed.role !== "motoboy") ||
+    typeof parsed.exp !== "number" ||
+    !Number.isFinite(parsed.exp) ||
+    parsed.exp < Math.floor(Date.now() / 1000)
+  ) {
+    return null;
+  }
+  const pinBinding = getExpectedPinForRole(env, parsed.role);
+  const expectedSig = await hmacSha256Hex(getSigningSecret(env), `session:${encoded}:${pinBinding}`);
+  if (!timingSafeEqualStrings(sig, expectedSig)) return null;
+  return { role: parsed.role, exp: parsed.exp };
 }
 
 export function sessionHasRoleAccess(session: StaffSession | null, required: StaffRole): boolean {
@@ -365,8 +391,12 @@ export async function resolveAuthoritativeCustomerUid(
 }
 
 export function validateSameOrigin(request: Request, env: EnvLike): boolean {
+  const fetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (fetchSite === "cross-site") return false;
+
   const origin = request.headers.get("origin");
-  if (!origin) return true; // requisições server-to-server ou same-origin sem header Origin
+  const referer = request.headers.get("referer");
+  if (!origin && !referer) return true; // requisições server-to-server ou same-origin sem headers de navegador
   try {
     const reqUrl = new URL(request.url);
     const allowedOrigins = new Set<string>([reqUrl.origin]);
@@ -381,24 +411,34 @@ export function validateSameOrigin(request: Request, env: EnvLike): boolean {
     allowedOrigins.add("https://adegadavila19.com.br");
     allowedOrigins.add("https://www.adegadavila19.com.br");
     allowedOrigins.add("https://adega-da-vila.vercel.app");
-    return allowedOrigins.has(origin);
+    if (origin) {
+      return allowedOrigins.has(origin);
+    }
+    if (referer) {
+      return allowedOrigins.has(new URL(referer).origin);
+    }
+    return false;
   } catch {
     return false;
   }
 }
 
-function checkLoginRateLimit(request: Request): boolean {
+function checkLoginRateLimit(request: Request, env?: EnvLike): boolean {
   // Chave unificada por IP impede multiplicador de tentativas alternando roles (admin/pedidos/motoboy)
-  const key = `${getTrustedClientIp(request)}:login`;
+  const key = `${getTrustedClientIp(request, env)}:login`;
   const now = Date.now();
   const entry = loginAttempts.get(key);
   if (!entry || now >= entry.resetAt) {
-    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
     if (loginAttempts.size > 500) {
       for (const [k, v] of loginAttempts) {
         if (now >= v.resetAt) loginAttempts.delete(k);
       }
     }
+    if (loginAttempts.size >= MAX_LOGIN_ATTEMPTS_BUCKETS) {
+      const oldestKey = loginAttempts.keys().next().value;
+      if (oldestKey !== undefined) loginAttempts.delete(oldestKey);
+    }
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
     return true;
   }
   entry.count += 1;
@@ -492,7 +532,7 @@ export async function handleAuthApi(request: Request, env: EnvLike): Promise<Res
     const role: StaffRole = isValidRole(body.role) ? body.role : "admin";
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
 
-    if (!checkLoginRateLimit(request)) {
+    if (!checkLoginRateLimit(request, env)) {
       return jsonResponse(
         { ok: false, error: "Muitas tentativas incorretas. Aguarde 15 minutos e tente novamente." },
         429,

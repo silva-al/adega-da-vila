@@ -18,7 +18,13 @@ const DESCRIPTION_LENGTH_LIMIT = 8_000;
 function redactSensitiveText(text: string): string {
   return text
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
-    .replace(/APP_USR-[A-Za-z0-9-]+/gi, "APP_USR-[REDACTED]")
+    .replace(/(?:APP_USR|TEST)-[A-Za-z0-9-]+/g, "[MP_TOKEN_REDACTED]")
+    .replace(/(?:sbp|sb_secret)_[A-Za-z0-9_-]+/g, "[SB_SECRET_REDACTED]")
+    .replace(
+      /(adega_staff_session|adega_customer_refunds|adega_customer_uid)=[^;\s]+/gi,
+      "$1=[REDACTED]",
+    )
+    .replace(/(apikey|authorization|x-signature)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]")
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[JWT_REDACTED]")
     .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF_REDACTED]");
 }
@@ -63,6 +69,7 @@ function isErrorLike(value: unknown): value is Error {
 const originalConsoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
   const expanded = args.map((arg) => {
+    if (typeof arg === "string") return redactSensitiveText(arg);
     if (!isErrorLike(arg)) return arg;
     record(arg);
     return describeError(arg);

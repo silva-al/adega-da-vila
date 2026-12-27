@@ -22,6 +22,7 @@ import {
   brl,
   cancelOrderDelivery,
   deleteOrder,
+  ORDER_SYNC_ERROR_EVENT,
   releaseOrderFromStore,
   useStore,
   type Pedido,
@@ -53,6 +54,23 @@ export const Route = createFileRoute("/pedidos")({
   component: SepararPedidosPage,
 });
 
+function subtractCurrency(a: number, b: number): number {
+  return Math.max(0, Math.round((a - b) * 100) / 100);
+}
+
+function multiplyCurrency(price: number, qty: number): number {
+  return Math.round(price * qty * 100) / 100;
+}
+
+function shouldRefundOnlineOrder(order: Pedido): boolean {
+  return (
+    order.metodoPgto !== "PAGAR_NA_ENTREGA" &&
+    order.metodoPgto !== "WHATSAPP" &&
+    order.pagamento?.gateway === "MERCADO_PAGO" &&
+    (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId))
+  );
+}
+
 function formatPaymentLabel(order: Pedido): string {
   if (order.pagamento?.status === "PAGO") {
     const tipo =
@@ -64,11 +82,12 @@ function formatPaymentLabel(order: Pedido): string {
     return `Pago Online (${tipo})`;
   }
   if (order.metodoPgto === "PAGAR_NA_ENTREGA") {
-    if (typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0) {
-      const troco = Math.max(0, order.cliente.trocoPara - order.total);
-      return `Dinheiro • Troco p/ ${brl(order.cliente.trocoPara)} (levar ${brl(troco)})`;
+    const trocoPara = order.cliente?.trocoPara;
+    if (typeof trocoPara === "number" && trocoPara > 0) {
+      const troco = subtractCurrency(trocoPara, order.total);
+      return `Dinheiro • Troco p/ ${brl(trocoPara)} (levar ${brl(troco)})`;
     }
-    if (order.cliente.trocoPara === 0) {
+    if (trocoPara === 0) {
       return "Cobrar na Entrega (Sem troco / Maquininha)";
     }
     return "Cobrar na Entrega (Maquininha / Dinheiro)";
@@ -108,7 +127,7 @@ function SepararPedidosContent() {
     () => new Map((products ?? []).map((p) => [p.id, p])),
     [products],
   );
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone: "success" | "error" } | null>(null);
   const [releasingIds, setReleasingIds] = useState<Record<string, boolean>>({});
   const [checkedItemsByOrder, setCheckedItemsByOrder] = useState<
     Record<string, Record<number, boolean>>
@@ -119,6 +138,8 @@ function SepararPedidosContent() {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
+  const releasingIdsRef = useRef<Set<string>>(new Set());
+  const cancellingIdsRef = useRef<Set<string>>(new Set());
   const knownPaidOrderIdsRef = useRef<Set<string>>(new Set());
   const mountedAtRef = useRef(Date.now());
 
@@ -128,35 +149,20 @@ function SepararPedidosContent() {
       setNotifPerm(window.Notification.permission);
     }
     const tick = window.setInterval(() => setNow(Date.now()), 30000);
-    const handleCancelOrDelete = (order: Pedido) => {
-    const hasOnlinePayment =
-      order.metodoPgto !== "PAGAR_NA_ENTREGA" &&
-      order.metodoPgto !== "WHATSAPP" &&
-      order.pagamento?.gateway === "MERCADO_PAGO" &&
-      (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
+    const onOrderSyncError = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ orderId?: string; message?: string }>).detail;
+      const msg = detail?.message?.trim()
+        ? `Falha ao sincronizar pedido: ${detail.message.trim()}`
+        : "Falha ao sincronizar pedido com o servidor. Verifique sua conexão.";
+      setToast({ msg, tone: "error" });
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
+    };
+    window.addEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
 
-    setConfirmCancelId(null);
-    setExpandedOrderId((prev) => (prev === order.id ? null : prev));
-    setCheckedItemsByOrder((prev) => {
-      const next = { ...prev };
-      delete next[order.id];
-      return next;
-    });
-
-    if (hasOnlinePayment) {
-      cancelOrderDelivery(order.id, {
-        cancelledBy: "LOJA",
-        reason: "Cancelado pela Adega a pedido do cliente",
-      });
-      notify(`Pedido ${order.codigo} cancelado e estorno automático solicitado!`);
-    } else {
-      deleteOrder(order.id);
-      notify(`Pedido ${order.codigo} cancelado e excluído!`);
-    }
-  };
-
-  return () => {
+    return () => {
       window.clearInterval(tick);
+      window.removeEventListener(ORDER_SYNC_ERROR_EVENT, onOrderSyncError);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -166,13 +172,19 @@ function SepararPedidosContent() {
     try {
       const p = await window.Notification.requestPermission();
       setNotifPerm(p);
+      if (p === "granted") {
+        playOrderAlertSound();
+        notify("Avisos sonoros e notificações ativados!");
+      } else if (p === "denied") {
+        notify("Notificações bloqueadas no navegador.", "error");
+      }
     } catch {
       // ignore
     }
   };
 
-  const notify = (msg: string) => {
-    setToast(msg);
+  const notify = (msg: string, tone: "success" | "error" = "success") => {
+    setToast({ msg, tone });
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
@@ -180,12 +192,42 @@ function SepararPedidosContent() {
   // Mostra apenas os pedidos prontos para a dona da adega separar (status === "PENDENTE" e pagos / pagar na entrega)
   const paraSeparar = useMemo(
     () =>
-      orders
+      (orders ?? [])
         .filter((o) => o.status === "PENDENTE" && isOrderReadyForStorePreparation(o))
         // mais antigo primeiro: quem pediu antes é atendido antes
         .sort((a, b) => (Date.parse(a.criadoEm) || 0) - (Date.parse(b.criadoEm) || 0)),
     [orders],
   );
+
+  useEffect(() => {
+    const activeIds = new Set(paraSeparar.map((o) => o.id));
+    for (const id of releasingIdsRef.current) {
+      if (!activeIds.has(id)) releasingIdsRef.current.delete(id);
+    }
+    for (const id of cancellingIdsRef.current) {
+      if (!activeIds.has(id)) cancellingIdsRef.current.delete(id);
+    }
+    setReleasingIds((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.every((id) => activeIds.has(id))) return prev;
+      const next: Record<string, boolean> = {};
+      for (const id of keys) {
+        if (activeIds.has(id)) next[id] = prev[id]!;
+      }
+      return next;
+    });
+    setCheckedItemsByOrder((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.every((id) => activeIds.has(id))) return prev;
+      const next: Record<string, Record<number, boolean>> = {};
+      for (const id of keys) {
+        if (activeIds.has(id)) next[id] = prev[id]!;
+      }
+      return next;
+    });
+    setConfirmCancelId((prev) => (prev && !activeIds.has(prev) ? null : prev));
+    setExpandedOrderId((prev) => (prev && !activeIds.has(prev) ? null : prev));
+  }, [paraSeparar]);
 
   useEffect(() => {
     // Janela de aquecimento: a lista vai de vazia -> cache -> servidor ao abrir a página.
@@ -202,12 +244,12 @@ function SepararPedidosContent() {
     playOrderAlertSound();
     sendBrowserNotification(
       `🍺 Novo pedido para separar • ${latest.codigo}`,
-      `${latest.cliente.nome} — ${brl(latest.total)} (${formatPaymentLabel(latest)})`,
+      `${latest.cliente?.nome ?? "Cliente"} — ${brl(latest.total)} (${formatPaymentLabel(latest)})`,
       `adega-pedidos-${latest.id}`,
     );
     notify(
       newlyArrived.length === 1
-        ? `Novo pedido pago chegou: ${latest.codigo} (${latest.cliente.nome})!`
+        ? `Novo pedido pago chegou: ${latest.codigo} (${latest.cliente?.nome ?? "Cliente"})!`
         : `${newlyArrived.length} novos pedidos chegaram para separar!`,
     );
   }, [paraSeparar]);
@@ -226,30 +268,31 @@ function SepararPedidosContent() {
   };
 
   const handleRelease = (order: Pedido) => {
-    if (releasingIds[order.id]) return;
+    if (releasingIdsRef.current.has(order.id) || releasingIds[order.id]) return;
+    const itens = Array.isArray(order.itens) ? order.itens : [];
     const checkedMap = checkedItemsByOrder[order.id] ?? {};
     const allChecked =
-      order.itens.length > 0 && order.itens.every((_, idx) => Boolean(checkedMap[idx]));
+      itens.length > 0 && itens.every((_, idx) => Boolean(checkedMap[idx]));
     if (!allChecked) {
-      notify("Confira e marque todos os itens do pedido antes de enviar para o motoboy.");
+      notify("Confira e marque todos os itens do pedido antes de enviar para o motoboy.", "error");
       return;
     }
+    releasingIdsRef.current.add(order.id);
     setReleasingIds((prev) => ({ ...prev, [order.id]: true }));
     const released = releaseOrderFromStore(order.id);
     if (!released) {
+      releasingIdsRef.current.delete(order.id);
       setReleasingIds((prev) => {
         const next = { ...prev };
         delete next[order.id];
         return next;
       });
-      notify(`Pedido ${order.codigo} não pôde ser enviado (pagamento pendente ou já alterado).`);
+      notify(
+        `Pedido ${order.codigo} não pôde ser enviado (pagamento pendente ou já alterado).`,
+        "error",
+      );
       return;
     }
-    setReleasingIds((prev) => {
-      const next = { ...prev };
-      delete next[order.id];
-      return next;
-    });
     setCheckedItemsByOrder((prev) => {
       const next = { ...prev };
       delete next[order.id];
@@ -260,11 +303,9 @@ function SepararPedidosContent() {
   };
 
   const handleCancelOrDelete = (order: Pedido) => {
-    const hasOnlinePayment =
-      order.metodoPgto !== "PAGAR_NA_ENTREGA" &&
-      order.metodoPgto !== "WHATSAPP" &&
-      order.pagamento?.gateway === "MERCADO_PAGO" &&
-      (order.pagamento?.status === "PAGO" || Boolean(order.pagamento?.externalPaymentId));
+    if (cancellingIdsRef.current.has(order.id)) return;
+    cancellingIdsRef.current.add(order.id);
+    const hasOnlinePayment = shouldRefundOnlineOrder(order);
 
     setConfirmCancelId(null);
     setExpandedOrderId((prev) => (prev === order.id ? null : prev));
@@ -336,17 +377,27 @@ function SepararPedidosContent() {
       </header>
 
       {toast && (
-        <div role="status" className="mx-auto mt-3.5 max-w-2xl px-4">
-          <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{toast}</span>
+        <div role="status" aria-live="polite" className="mx-auto mt-3.5 max-w-2xl px-4">
+          <div
+            className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs font-bold shadow-lg backdrop-blur-md ${
+              toast.tone === "error"
+                ? "border-destructive/45 bg-destructive/15 text-destructive"
+                : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+            }`}
+          >
+            {toast.tone === "error" ? (
+              <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            )}
+            <span>{toast.msg}</span>
           </div>
         </div>
       )}
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 pt-5">
         {notifSupported && notifPerm === "default" && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-col items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
             <span className="font-semibold text-amber-200">
               Ative os avisos sonoros e notificações para saber na hora quando cair um pedido pago.
             </span>
@@ -379,15 +430,20 @@ function SepararPedidosContent() {
           </div>
         ) : (
           paraSeparar.map((order) => {
+            const itens = Array.isArray(order.itens) ? order.itens : [];
             const checkedMap = checkedItemsByOrder[order.id] ?? {};
-            const checkedCount = order.itens.filter((_, idx) => Boolean(checkedMap[idx])).length;
-            const totalItems = order.itens.length;
+            const checkedCount = itens.filter((_, idx) => Boolean(checkedMap[idx])).length;
+            const totalItems = itens.length;
             const progressPct = totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
             const isExpanded = expandedOrderId === order.id;
-            const itemsPreview = order.itens
+            const itemsPreview = itens
               .map((it) => `${it.qty}x ${it.name}`)
               .join(" • ");
-            const totalUnits = order.itens.reduce((acc, it) => acc + it.qty, 0);
+            const totalUnits = itens.reduce((acc, it) => acc + it.qty, 0);
+            const isRefundableOnline = shouldRefundOnlineOrder(order);
+            const clientName = order.cliente?.nome ?? "Cliente";
+            const clientAddress = order.cliente?.endereco ?? "Endereço não informado";
+            const clientTrocoPara = order.cliente?.trocoPara;
 
             return (
               <article
@@ -425,7 +481,7 @@ function SepararPedidosContent() {
                           {order.codigo}
                         </span>
                         <span className="truncate text-xs font-extrabold text-foreground sm:text-sm">
-                          • {order.cliente.nome}
+                          • {clientName}
                         </span>
                         {order.criadoEm && (
                           <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-muted-foreground">
@@ -448,7 +504,7 @@ function SepararPedidosContent() {
                         {brl(order.total)}
                       </span>
                       <span
-                        className={`tabular-price inline-block rounded-full px-1.5 py-0.2 text-[9px] font-extrabold ${
+                        className={`tabular-price inline-block rounded-full px-1.5 py-0.5 text-[9px] font-extrabold ${
                           checkedCount === totalItems && totalItems > 0
                             ? "bg-emerald-500/20 text-emerald-300"
                             : "bg-primary/15 text-primary"
@@ -480,7 +536,7 @@ function SepararPedidosContent() {
                         </span>
                         {(() => {
                           const waDigits = formatBrazilWhatsAppDigits(
-                            order.cliente.telefone ?? "",
+                            order.cliente?.telefone ?? "",
                           );
                           if (!waDigits) return null;
                           return (
@@ -491,7 +547,7 @@ function SepararPedidosContent() {
                               className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/25"
                             >
                               <MessageCircle className="h-3 w-3" />
-                              <span>WhatsApp ({order.cliente.telefone})</span>
+                              <span>WhatsApp ({order.cliente?.telefone})</span>
                             </a>
                           );
                         })()}
@@ -499,15 +555,15 @@ function SepararPedidosContent() {
                     </div>
 
                     {/* Endereço do Cliente */}
-                    {typeof order.cliente.trocoPara === "number" && order.cliente.trocoPara > 0 && (
+                    {typeof clientTrocoPara === "number" && clientTrocoPara > 0 && (
                       <div className="mt-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-3.5 py-2.5 text-xs font-extrabold text-amber-200">
                         💵 Cliente pediu troco para{" "}
                         <span className="tabular-price text-amber-300">
-                          {brl(order.cliente.trocoPara)}
+                          {brl(clientTrocoPara)}
                         </span>{" "}
                         → enviar{" "}
                         <span className="tabular-price underline">
-                          {brl(Math.max(0, order.cliente.trocoPara - order.total))}
+                          {brl(subtractCurrency(clientTrocoPara, order.total))}
                         </span>{" "}
                         de troco com o motoboy
                       </div>
@@ -517,12 +573,12 @@ function SepararPedidosContent() {
                         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
                           <MapPin className="h-3.5 w-3.5" />
                         </span>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
                             Endereço de Entrega
                           </p>
-                          <p className="mt-0.5 text-xs font-bold leading-snug text-foreground">
-                            {order.cliente.endereco}
+                          <p className="mt-0.5 break-words text-xs font-bold leading-snug text-foreground">
+                            {clientAddress}
                           </p>
                         </div>
                       </div>
@@ -551,7 +607,7 @@ function SepararPedidosContent() {
                         />
                       </div>
                       <div className="space-y-2">
-                        {order.itens.map((it, idx) => {
+                        {itens.map((it, idx) => {
                           const isChecked = Boolean(checkedMap[idx]);
                           const catalogItem = productById.get(it.productId);
                           const isComboOrder = it.name.includes("(") && it.name.includes(")");
@@ -599,7 +655,7 @@ function SepararPedidosContent() {
                                       {it.qty}x
                                     </span>
                                     <span
-                                      className={`text-xs font-extrabold leading-snug ${
+                                      className={`break-words text-xs font-extrabold leading-snug ${
                                         isChecked ? "line-through opacity-75" : "text-foreground"
                                       }`}
                                     >
@@ -612,12 +668,12 @@ function SepararPedidosContent() {
                                       <span>{catalogItem.desc}</span>
                                     )}
                                     {catalogItem?.cat && (
-                                      <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.2 text-[9px] font-extrabold text-primary">
+                                      <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-extrabold text-primary">
                                         {catalogItem.cat}
                                       </span>
                                     )}
                                     {catalogItem?.returnable && (
-                                      <span className="rounded bg-emerald-600/25 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-300">
+                                      <span className="rounded bg-emerald-600/25 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-300">
                                         ♻️ Retornável
                                       </span>
                                     )}
@@ -625,7 +681,7 @@ function SepararPedidosContent() {
                                 </div>
                               </div>
                               <span className="tabular-price shrink-0 font-bold text-muted-foreground">
-                                {brl(it.price * it.qty)}
+                                {brl(multiplyCurrency(it.price, it.qty))}
                               </span>
                             </button>
                           );
@@ -652,7 +708,9 @@ function SepararPedidosContent() {
                           <span>
                             {allChecked
                               ? "Enviar para o Motoboy"
-                              : `Confira ${missingCount === 1 ? "o item" : `os ${missingCount} itens`} acima para liberar`}
+                              : totalItems === 0
+                                ? "Pedido sem itens para conferir"
+                                : `Confira ${missingCount === 1 ? "o item" : `os ${missingCount} itens`} acima para liberar`}
                           </span>
                         </button>
                       );
@@ -663,8 +721,7 @@ function SepararPedidosContent() {
                       {confirmCancelId === order.id ? (
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-destructive/40 bg-destructive/10 p-2.5">
                           <span className="min-w-0 flex-1 text-[11px] font-bold text-destructive">
-                            {order.pagamento?.gateway === "MERCADO_PAGO" &&
-                            order.pagamento?.status === "PAGO"
+                            {isRefundableOnline
                               ? `Cancelar ${order.codigo} e estornar pagamento ao cliente?`
                               : `Cancelar e excluir o pedido ${order.codigo}?`}
                           </span>
@@ -691,8 +748,7 @@ function SepararPedidosContent() {
                           onClick={() => setConfirmCancelId(order.id)}
                           className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-destructive/35 bg-destructive/10 py-2.5 text-xs font-extrabold text-destructive transition hover:bg-destructive/20"
                         >
-                          {order.pagamento?.gateway === "MERCADO_PAGO" &&
-                          order.pagamento?.status === "PAGO" ? (
+                          {isRefundableOnline ? (
                             <>
                               <XCircle className="h-3.5 w-3.5" />
                               <span>Cancelar Pedido (Estornar)</span>

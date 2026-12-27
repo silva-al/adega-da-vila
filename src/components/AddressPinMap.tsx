@@ -77,6 +77,9 @@ export default function AddressPinMap({
   const leafletRef = useRef<typeof LeafletTypes | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const autoSnappedGpsRef = useRef(false);
+  const pendingSnapCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const geoRequestSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
   const editingRef = useRef(editing);
   editingRef.current = editing;
 
@@ -93,6 +96,7 @@ export default function AddressPinMap({
   useEffect(() => {
     setDraftCoords({ lat, lng });
     autoSnappedGpsRef.current = false;
+    pendingSnapCoordsRef.current = null;
   }, [lat, lng]);
 
   // Limpa watchPosition ao sair do modo de edição ou desmontar
@@ -125,8 +129,11 @@ export default function AddressPinMap({
         setLocationError(null);
       }
 
+      const reqSeq = ++geoRequestSeqRef.current;
+
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          if (!isMountedRef.current || reqSeq !== geoRequestSeqRef.current) return;
           const rawAccuracy = pos.coords.accuracy || 25;
           const nextLoc: UserLocationState = {
             lat: Number(pos.coords.latitude.toFixed(6)),
@@ -148,16 +155,21 @@ export default function AddressPinMap({
               anchorLng,
             });
 
-          if ((centerOnFound || canAutoSnap) && mapRef.current) {
+          if ((centerOnFound || canAutoSnap) && editingRef.current) {
             if (canAutoSnap) autoSnappedGpsRef.current = true;
-            mapRef.current.flyTo([nextLoc.lat, nextLoc.lng], 19, { duration: 0.6 });
             setDraftCoords({ lat: nextLoc.lat, lng: nextLoc.lng });
+            if (mapRef.current) {
+              mapRef.current.flyTo([nextLoc.lat, nextLoc.lng], 19, { duration: 0.6 });
+            } else {
+              pendingSnapCoordsRef.current = { lat: nextLoc.lat, lng: nextLoc.lng };
+            }
           }
 
           // Mantém o ponto azul atualizado enquanto o cliente ajusta o pino
-          if (watchIdRef.current === null && editingRef.current) {
+          if (watchIdRef.current === null && isMountedRef.current && editingRef.current) {
             watchIdRef.current = navigator.geolocation.watchPosition(
               (watchPos) => {
+                if (!isMountedRef.current || !editingRef.current) return;
                 setUserLocation({
                   lat: Number(watchPos.coords.latitude.toFixed(6)),
                   lng: Number(watchPos.coords.longitude.toFixed(6)),
@@ -172,6 +184,7 @@ export default function AddressPinMap({
           }
         },
         (err) => {
+          if (!isMountedRef.current || reqSeq !== geoRequestSeqRef.current) return;
           setLocatingUser(false);
           if (centerOnFound) {
             if (err.code === err.PERMISSION_DENIED) {
@@ -247,7 +260,7 @@ export default function AddressPinMap({
         });
         let switchedToFallback = false;
         osmLayer.on("tileerror", () => {
-          if (switchedToFallback || !mapRef.current) return;
+          if (switchedToFallback || mapRef.current !== map) return;
           switchedToFallback = true;
           osmLayer.remove();
           L.tileLayer(
@@ -339,9 +352,20 @@ export default function AddressPinMap({
         anchorMarker?.setOpacity(0);
       }
 
-      map.setView([lat, lng], editing ? 19 : 17, { animate: false });
+      const pendingSnap = editing ? pendingSnapCoordsRef.current : null;
+      if (pendingSnap) {
+        pendingSnapCoordsRef.current = null;
+        map.setView([pendingSnap.lat, pendingSnap.lng], 19, { animate: false });
+        setDraftCoords({ lat: pendingSnap.lat, lng: pendingSnap.lng });
+      } else {
+        map.setView([lat, lng], editing ? 19 : 17, { animate: false });
+      }
       invalidateTimer = window.setTimeout(() => {
-        mapRef.current?.invalidateSize();
+        try {
+          mapRef.current?.invalidateSize();
+        } catch {
+          // ignore if map container already detached
+        }
       }, 80);
     };
 
@@ -444,8 +468,16 @@ export default function AddressPinMap({
   }, [userLocation, editing]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      mapRef.current?.remove();
+      isMountedRef.current = false;
+      stopWatchingUser();
+      try {
+        mapRef.current?.off();
+        mapRef.current?.remove();
+      } catch {
+        // ignore leaflet cleanup errors if container already detached
+      }
       mapRef.current = null;
       passiveMarkerRef.current = null;
       anchorMarkerRef.current = null;
@@ -453,7 +485,7 @@ export default function AddressPinMap({
       userMarkerRef.current = null;
       userAccuracyRef.current = null;
     };
-  }, []);
+  }, [stopWatchingUser]);
 
   const distanceFromAnchor = useMemo(
     () => Math.round(haversineMeters(anchorLat, anchorLng, draftCoords.lat, draftCoords.lng)),

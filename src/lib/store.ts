@@ -2445,7 +2445,28 @@ export const DEFAULT_DRIVER: Entregador = {
 
 const INITIAL_ORDERS: Pedido[] = [];
 
-export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+function roundMoneyCents(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const abs = Math.abs(value);
+  const scaled = abs * 100;
+  const cents = Math.round(scaled + Number.EPSILON * Math.max(1, scaled) * 4);
+  const result = ((value < 0 ? -1 : 1) * cents) / 100;
+  return result === 0 ? 0 : result;
+}
+
+function isValidLatLng(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+export const brl = (n: number) =>
+  roundMoneyCents(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
  * LGPD Anonymization helpers for Driver Device
@@ -2461,8 +2482,15 @@ export function anonymizeNameLGPD(fullName: string): string {
 export function anonymizePhoneLGPD(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (digits.length < 8) return "****-****";
-  const last4 = digits.slice(-4);
-  const ddd = digits.length >= 10 ? digits.slice(-11, -9) : "11";
+  let national = digits;
+  if (national.startsWith("55") && (national.length === 12 || national.length === 13)) {
+    national = national.slice(2);
+  }
+  if (national.startsWith("0") && (national.length === 11 || national.length === 12)) {
+    national = national.slice(1);
+  }
+  const last4 = national.slice(-4);
+  const ddd = national.length >= 10 ? national.slice(0, 2) : "11";
   return `(${ddd}) 9****-${last4}`;
 }
 
@@ -2481,6 +2509,7 @@ export function calculateDistanceMeters(
   lat2: number,
   lng2: number,
 ): number {
+  if (!isValidLatLng(lat1, lng1) || !isValidLatLng(lat2, lng2)) return 0;
   const R = 6371e3;
   const p1 = (lat1 * Math.PI) / 180;
   const p2 = (lat2 * Math.PI) / 180;
@@ -2490,7 +2519,8 @@ export function calculateDistanceMeters(
   const a =
     Math.sin(dp / 2) * Math.sin(dp / 2) +
     Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const clampedA = Math.min(1, Math.max(0, a));
+  const c = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
   return Math.round(R * c);
 }
 
@@ -2628,7 +2658,12 @@ function readJsonStorage<T extends Record<string, unknown>>(key: string): T {
   if (typeof window === "undefined") return {} as T;
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : ({} as T);
+    if (!raw) return {} as T;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {} as T;
+    }
+    return parsed as T;
   } catch {
     return {} as T;
   }
@@ -2800,7 +2835,13 @@ function applyPendingMutationToOrder(order: Pedido): Pedido {
 export function sanitizeImageUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (/^\/[a-zA-Z0-9._/-]+(\?[a-zA-Z0-9=&._-]+)?$/.test(trimmed)) return trimmed;
+  if (
+    /^\/[a-zA-Z0-9._/-]+(\?[a-zA-Z0-9=&._-]+)?$/.test(trimmed) &&
+    !trimmed.startsWith("//") &&
+    !trimmed.includes("..")
+  ) {
+    return trimmed;
+  }
   if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
@@ -3035,21 +3076,29 @@ function loadInitialState(): StoreState {
   try {
     const raw = window.localStorage.getItem(storageKey);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<StoreState>;
-      const rawOrders = Array.isArray(parsed.orders) ? sanitizeOrders(parsed.orders) : [];
-      const orders =
-        activeStoreScope === "customer"
-          ? rawOrders.filter((o) => isOrderOwnedByCurrentCustomer(o))
-          : rawOrders;
-      return {
-        orders,
-        routeQueueStops: Array.isArray(parsed.routeQueueStops) ? parsed.routeQueueStops : [],
-        driver: normalizeDriverOrigin(parsed.driver),
-        whatsappLogs: Array.isArray(parsed.whatsappLogs) ? parsed.whatsappLogs : [],
-        redisCache: parsed.redisCache && typeof parsed.redisCache === "object" ? parsed.redisCache : {},
-        productOverrides,
-        products,
-      };
+      const parsedRaw: unknown = JSON.parse(raw);
+      if (parsedRaw && typeof parsedRaw === "object" && !Array.isArray(parsedRaw)) {
+        const parsed = parsedRaw as Partial<StoreState>;
+        const rawOrders = Array.isArray(parsed.orders) ? sanitizeOrders(parsed.orders) : [];
+        const orders =
+          activeStoreScope === "customer"
+            ? rawOrders.filter((o) => isOrderOwnedByCurrentCustomer(o))
+            : rawOrders;
+        return {
+          orders,
+          routeQueueStops: Array.isArray(parsed.routeQueueStops) ? parsed.routeQueueStops : [],
+          driver: normalizeDriverOrigin(parsed.driver),
+          whatsappLogs: Array.isArray(parsed.whatsappLogs) ? parsed.whatsappLogs : [],
+          redisCache:
+            parsed.redisCache &&
+            typeof parsed.redisCache === "object" &&
+            !Array.isArray(parsed.redisCache)
+              ? parsed.redisCache
+              : {},
+          productOverrides,
+          products,
+        };
+      }
     }
   } catch {
     // ignore storage errors
@@ -3072,15 +3121,34 @@ const syncChannel =
     ? new window.BroadcastChannel("adega_da_vila_sync")
     : null;
 
+let lastExternalSyncAt = 0;
+let pendingExternalSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function runExternalSyncNow() {
+  lastExternalSyncAt = Date.now();
+  reloadSyncMapsFromStorage();
+  memoryState = loadInitialState();
+  listeners.forEach((l) => l());
+}
+
 if (typeof window !== "undefined") {
-  let lastExternalSyncAt = 0;
   const handleExternalSync = () => {
     const now = Date.now();
-    if (now - lastExternalSyncAt < 80) return;
-    lastExternalSyncAt = now;
-    reloadSyncMapsFromStorage();
-    memoryState = loadInitialState();
-    listeners.forEach((l) => l());
+    const elapsed = now - lastExternalSyncAt;
+    if (elapsed >= 80) {
+      if (pendingExternalSyncTimer !== null) {
+        clearTimeout(pendingExternalSyncTimer);
+        pendingExternalSyncTimer = null;
+      }
+      runExternalSyncNow();
+      return;
+    }
+    if (pendingExternalSyncTimer === null) {
+      pendingExternalSyncTimer = setTimeout(() => {
+        pendingExternalSyncTimer = null;
+        runExternalSyncNow();
+      }, 80 - elapsed);
+    }
   };
 
   window.addEventListener("storage", (e) => {
@@ -3207,6 +3275,22 @@ function rowToOrder(row: SupabaseOrderRow): Pedido {
 }
 
 let supabaseInitialized = false;
+let realtimeChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+let realtimePollInterval: ReturnType<typeof setInterval> | null = null;
+let realtimeTeardownTimer: ReturnType<typeof setTimeout> | null = null;
+let realtimeVisibilityHandler: (() => void) | null = null;
+let realtimeOnlineHandler: (() => void) | null = null;
+
+export const ORDER_SYNC_ERROR_EVENT = "adega:order-sync-error";
+
+function reportOrderSyncError(orderId: string, message: string) {
+  console.error("Erro ao sincronizar pedido no Supabase:", message);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(ORDER_SYNC_ERROR_EVENT, { detail: { orderId, message } }),
+    );
+  }
+}
 
 const STATUS_RANK: Record<OrderStatus, number> = {
   PENDENTE: 1,
@@ -3225,6 +3309,9 @@ function enqueueOrderWrite(orderId: string, task: () => Promise<void>): Promise<
   const next = prev
     .catch(() => undefined)
     .then(task)
+    .catch((err: unknown) => {
+      console.error("Erro na fila de sincronização do pedido:", err);
+    })
     .finally(() => {
       if (orderWriteQueues.get(orderId) === next) {
         orderWriteQueues.delete(orderId);
@@ -3438,7 +3525,7 @@ function fetchAndReconcileSupabaseOrders(force = false) {
       for (const localOrder of missingPendingInserts) {
         syncInsertOrderToSupabase(localOrder);
       }
-    });
+    }).catch(() => undefined);
     return;
   }
 
@@ -3447,56 +3534,61 @@ function fetchAndReconcileSupabaseOrders(force = false) {
     .select("*")
     .order("created_at", { ascending: false })
     .limit(100)
-    .then(({ data, error }) => {
-      if (error || !data) return;
-      const rawRows = data as SupabaseOrderRow[];
-      if (supabase) {
-        for (const r of rawRows) {
-          if (isLegacySystemDriverRow(r) && r.id) {
-            void supabase.from("orders").delete().eq("id", r.id);
+    .then(
+      ({ data, error }) => {
+        if (error || !data) return;
+        const rawRows = data as SupabaseOrderRow[];
+        if (supabase) {
+          for (const r of rawRows) {
+            if (isLegacySystemDriverRow(r) && r.id) {
+              void Promise.resolve(supabase.from("orders").delete().eq("id", r.id)).catch(
+                () => undefined,
+              );
+            }
           }
         }
-      }
-      const mapped = rawRows.filter((r) => !isLegacySystemDriverRow(r)).map(rowToOrder);
-      const remoteIds = new Set(mapped.map((o) => o.id));
-      const nowMs = Date.now();
-      const missingPendingInserts: Pedido[] = [];
-      const queueStops = extractRouteQueueStops(
-        mapped.map((o) => ({ id: o.id, status: o.status, cliente: o.cliente })),
-      );
+        const mapped = rawRows.filter((r) => !isLegacySystemDriverRow(r)).map(rowToOrder);
+        const remoteIds = new Set(mapped.map((o) => o.id));
+        const nowMs = Date.now();
+        const missingPendingInserts: Pedido[] = [];
+        const queueStops = extractRouteQueueStops(
+          mapped.map((o) => ({ id: o.id, status: o.status, cliente: o.cliente })),
+        );
 
-      setState((prev) => {
-        const localById = new Map(prev.orders.map((o) => [o.id, o]));
-        for (const o of prev.orders) {
-          const insertAt = pendingInserts[o.id];
-          if (
-            !remoteIds.has(o.id) &&
-            !isOrderDeleted(o.id) &&
-            !DEMO_ORDER_IDS.has(o.id) &&
-            typeof insertAt === "number" &&
-            nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
-          ) {
-            missingPendingInserts.push(o);
+        setState((prev) => {
+          const localById = new Map(prev.orders.map((o) => [o.id, o]));
+          for (const o of prev.orders) {
+            const insertAt = pendingInserts[o.id];
+            if (
+              !remoteIds.has(o.id) &&
+              !isOrderDeleted(o.id) &&
+              !DEMO_ORDER_IDS.has(o.id) &&
+              typeof insertAt === "number" &&
+              nowMs - insertAt < PENDING_UNSYNCED_TTL_MS
+            ) {
+              missingPendingInserts.push(o);
+            }
           }
-        }
-        const mergedRemote: Pedido[] = [];
-        for (const r of mapped) {
-          const merged = mergeIncomingOrder(localById.get(r.id), r);
-          if (merged) mergedRemote.push(merged);
-        }
-        return {
-          ...prev,
-          orders: [...missingPendingInserts, ...mergedRemote],
-          routeQueueStops: queueStops,
-        };
-      });
+          const mergedRemote: Pedido[] = [];
+          for (const r of mapped) {
+            const merged = mergeIncomingOrder(localById.get(r.id), r);
+            if (merged) mergedRemote.push(merged);
+          }
+          return {
+            ...prev,
+            orders: [...missingPendingInserts, ...mergedRemote],
+            routeQueueStops: queueStops,
+          };
+        });
 
-      resendPendingOperations(mapped);
+        resendPendingOperations(mapped);
 
-      for (const localOrder of missingPendingInserts) {
-        syncInsertOrderToSupabase(localOrder);
-      }
-    });
+        for (const localOrder of missingPendingInserts) {
+          syncInsertOrderToSupabase(localOrder);
+        }
+      },
+      () => undefined,
+    );
 }
 
 function applyQueueStopDelta(
@@ -3521,7 +3613,45 @@ function applyQueueStopDelta(
   return without;
 }
 
+function teardownSupabaseRealtime() {
+  if (realtimeTeardownTimer !== null) {
+    clearTimeout(realtimeTeardownTimer);
+    realtimeTeardownTimer = null;
+  }
+  if (realtimePollInterval !== null) {
+    clearInterval(realtimePollInterval);
+    realtimePollInterval = null;
+  }
+  if (typeof document !== "undefined" && realtimeVisibilityHandler) {
+    document.removeEventListener("visibilitychange", realtimeVisibilityHandler);
+  }
+  if (typeof window !== "undefined") {
+    if (realtimeVisibilityHandler) {
+      window.removeEventListener("focus", realtimeVisibilityHandler);
+    }
+    if (realtimeOnlineHandler) {
+      window.removeEventListener("online", realtimeOnlineHandler);
+    }
+  }
+  realtimeVisibilityHandler = null;
+  realtimeOnlineHandler = null;
+  const channelToRemove = realtimeChannel;
+  realtimeChannel = null;
+  supabaseInitialized = false;
+  if (channelToRemove && supabase && typeof supabase.removeChannel === "function") {
+    try {
+      void Promise.resolve(supabase.removeChannel(channelToRemove)).catch(() => undefined);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+}
+
 function initSupabaseRealtime() {
+  if (realtimeTeardownTimer !== null) {
+    clearTimeout(realtimeTeardownTimer);
+    realtimeTeardownTimer = null;
+  }
   if (supabaseInitialized || typeof window === "undefined" || !supabase) return;
   supabaseInitialized = true;
   try {
@@ -3535,28 +3665,29 @@ function initSupabaseRealtime() {
   fetchAndReconcileSupabaseOrders();
   fetchProductOverridesFromSupabase();
 
-  const handleVisibilityOrFocus = () => {
+  realtimeVisibilityHandler = () => {
     if (document.visibilityState === "visible") {
       fetchAndReconcileSupabaseOrders();
       fetchProductOverridesFromSupabase();
     }
   };
-  document.addEventListener("visibilitychange", handleVisibilityOrFocus);
-  window.addEventListener("focus", handleVisibilityOrFocus);
-  window.addEventListener("online", () => {
+  realtimeOnlineHandler = () => {
     fetchAndReconcileSupabaseOrders(true);
     fetchProductOverridesFromSupabase();
-  });
+  };
+  document.addEventListener("visibilitychange", realtimeVisibilityHandler);
+  window.addEventListener("focus", realtimeVisibilityHandler);
+  window.addEventListener("online", realtimeOnlineHandler);
 
   // Fallback periódico caso o WebSocket Realtime entre em standby no celular/aba em segundo plano
-  window.setInterval(() => {
+  realtimePollInterval = setInterval(() => {
     if (document.visibilityState === "visible") {
       fetchAndReconcileSupabaseOrders();
       fetchProductOverridesFromSupabase();
     }
   }, 8_000);
 
-  supabase
+  const channel = supabase
     .channel("adega-orders-realtime")
     .on(
       "postgres_changes",
@@ -3666,8 +3797,15 @@ function initSupabaseRealtime() {
       () => {
         fetchProductOverridesFromSupabase();
       },
-    )
-    .subscribe();
+    );
+
+  const subscribed = channel.subscribe((status) => {
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      fetchAndReconcileSupabaseOrders(true);
+      fetchProductOverridesFromSupabase();
+    }
+  });
+  realtimeChannel = subscribed ?? channel;
 }
 
 function syncInsertOrderToSupabase(order: Pedido) {
@@ -3733,35 +3871,39 @@ function syncUpdateOrderInSupabase(
   const client = supabase;
   return enqueueOrderWrite(orderId, async () => {
     if (isOrderDeleted(orderId)) return;
-    const { data, error } = await client
-      .from("orders")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("id", orderId)
-      .select("id");
-    if (error) {
-      console.error("Erro ao atualizar pedido no Supabase:", error.message);
-      return;
-    }
-    if ((!data || data.length === 0) && fallbackFullOrder) {
-      const { error: upsertErr } = await client
+    try {
+      const { data, error } = await client
         .from("orders")
-        .upsert(orderToRow(fallbackFullOrder), { onConflict: "id" });
-      if (upsertErr) {
-        console.error("Erro ao salvar pedido completo no Supabase:", upsertErr.message);
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", orderId)
+        .select("id");
+      if (error) {
+        reportOrderSyncError(orderId, error.message);
         return;
       }
-      clearPendingInsert(orderId);
+      if ((!data || data.length === 0) && fallbackFullOrder) {
+        const { error: upsertErr } = await client
+          .from("orders")
+          .upsert(orderToRow(fallbackFullOrder), { onConflict: "id" });
+        if (upsertErr) {
+          reportOrderSyncError(orderId, upsertErr.message);
+          return;
+        }
+        clearPendingInsert(orderId);
+        if (patch.status) markPendingMutationSynced(orderId, patch.status);
+        return;
+      }
       if (patch.status) markPendingMutationSynced(orderId, patch.status);
-      return;
+    } catch (err: unknown) {
+      reportOrderSyncError(orderId, err instanceof Error ? err.message : String(err));
     }
-    if (patch.status) markPendingMutationSynced(orderId, patch.status);
   });
 }
 
 function syncDeleteOrderInSupabase(orderId: string) {
   if (!supabase) return;
   const client = supabase;
-  enqueueOrderWrite(orderId, async () => {
+  void enqueueOrderWrite(orderId, async () => {
     const { error } = await client.from("orders").delete().eq("id", orderId);
     if (error) {
       console.error("Erro ao excluir pedido no Supabase:", error.message);
@@ -3781,9 +3923,14 @@ function syncClearCancelledInSupabase(orderIds: string[]) {
     .from("orders")
     .delete()
     .eq("status", "CANCELADO")
-    .then(({ error }) => {
-      if (error) console.error("Erro ao limpar cancelados no Supabase:", error.message);
-    });
+    .then(
+      ({ error }) => {
+        if (error) console.error("Erro ao limpar cancelados no Supabase:", error.message);
+      },
+      (err: unknown) => {
+        console.error("Erro ao limpar cancelados no Supabase:", err);
+      },
+    );
 }
 
 /**
@@ -3796,20 +3943,24 @@ export function checkGeofenceAndNotify(
   orderId: string,
   distanciaMetros: number,
 ): WhatsAppNotificationLog | null {
+  if (!Number.isFinite(distanciaMetros) || distanciaMetros < 0) {
+    return null;
+  }
+  const safeDistance = Math.round(distanciaMetros);
   const cacheKey = `geofence_notified:${orderId}`;
   if (memoryState.redisCache[cacheKey]) {
     return null;
   }
 
-  if (distanciaMetros > 500) {
+  if (safeDistance > 500) {
     return null;
   }
 
   const order = memoryState.orders.find((o) => o.id === orderId);
-  if (!order) return null;
+  if (!order || order.status === "CANCELADO" || order.status === "ENTREGUE") return null;
 
   const msg = `🍺 Olá, ${order.cliente.nome.split(" ")[0]}! Seu entregador ${order.entregador?.nome ?? DEFAULT_DRIVER.nome
-    } está a apenas ${distanciaMetros}m do seu endereço (${order.cliente.endereco
+    } está a apenas ${safeDistance}m do seu endereço (${order.cliente.endereco
     }). Prepare-se para receber seu pedido ${order.codigo} trincando! (+18: apresente documento se solicitado).`;
 
   const logEntry: WhatsAppNotificationLog = {
@@ -3819,7 +3970,7 @@ export function checkGeofenceAndNotify(
     telefoneMascarado: anonymizePhoneLGPD(order.cliente.telefone),
     telefoneReal: order.cliente.telefone,
     clienteNome: order.cliente.nome,
-    distanciaMetros,
+    distanciaMetros: safeDistance,
     mensagem: msg,
     disparadoEm: new Date().toLocaleTimeString("pt-BR", {
       hour: "2-digit",
@@ -3840,7 +3991,7 @@ export function checkGeofenceAndNotify(
         ? {
           ...o,
           notificadoGeofence: true,
-          status: distanciaMetros === 0 ? "ENTREGUE" : "PROXIMO_500M",
+          status: safeDistance === 0 ? "ENTREGUE" : "PROXIMO_500M",
         }
         : o,
     ),
@@ -3853,12 +4004,15 @@ export function updateOrderDistance(
   orderId: string,
   newDistanceMeters: number,
 ): WhatsAppNotificationLog | null {
+  if (!Number.isFinite(newDistanceMeters) || newDistanceMeters < 0) {
+    return null;
+  }
   const existing = memoryState.orders.find((o) => o.id === orderId);
   if (!existing || existing.status === "CANCELADO" || existing.status === "ENTREGUE") {
     return null;
   }
 
-  const clamped = Math.max(0, newDistanceMeters);
+  const clamped = Math.max(0, Math.round(newDistanceMeters));
   const nextStatus: OrderStatus =
     clamped === 0 ? "ENTREGUE" : clamped <= 500 ? "PROXIMO_500M" : "EM_ROTA";
   const geofenced = clamped <= 500 && clamped > 0;
@@ -3958,6 +4112,35 @@ export function createNewOrder(params: {
   const codigo = computeNextLocalSequentialOrderCode(memoryState.orders);
   const id = params.id ?? generateUniqueOrderId();
   const customerUid = getOrCreateCustomerUid();
+  const safeLat = isValidLatLng(params.lat, params.lng) ? params.lat : DEFAULT_DRIVER.lat;
+  const safeLng = isValidLatLng(params.lat, params.lng) ? params.lng : DEFAULT_DRIVER.lng;
+  const safeAccuracy =
+    typeof params.accuracyMetros === "number" &&
+    Number.isFinite(params.accuracyMetros) &&
+    params.accuracyMetros >= 0
+      ? Math.round(params.accuracyMetros)
+      : undefined;
+  const safeTrocoPara =
+    typeof params.trocoPara === "number" &&
+    Number.isFinite(params.trocoPara) &&
+    params.trocoPara >= 0
+      ? roundMoneyCents(params.trocoPara)
+      : undefined;
+  const safeSubtotal = Math.max(0, roundMoneyCents(params.subtotal));
+  const safeFrete = Math.max(0, roundMoneyCents(params.frete));
+  const safeTotal = roundMoneyCents(safeSubtotal + safeFrete);
+  const safeDistanciaMetros =
+    Number.isFinite(params.distanciaKm) && params.distanciaKm >= 0
+      ? Math.round(params.distanciaKm * 1000)
+      : 0;
+  const clonedItems: OrderItem[] = Array.isArray(params.itens)
+    ? params.itens.map((item) => ({
+        ...item,
+        price: Math.max(0, roundMoneyCents(item.price)),
+        qty: Number.isFinite(item.qty) ? Math.max(0, Math.round(item.qty)) : 0,
+      }))
+    : [];
+
   const cliente: Usuario = {
     id: customerUid,
     nome: params.nome.trim() || "Cliente",
@@ -3965,13 +4148,11 @@ export function createNewOrder(params: {
     telefone: params.telefone.replace(/\D/g, ""),
     dataNasc: "",
     endereco: params.endereco,
-    lat: params.lat,
-    lng: params.lng,
+    lat: safeLat,
+    lng: safeLng,
     localizacaoPrecisa: Boolean(params.localizacaoPrecisa),
-    ...(params.accuracyMetros !== undefined ? { accuracyMetros: params.accuracyMetros } : {}),
-    ...(params.trocoPara !== undefined && params.trocoPara >= 0
-      ? { trocoPara: Number(params.trocoPara.toFixed(2)) }
-      : {}),
+    ...(safeAccuracy !== undefined ? { accuracyMetros: safeAccuracy } : {}),
+    ...(safeTrocoPara !== undefined ? { trocoPara: safeTrocoPara } : {}),
     criadoEm: new Date().toISOString(),
   };
 
@@ -3981,15 +4162,15 @@ export function createNewOrder(params: {
     clienteId: cliente.id,
     cliente,
     entregadorId: DEFAULT_DRIVER.id,
-    entregador: DEFAULT_DRIVER,
+    entregador: { ...DEFAULT_DRIVER },
     status: "PENDENTE",
-    subtotal: Number(params.subtotal.toFixed(2)),
-    frete: Number(params.frete.toFixed(2)),
-    total: Number((params.subtotal + params.frete).toFixed(2)),
+    subtotal: safeSubtotal,
+    frete: safeFrete,
+    total: safeTotal,
     metodoPgto: params.metodoPgto,
     pagamento: params.pagamento ?? createInitialPaymentMetadata(params.metodoPgto),
-    itens: params.itens,
-    distanciaMetros: Math.round(params.distanciaKm * 1000),
+    itens: clonedItems,
+    distanciaMetros: safeDistanciaMetros,
     notificadoGeofence: false,
     criadoEm: new Date().toISOString(),
   };
@@ -4050,6 +4231,11 @@ export function updateOrderClienteCoords(
   accuracyMetros?: number,
   force = false,
 ) {
+  if (!isValidLatLng(lat, lng)) return;
+  const safeAccuracy =
+    typeof accuracyMetros === "number" && Number.isFinite(accuracyMetros) && accuracyMetros >= 0
+      ? Math.round(accuracyMetros)
+      : undefined;
   let updatedOrder: Pedido | undefined;
   setState((prev) => ({
     ...prev,
@@ -4063,8 +4249,8 @@ export function updateOrderClienteCoords(
         lng,
         localizacaoPrecisa,
       };
-      if (accuracyMetros !== undefined) {
-        baseCliente.accuracyMetros = accuracyMetros;
+      if (safeAccuracy !== undefined) {
+        baseCliente.accuracyMetros = safeAccuracy;
       } else if (!localizacaoPrecisa) {
         delete baseCliente.accuracyMetros;
       }
@@ -4168,16 +4354,21 @@ export function setDriverLiveSnapshot(
   lng: number,
   accuracyMetros?: number,
 ) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  if (!isValidLatLng(lat, lng)) return;
+  const safeAccuracy =
+    typeof accuracyMetros === "number" && Number.isFinite(accuracyMetros) && accuracyMetros >= 0
+      ? Math.round(accuracyMetros)
+      : undefined;
   const nowIso = new Date().toISOString();
+  const { gpsAccuracyMetros: _prevAcc, ...driverWithoutAcc } = memoryState.driver;
   memoryState = {
     ...memoryState,
     driver: {
-      ...memoryState.driver,
+      ...driverWithoutAcc,
       lat,
       lng,
       gpsAtualizadoEm: nowIso,
-      ...(accuracyMetros !== undefined ? { gpsAccuracyMetros: Math.round(accuracyMetros) } : {}),
+      ...(safeAccuracy !== undefined ? { gpsAccuracyMetros: safeAccuracy } : {}),
     },
   };
 }
@@ -4187,14 +4378,23 @@ export function setDriverLiveSnapshot(
  */
 export function clearDriverLiveSnapshot() {
   const { gpsAtualizadoEm: _ts, gpsAccuracyMetros: _acc, ...rest } = memoryState.driver;
-  memoryState = {
-    ...memoryState,
-    driver: {
-      ...rest,
-      lat: DEFAULT_DRIVER.lat,
-      lng: DEFAULT_DRIVER.lng,
-    },
-  };
+  const alreadyCleared =
+    !_ts &&
+    _acc === undefined &&
+    memoryState.driver.lat === DEFAULT_DRIVER.lat &&
+    memoryState.driver.lng === DEFAULT_DRIVER.lng;
+  if (alreadyCleared) return;
+  setState((prev) => {
+    const { gpsAtualizadoEm: _prevTs, gpsAccuracyMetros: _prevAcc, ...prevRest } = prev.driver;
+    return {
+      ...prev,
+      driver: {
+        ...prevRest,
+        lat: DEFAULT_DRIVER.lat,
+        lng: DEFAULT_DRIVER.lng,
+      },
+    };
+  });
 }
 
 /**
@@ -4206,7 +4406,11 @@ export function updateActiveDeliveriesDriverLocation(
   lng: number,
   accuracyMetros?: number,
 ) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  if (!isValidLatLng(lat, lng)) return;
+  const safeAccuracy =
+    typeof accuracyMetros === "number" && Number.isFinite(accuracyMetros) && accuracyMetros >= 0
+      ? Math.round(accuracyMetros)
+      : undefined;
   const now = Date.now();
   const movedMeters =
     lastDriverSyncLat !== null && lastDriverSyncLng !== null
@@ -4229,12 +4433,13 @@ export function updateActiveDeliveriesDriverLocation(
   lastDriverSyncLng = lng;
 
   const nowIso = new Date(now).toISOString();
+  const { gpsAccuracyMetros: _oldAcc, ...driverWithoutAcc } = memoryState.driver;
   const updatedDriver: Entregador = {
-    ...memoryState.driver,
+    ...driverWithoutAcc,
     lat,
     lng,
     gpsAtualizadoEm: nowIso,
-    ...(accuracyMetros !== undefined ? { gpsAccuracyMetros: Math.round(accuracyMetros) } : {}),
+    ...(safeAccuracy !== undefined ? { gpsAccuracyMetros: safeAccuracy } : {}),
   };
 
   const activeIds: string[] = [];
@@ -4282,40 +4487,55 @@ export function resetActiveDeliveriesOriginToAdega() {
   const nowIso = new Date().toISOString();
   const updatedOrders: Pedido[] = [];
 
-  setState((prev) => ({
-    ...prev,
-    driver: adegaDriver,
-    orders: prev.orders.map((o) => {
-      if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") return o;
-      const straightMeters = approxMetersBetween(
-        adegaDriver.lat,
-        adegaDriver.lng,
-        o.cliente.lat,
-        o.cliente.lng,
-      );
-      const nextDist = straightMeters > 100 ? Math.round(straightMeters * 1.25) : Math.max(600, o.distanciaMetros);
-      const nextOrder: Pedido = {
-        ...o,
+  for (const o of memoryState.orders) {
+    if (o.status !== "EM_ROTA" && o.status !== "PROXIMO_500M") continue;
+    const straightMeters = approxMetersBetween(
+      adegaDriver.lat,
+      adegaDriver.lng,
+      o.cliente.lat,
+      o.cliente.lng,
+    );
+    const fallbackDist = Number.isFinite(o.distanciaMetros) ? Math.round(o.distanciaMetros) : 600;
+    const nextDist =
+      Number.isFinite(straightMeters) && straightMeters > 100
+        ? Math.round(straightMeters * 1.25)
+        : Math.max(600, fallbackDist);
+    const nextOrder: Pedido = {
+      ...o,
+      status: "EM_ROTA",
+      distanciaMetros: nextDist,
+      notificadoGeofence: false,
+      entregador: adegaDriver,
+    };
+    updatedOrders.push(nextOrder);
+    if (!isOrderDeleted(o.id)) {
+      markPendingMutation(o.id, {
         status: "EM_ROTA",
         distanciaMetros: nextDist,
         notificadoGeofence: false,
-        entregador: adegaDriver,
-      };
-      updatedOrders.push(nextOrder);
-      return nextOrder;
-    }),
-  }));
+      });
+    }
+  }
+
+  const updatedById = new Map(updatedOrders.map((o) => [o.id, o]));
+  setState((prev) => {
+    const nextCache = { ...prev.redisCache };
+    for (const ord of updatedOrders) {
+      delete nextCache[`geofence_notified:${ord.id}`];
+    }
+    return {
+      ...prev,
+      driver: adegaDriver,
+      redisCache: nextCache,
+      orders: prev.orders.map((o) => updatedById.get(o.id) ?? o),
+    };
+  });
 
   const client = supabase;
   if (!client || updatedOrders.length === 0) return;
 
   for (const ord of updatedOrders) {
     if (isOrderDeleted(ord.id)) continue;
-    markPendingMutation(ord.id, {
-      status: "EM_ROTA",
-      distanciaMetros: ord.distanciaMetros,
-      notificadoGeofence: false,
-    });
     enqueueOrderWrite(ord.id, async () => {
       if (isOrderDeleted(ord.id)) return;
       const { error } = await client
@@ -4329,7 +4549,11 @@ export function resetActiveDeliveriesOriginToAdega() {
         })
         .eq("id", ord.id)
         .in("status", ["EM_ROTA", "PROXIMO_500M"]);
-      if (error) console.error("Erro ao resetar saída para a Adega:", error.message);
+      if (error) {
+        console.error("Erro ao resetar saída para a Adega:", error.message);
+        return;
+      }
+      markPendingMutationSynced(ord.id, "EM_ROTA");
     });
   }
 }
@@ -4430,6 +4654,9 @@ function dispatchAutomaticRefundForCancelledOrder(
       void syncUpdateOrderInSupabase(orderId, {
         cliente: buildSupabaseClientePayload(latestCliente, nextPagamento),
       });
+    })
+    .catch((err: unknown) => {
+      console.error("Erro ao processar estorno automático:", err);
     });
 }
 
@@ -4520,10 +4747,15 @@ export function retryOrderRefund(orderId: string, options?: RefundRequestOptions
 
 export function deleteOrder(orderId: string) {
   markPendingDeletes([orderId]);
-  setState((prev) => ({
-    ...prev,
-    orders: prev.orders.filter((o) => o.id !== orderId),
-  }));
+  setState((prev) => {
+    const nextCache = { ...prev.redisCache };
+    delete nextCache[`geofence_notified:${orderId}`];
+    return {
+      ...prev,
+      redisCache: nextCache,
+      orders: prev.orders.filter((o) => o.id !== orderId),
+    };
+  });
   syncDeleteOrderInSupabase(orderId);
 }
 
@@ -4532,14 +4764,23 @@ export function clearCancelledOrders() {
     .filter((o) => o.status === "CANCELADO")
     .map((o) => o.id);
   markPendingDeletes(cancelledIds);
-  setState((prev) => ({
-    ...prev,
-    orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
-  }));
+  setState((prev) => {
+    const nextCache = { ...prev.redisCache };
+    for (const id of cancelledIds) {
+      delete nextCache[`geofence_notified:${id}`];
+    }
+    return {
+      ...prev,
+      redisCache: nextCache,
+      orders: prev.orders.filter((o) => o.status !== "CANCELADO"),
+    };
+  });
   syncClearCancelledInSupabase(cancelledIds);
 }
 
 let pendingOverrideWrites: Record<number, number> = {};
+let productOverridesVersion = 0;
+let resetAllOverridesInFlight = 0;
 
 function serializeOverrideMeta(ov: ProductOverride): string | null {
   const meta: Partial<ProductOverride> = {};
@@ -4695,7 +4936,8 @@ function syncProductOverrideToSupabase(productId: number, override: ProductOverr
 }
 
 export function fetchProductOverridesFromSupabase() {
-  if (!isSupabaseConfigured || !supabase) return;
+  if (!isSupabaseConfigured || !supabase || resetAllOverridesInFlight > 0) return;
+  const fetchVersion = productOverridesVersion;
   const applyRows = (
     data: Array<{
       product_id: number;
@@ -4705,33 +4947,53 @@ export function fetchProductOverridesFromSupabase() {
       volume?: string | null;
       available?: boolean | null;
     }>,
+    hasVolumeColumn: boolean,
   ) => {
+    if (resetAllOverridesInFlight > 0 || fetchVersion !== productOverridesVersion) {
+      return;
+    }
     lastReportedFetchSyncError = null;
     const remoteOverrides: Record<number, ProductOverride> = {};
     const baseIds = new Set(PRODUCTS.map((p) => p.id));
     for (const row of data) {
       const safeImg = typeof row.image === "string" ? sanitizeImageUrl(row.image) : null;
       const prevLocal = memoryState.productOverrides[row.product_id];
-      const remoteMeta = parseOverrideMeta(row.volume);
+      const remoteMeta = hasVolumeColumn ? parseOverrideMeta(row.volume) : {};
       const parsedPrice = row.price != null ? Number(row.price) : Number.NaN;
       const isCustom =
-        !baseIds.has(row.product_id) || Boolean(remoteMeta.isCustom) || Boolean(prevLocal?.isCustom);
+        !baseIds.has(row.product_id) ||
+        Boolean(remoteMeta.isCustom) ||
+        (!hasVolumeColumn && Boolean(prevLocal?.isCustom));
       remoteOverrides[row.product_id] = {
-        ...(prevLocal?.cat ? { cat: prevLocal.cat } : {}),
-        ...(prevLocal?.desc ? { desc: prevLocal.desc } : {}),
-        ...(prevLocal?.brand ? { brand: prevLocal.brand } : {}),
-        ...(prevLocal?.comboPrice !== undefined ? { comboPrice: prevLocal.comboPrice } : {}),
-        ...(prevLocal?.comboLabel ? { comboLabel: prevLocal.comboLabel } : {}),
-        ...(prevLocal?.comboIceCount !== undefined ? { comboIceCount: prevLocal.comboIceCount } : {}),
-        ...(prevLocal?.ginFlavors ? { ginFlavors: prevLocal.ginFlavors } : {}),
-        ...(prevLocal?.comboBalyFlavors ? { comboBalyFlavors: prevLocal.comboBalyFlavors } : {}),
-        ...(prevLocal?.comboBalyOptions ? { comboBalyOptions: prevLocal.comboBalyOptions } : {}),
-        ...(prevLocal?.comboIceFlavors ? { comboIceFlavors: prevLocal.comboIceFlavors } : {}),
-        ...(prevLocal?.comboIceOptions ? { comboIceOptions: prevLocal.comboIceOptions } : {}),
+        ...(!hasVolumeColumn && prevLocal?.cat ? { cat: prevLocal.cat } : {}),
+        ...(!hasVolumeColumn && prevLocal?.desc ? { desc: prevLocal.desc } : {}),
+        ...(!hasVolumeColumn && prevLocal?.brand ? { brand: prevLocal.brand } : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboPrice !== undefined
+          ? { comboPrice: prevLocal.comboPrice }
+          : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboLabel ? { comboLabel: prevLocal.comboLabel } : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboIceCount !== undefined
+          ? { comboIceCount: prevLocal.comboIceCount }
+          : {}),
+        ...(!hasVolumeColumn && prevLocal?.ginFlavors ? { ginFlavors: prevLocal.ginFlavors } : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboBalyFlavors
+          ? { comboBalyFlavors: prevLocal.comboBalyFlavors }
+          : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboBalyOptions
+          ? { comboBalyOptions: prevLocal.comboBalyOptions }
+          : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboIceFlavors
+          ? { comboIceFlavors: prevLocal.comboIceFlavors }
+          : {}),
+        ...(!hasVolumeColumn && prevLocal?.comboIceOptions
+          ? { comboIceOptions: prevLocal.comboIceOptions }
+          : {}),
         ...remoteMeta,
         ...(isCustom ? { isCustom: true } : {}),
         ...(typeof row.name === "string" && row.name.trim() ? { name: row.name.trim() } : {}),
-        ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {}),
+        ...(Number.isFinite(parsedPrice) && parsedPrice > 0
+          ? { price: roundMoneyCents(parsedPrice) }
+          : {}),
         ...(safeImg ? { image: safeImg } : {}),
         ...(typeof row.available === "boolean" ? { available: row.available } : {}),
       };
@@ -4768,7 +5030,7 @@ export function fetchProductOverridesFromSupabase() {
     .then(
       ({ data, error }) => {
         if (!error && Array.isArray(data)) {
-          applyRows(data);
+          applyRows(data, true);
           return;
         }
         if (error?.code === "PGRST205") {
@@ -4786,7 +5048,7 @@ export function fetchProductOverridesFromSupabase() {
           .then(
             (fallback1) => {
               if (!fallback1.error && Array.isArray(fallback1.data)) {
-                applyRows(fallback1.data);
+                applyRows(fallback1.data, false);
                 return;
               }
               if (!supabase) return;
@@ -4796,7 +5058,7 @@ export function fetchProductOverridesFromSupabase() {
                 .then(
                   (fallback2) => {
                     if (!fallback2.error && Array.isArray(fallback2.data)) {
-                      applyRows(fallback2.data);
+                      applyRows(fallback2.data, false);
                     } else if (fallback2.error) {
                       const msg = formatProductSyncError(fallback2.error.message, fallback2.error.code);
                       if (lastReportedFetchSyncError !== msg) {
@@ -4821,20 +5083,28 @@ export function updateProductOverride(productId: number, patch: ProductOverride)
   const sanitizedGin = sanitizeFlavorOptions(patch.ginFlavors);
   const sanitizedBalyOpts = sanitizeFlavorOptions(patch.comboBalyOptions);
   const sanitizedIceOpts = sanitizeFlavorOptions(patch.comboIceOptions);
+  const roundedPrice =
+    typeof patch.price === "number" && Number.isFinite(patch.price) && patch.price > 0
+      ? roundMoneyCents(patch.price)
+      : undefined;
+  const roundedComboPrice =
+    patch.comboPrice === null
+      ? null
+      : typeof patch.comboPrice === "number" &&
+          Number.isFinite(patch.comboPrice) &&
+          patch.comboPrice > 0
+        ? roundMoneyCents(patch.comboPrice)
+        : undefined;
   const sanitizedPatch: ProductOverride = {
     ...(typeof patch.name === "string" && patch.name.trim() ? { name: patch.name.trim() } : {}),
     ...(typeof patch.desc === "string" && patch.desc.trim() ? { desc: patch.desc.trim() } : {}),
     ...(typeof patch.cat === "string" && patch.cat.trim() ? { cat: patch.cat.trim() } : {}),
     ...(typeof patch.brand === "string" && patch.brand.trim() ? { brand: patch.brand.trim() } : {}),
-    ...(typeof patch.price === "number" && Number.isFinite(patch.price) && patch.price > 0
-      ? { price: Number(patch.price.toFixed(2)) }
-      : {}),
-    ...(patch.comboPrice === null
+    ...(roundedPrice !== undefined && roundedPrice > 0 ? { price: roundedPrice } : {}),
+    ...(roundedComboPrice === null
       ? { comboPrice: null }
-      : typeof patch.comboPrice === "number" &&
-        Number.isFinite(patch.comboPrice) &&
-        patch.comboPrice > 0
-        ? { comboPrice: Number(patch.comboPrice.toFixed(2)) }
+      : roundedComboPrice !== undefined && roundedComboPrice > 0
+        ? { comboPrice: roundedComboPrice }
         : {}),
     ...(typeof patch.comboLabel === "string" && patch.comboLabel.trim()
       ? { comboLabel: patch.comboLabel.trim() }
@@ -4905,10 +5175,13 @@ export function addCustomProduct(input: {
   const trimmedCat = input.cat?.trim() || "Cervejas";
   const trimmedBrand = input.brand?.trim() || undefined;
   const safeImg = sanitizeImageUrl(input.image.trim()) || "/logo.png";
-  const price = Number(input.price.toFixed(2));
+  const price = Math.max(0, roundMoneyCents(input.price));
   const available = input.available !== false;
-  const hasCombo =
-    typeof input.comboPrice === "number" && Number.isFinite(input.comboPrice) && input.comboPrice > 0;
+  const roundedCombo =
+    typeof input.comboPrice === "number" && Number.isFinite(input.comboPrice) && input.comboPrice > 0
+      ? roundMoneyCents(input.comboPrice)
+      : undefined;
+  const hasCombo = roundedCombo !== undefined && roundedCombo > 0;
 
   updateProductOverride(nextId, {
     name: trimmedName,
@@ -4917,7 +5190,7 @@ export function addCustomProduct(input: {
     image: safeImg,
     cat: trimmedCat,
     ...(trimmedBrand ? { brand: trimmedBrand } : {}),
-    ...(hasCombo ? { comboPrice: Number(input.comboPrice!.toFixed(2)) } : {}),
+    ...(hasCombo ? { comboPrice: roundedCombo } : {}),
     ...(typeof input.comboIceCount === "number" ? { comboIceCount: input.comboIceCount } : {}),
     ...(Array.isArray(input.ginFlavors) ? { ginFlavors: input.ginFlavors } : {}),
     ...(Array.isArray(input.comboBalyFlavors) ? { comboBalyFlavors: input.comboBalyFlavors } : {}),
@@ -4948,7 +5221,7 @@ export function addCustomProduct(input: {
     sections: createdSections,
     ...(isRet ? { returnable: true } : {}),
     price,
-    ...(hasCombo ? { comboPrice: Number(input.comboPrice!.toFixed(2)) } : {}),
+    ...(hasCombo ? { comboPrice: roundedCombo } : {}),
     ...(typeof input.comboIceCount === "number" ? { comboIceCount: input.comboIceCount } : {}),
     ...(Array.isArray(input.ginFlavors) ? { ginFlavors: input.ginFlavors } : {}),
     ...(Array.isArray(input.comboBalyFlavors) ? { comboBalyFlavors: input.comboBalyFlavors } : {}),
@@ -4977,6 +5250,7 @@ export function resetProductOverride(productId: number) {
 }
 
 export function resetAllProductOverrides() {
+  productOverridesVersion += 1;
   pendingOverrideWrites = {};
   saveProductOverridesToStorage({});
   setState((prev) => ({
@@ -4985,16 +5259,21 @@ export function resetAllProductOverrides() {
     products: PRODUCTS,
   }));
   if (isSupabaseConfigured && supabase) {
+    resetAllOverridesInFlight += 1;
     void supabase
       .from("product_overrides")
       .delete()
       .gte("product_id", 0)
       .then(
         ({ error }) => {
+          resetAllOverridesInFlight = Math.max(0, resetAllOverridesInFlight - 1);
           if (error) reportProductSyncError(error.message, error.code);
           else reportProductSyncOk();
         },
-        (err: unknown) => reportProductSyncError(err instanceof Error ? err.message : String(err)),
+        (err: unknown) => {
+          resetAllOverridesInFlight = Math.max(0, resetAllOverridesInFlight - 1);
+          reportProductSyncError(err instanceof Error ? err.message : String(err));
+        },
       );
   }
 }
@@ -5050,10 +5329,19 @@ export function resetGeofenceCacheForOrder(orderId: string) {
 }
 
 export function resetStoreStateForTests() {
+  teardownSupabaseRealtime();
+  if (pendingExternalSyncTimer !== null) {
+    clearTimeout(pendingExternalSyncTimer);
+    pendingExternalSyncTimer = null;
+  }
+  lastExternalSyncAt = 0;
+  orderWriteQueues.clear();
   pendingMutations = {};
   pendingDeletes = {};
   pendingInserts = {};
   pendingOverrideWrites = {};
+  productOverridesVersion = 0;
+  resetAllOverridesInFlight = 0;
   lastReportedFetchSyncError = null;
   lastDriverSyncAt = 0;
   lastDriverSyncLat = null;
@@ -5111,6 +5399,14 @@ export function useStore(scope: StoreScope = "staff") {
 
     return () => {
       listeners.delete(listener);
+      if (listeners.size === 0 && supabaseInitialized && realtimeTeardownTimer === null) {
+        realtimeTeardownTimer = setTimeout(() => {
+          realtimeTeardownTimer = null;
+          if (listeners.size === 0) {
+            teardownSupabaseRealtime();
+          }
+        }, 500);
+      }
     };
   }, [scope]);
 

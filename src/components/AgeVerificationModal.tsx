@@ -1,5 +1,5 @@
 import { ShieldAlert, CheckCircle2, Ban } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface AgeVerificationModalProps {
   onConfirm: () => void;
@@ -7,12 +7,53 @@ interface AgeVerificationModalProps {
 
 export default function AgeVerificationModal({ onConfirm }: AgeVerificationModalProps) {
   const [denied, setDenied] = useState(false);
+  const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const denyBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    confirmBtnRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusables = [confirmBtnRef.current, denyBtnRef.current].filter(
+          (el): el is HTMLButtonElement => Boolean(el),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+        if (e.shiftKey) {
+          if (document.activeElement === first || !focusables.includes(document.activeElement as HTMLButtonElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !focusables.includes(document.activeElement as HTMLButtonElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, []);
 
   return (
     <div
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="age-gate-title"
+      aria-describedby="age-gate-desc"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-xl"
     >
       <div className="adega-card-premium relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-7 text-center">
@@ -36,7 +77,7 @@ export default function AgeVerificationModal({ onConfirm }: AgeVerificationModal
           Bebidas Alcoólicas
         </h2>
 
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+        <p id="age-gate-desc" className="mt-3 text-sm leading-relaxed text-muted-foreground">
           De acordo com a legislação brasileira vigente (Lei nº 13.106/2015), este aplicativo e
           e-commerce são exclusivos para maiores de <strong className="text-foreground">18 anos</strong>.
           Você confirma ter idade legal para comprar e consumir bebidas alcoólicas?
@@ -57,6 +98,7 @@ export default function AgeVerificationModal({ onConfirm }: AgeVerificationModal
 
         <div className="mt-6 space-y-3">
           <button
+            ref={confirmBtnRef}
             type="button"
             onClick={onConfirm}
             className="adega-btn-primary flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-black tracking-wide"
@@ -66,6 +108,7 @@ export default function AgeVerificationModal({ onConfirm }: AgeVerificationModal
           </button>
 
           <button
+            ref={denyBtnRef}
             type="button"
             onClick={() => setDenied(true)}
             className="w-full rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-3 text-xs font-bold text-muted-foreground transition hover:border-white/20 hover:bg-white/[0.08] hover:text-foreground"

@@ -18,14 +18,16 @@ export default function PixQrCode({
   margin = 4,
   className,
 }: PixQrCodeProps) {
+  const safeSize = Number.isFinite(size) && size > 0 ? size : 176;
+
   const qrGeometry = useMemo(() => {
-    const trimmed = value.trim();
+    const trimmed = typeof value === "string" ? value.trim() : "";
     if (!trimmed) return null;
 
     try {
       const qr = QRCode.create(trimmed, { errorCorrectionLevel: "M" });
       const moduleCount = qr.modules.size;
-      const safeMargin = Math.max(2, Math.floor(margin));
+      const safeMargin = Number.isFinite(margin) ? Math.max(2, Math.floor(margin)) : 4;
       const commands: string[] = [];
 
       for (let row = 0; row < moduleCount; row++) {
@@ -52,8 +54,8 @@ export default function PixQrCode({
       role="img"
       aria-label="QR Code Pix"
       data-pix-qr="true"
-      width={size}
-      height={size}
+      width={safeSize}
+      height={safeSize}
       viewBox={`0 0 ${qrGeometry.totalModules} ${qrGeometry.totalModules}`}
       shapeRendering="crispEdges"
       className={className}
