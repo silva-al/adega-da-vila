@@ -5054,7 +5054,9 @@ function Index() {
                             </div>
                           </div>
 
-                          {activeSelectedProduct.cat !== "Packs" && activeSelectedProduct.cat !== "Combos" && (() => {
+                          {activeSelectedProduct.cat !== "Packs" &&
+                            activeSelectedProduct.cat !== "Combos" &&
+                            activeSelectedProduct.cat !== "Copão de 10" && (() => {
                             const isPack6 = displayQty === 6 && inCartQty === 6;
                             const isPack12 = displayQty === 12 && inCartQty === 12;
                             return (

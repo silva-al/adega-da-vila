@@ -1,5 +1,14 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:30 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `e44cf3a`
+
+## Remover Pack/Fardo fechado do Copão de 10 — CONCLUÍDA
+- **`src/routes/index.tsx`**: ocultada a seção `"Escolha pack / fardo fechado:"` (`Pack (6 un)` / `Fardo (12 un)`) quando `activeSelectedProduct.cat === "Copão de 10"`.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 16:24 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `fc86e33`
