@@ -1,5 +1,15 @@
 # STATE CHECKPOINT — Adega da Vila
 
+**Última atualização:** 2026-12-27 16:54 (-03:00)  
+**Branch:** `main` (`origin`)  
+**Último commit antes deste checkpoint:** `bfda005`
+
+## Frete R$ 4,00 para bairros próximos da loja — CONCLUÍDA
+- **`src/lib/store.ts`**: `calculateDeliveryFeeByKm` passa a aceitar `neighborhood` e retornar **R$ 4,00** (em horário normal, sem chuva) para: Parque Gabriel, São Sebastião, Remanso Campineiro, Pinheiros, Parque Hortolândia, Pq. Olívio Franceschini, Condomínio Jatobá e Condomínio Residencial Jd. do Mônaco.
+- **`src/routes/index.tsx`**: repassado `cepLookup?.bairro` + `deliveryAddress` para `calculateDeliveryFeeByKm` no cálculo da sacola e no fechamento do pedido.
+- **Próximos passos**: nenhum pendente.
+
+---
 **Última atualização:** 2026-12-27 16:30 (-03:00)  
 **Branch:** `main` (`origin`)  
 **Último commit antes deste checkpoint:** `e44cf3a`

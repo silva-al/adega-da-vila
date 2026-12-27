@@ -473,18 +473,44 @@ export interface DeliveryZone {
   lng: number;
 }
 
+const NEARBY_R4_NEIGHBORHOODS = [
+  "parque gabriel",
+  "pq gabriel",
+  "sao sebastiao",
+  "remanso campineiro",
+  "pinheiros",
+  "parque hortolandia",
+  "pq hortolandia",
+  "olivio franceschini",
+  "jatoba",
+  "jd do monaco",
+  "jardim do monaco",
+];
+
+function isNearbyR4Neighborhood(text?: string | null): boolean {
+  if (!text) return false;
+  const normalized = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return NEARBY_R4_NEIGHBORHOODS.some((b) => normalized.includes(b));
+}
+
 /**
- * Calcula a taxa de entrega conforme horário e chuva:
+ * Calcula a taxa de entrega conforme bairro próximo, horário e chuva:
  * - Se estiver chovendo: R$ 10,00
- * - Horário normal (sem chuva): R$ 5,00
  * - Depois da 00:00 (sexta/sábado até 02:00, sem chuva): R$ 6,00
+ * - Bairros próximos da loja (sem chuva e antes da 00:00): R$ 4,00
+ * - Demais regiões (horário normal, sem chuva): R$ 5,00
  */
 export function calculateDeliveryFeeByKm(
   _distanceKm: number,
-  options?: { isAfterMidnight?: boolean; isRaining?: boolean },
+  options?: { isAfterMidnight?: boolean; isRaining?: boolean; neighborhood?: string | null },
 ): number {
   if (options?.isRaining) return 10.0;
-  return options?.isAfterMidnight ? 6.0 : 5.0;
+  if (options?.isAfterMidnight) return 6.0;
+  if (isNearbyR4Neighborhood(options?.neighborhood)) return 4.0;
+  return 5.0;
 }
 
 /**
